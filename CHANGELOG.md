@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.22.1
+
+- **Popups**: closing a popup no longer blocks taps on the page behind it while it fades out, which on a busy screen could take seconds.
+- **evcc wallboxes**: the wallbox popup shows the car evcc reports at the charge point, with its charge level and range, instead of always the first car in Home Assistant. With nothing plugged in it shows no car at all.
+
 ## 1.22.0
 
 - **Christmas** (*Settings → Home → Christmas*): a new switch keeps the Christmas devices out of On now, so the lights that glow every evening no longer push everything else down.

@@ -1,5 +1,5 @@
 // Camera popup with the live stream, plus snapshot refresh for camera tiles.
-import { h, icon, entityName } from "./util.js";
+import { h, icon, entityName, once } from "./util.js";
 import { openSheet } from "./dialogs.js";
 import { openMoreInfo } from "./domains.js";
 import { t } from "./i18n.js";
@@ -326,13 +326,13 @@ export function openCamera(ctx, entityId) {
     player?.update(hs);
   });
   const close = sheet.close;
-  sheet.close = () => {
+  sheet.close = once(() => {
     clearInterval(snapTimer);
     player?.stop();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     view.replaceChildren();
     close();
-  };
+  });
   show(entityId);
 }
 
@@ -398,7 +398,8 @@ export function openCameraFull(ctx, entityId, list = [entityId], { title: headin
     muted() { return player ? player.muted() : true; },
     hasAudio() { return player ? player.hasAudio() : null; },
     playing() { return !!player?.playing(); },
-    close() {
+    // Only once, like the popups: a tap while it fades out must not close a second time.
+    close: once(() => {
       clearInterval(snapTimer);
       clearTimeout(idle);
       clearTimeout(api._limit);
@@ -406,8 +407,10 @@ export function openCameraFull(ctx, entityId, list = [entityId], { title: headin
       ctx.sheets.delete(api);
       document.removeEventListener("keydown", onKey, true);
       root.classList.remove("open");
+      // Taps go through right away, the view itself stays for the fade.
+      root.classList.add("closing");
       setTimeout(() => root.remove(), 200);
-    },
+    }),
   };
   const onKey = (e) => {
     if (e.key === "Escape") api.close();

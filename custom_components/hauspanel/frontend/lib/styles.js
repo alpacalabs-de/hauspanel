@@ -733,6 +733,8 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-toast.act { pointer-events: auto; display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 18px; max-width: calc(100% - 32px); z-index: 50; }
 .hp-toast.act > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .hp-toast-btn { flex: none; border: 0; border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 600; background: var(--hp-accent, #e8a87c); color: #1d1418; cursor: pointer; }
+/* A layer that is fading out must not catch taps: it is only taken away after the fade, and on a busy screen that can be seconds. */
+.hp-backdrop.closing, .hp-camfull.closing, .hp-toast.closing { pointer-events: none; }
 
 /* ---------- settings (full screen with a side menu) ---------- */
 .hp-sheet.settings { width: 100%; height: 100%; max-height: 100%; border-radius: 0; background: transparent; border: 0; box-shadow: none; color: var(--hp-text); }

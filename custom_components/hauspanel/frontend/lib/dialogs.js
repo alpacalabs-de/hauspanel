@@ -1,5 +1,5 @@
 // Sheets and dialogs: details, confirm, text input, add device, hidden items.
-import { h, icon, domainOf, entityName } from "./util.js";
+import { h, icon, domainOf, entityName, once } from "./util.js";
 import { entityIcon, stateText, buildControls, hasControls, hasTilt, openMoreInfo, HAZARD, hazardInfo } from "./domains.js";
 import { usageBlock, meterSensors, deviceName, watts, applianceFor, applianceText } from "./usage.js";
 import { t } from "./i18n.js";
@@ -83,12 +83,15 @@ export function openSheet(ctx, { title, subtitle, cls = "", content, onClose, ac
     update(hass) {
       api.updaters.forEach((u) => u(hass));
     },
-    close() {
+    // Only once: a tap on the layer while it fades out must not close a second time and run onClose twice.
+    close: once(() => {
       backdrop.classList.remove("open");
+      // Taps go through right away. The layer itself stays for the fade, and on a busy screen that timer can be late.
+      backdrop.classList.add("closing");
       ctx.sheets.delete(api);
       setTimeout(() => backdrop.remove(), 220);
       onClose?.();
-    },
+    }),
   };
   closeBtn.addEventListener("click", () => api.close());
   backdrop.addEventListener("pointerdown", (e) => {
@@ -370,10 +373,11 @@ export function hiddenDialog(ctx, container, hidden, label) {
 export function toast(ctx, text, { action, onAction, ms } = {}) {
   if (!ctx.layer) return;
   const el = h("div", { class: `hp-toast${action ? " act" : ""}` }, h("span", {}, text));
-  const close = () => {
+  const close = once(() => {
     el.classList.remove("show");
+    el.classList.add("closing");
     setTimeout(() => el.remove(), 300);
-  };
+  });
   if (action) {
     const b = h("button", { class: "hp-toast-btn" }, action);
     b.addEventListener("click", () => { close(); onAction?.(); });

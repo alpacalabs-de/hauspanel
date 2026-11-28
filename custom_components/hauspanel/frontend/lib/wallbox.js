@@ -38,8 +38,11 @@ const PLUGGED_MODES = new Set(["preparing", "finishing", "suspended ev", "suspen
 // evcc over the ha-evcc integration gives every charge point its own device and names its entities
 // after evcc's own values, so none of the names above fit; session energy happens to be the same.
 // It also knows the car's charge level, range, charge limit and remaining time without a car
-// integration. Its charge mode select is the only select on a charge point whose name ends in
-// "_mode" (the others are always_charge, phases_configured, min/max_current, vehicle_name and
+// integration, and which car is standing there: that is its vehicle select (checked against the
+// source of marq24/ha-evcc, Tag LP_VEHICLENAME, json key vehicleName, so the id ends in
+// "_vehicle_name"; it says "null" when evcc knows of no car, and carries the car's title in its
+// "vehicle" attribute). Its charge mode select is the only select on a charge point whose name ends
+// in "_mode" (the others are always_charge, phases_configured, min/max_current, vehicle_name and
 // limit_soc; battery_mode sits on evcc's site device, which is never a wallbox). Same rule as
 // above: this list only ever sees entities of that integration, so it can't catch anyone else's.
 const EVCC = "evcc_intg";
@@ -52,6 +55,7 @@ const EVCC_SLOTS = [
   ["vrange", /^sensor\..*_vehicle_range$/],
   ["vlimit", /^number\..*_limit_soc$/],
   ["vleft", /^sensor\..*_charge_remaining_duration$/],
+  ["vname", /^select\..*_vehicle_name$/],
   ["usemode", /^select\..*_mode$/],
 ];
 /** Extra names an integration brings along, tried before the usual ones. */
@@ -107,6 +111,23 @@ export function limitStep(hass, id, dir, from = null) {
 // (carSlots), so a car whose entity names we don't know — a Volkswagen, say — fills it too.
 const CAR = [["sw", /^switch\..*_(laden|charging)$/]];
 
+/** The same car, whatever the spelling: evcc slugifies its own names, Home Assistant does not. */
+const slug = (s) => String(s || "").toLowerCase().replace(/[\s_-]+/g, "");
+const sameCar = (a, b) => !!slug(a) && slug(a) === slug(b);
+
+/**
+ * The car evcc reports at this charge point, by the title it carries, or null when it reports none.
+ * evcc puts "null" into its vehicle select while it knows of no car at the charge point.
+ */
+export function evccVehicle(hass, id) {
+  const st = id ? hass.states[id] : null;
+  if (!st) return null;
+  const v = String(st.state ?? "").trim();
+  if (!v || ["null", "none", "unavailable", "unknown"].includes(v.toLowerCase())) return null;
+  const title = String(st.attributes?.vehicle?.name || "").trim();
+  return title || hass.formatEntityState?.(st) || v;
+}
+
 /** What the ring needs, under the names used here. */
 const carRing = (hass, dev) => {
   const c = carSlots(hass, dev);
@@ -123,6 +144,35 @@ const carRing = (hass, dev) => {
     ccable: c.cable,
   };
 };
+
+/**
+ * Which car the ring in the wallbox popup is about.
+ * With evcc, the car evcc itself reports at this charge point counts, because evcc is the one that
+ * knows which car is plugged in: its charge level, range, charge limit and remaining time. A car
+ * device from Home Assistant only comes along when it is clearly that same car (same name), so a
+ * second car in the house no longer fills the ring. Without evcc, the first car as before.
+ * Gives back the entities the popup reads, plus that device and the name to show.
+ */
+export function wallboxCar(hass, s) {
+  const evcc = !!(s.vsoc || s.vrange);
+  const name = evcc ? evccVehicle(hass, s.vname) : null;
+  const dev = (evcc
+    ? (name ? carDevices(hass).find((d) => sameCar(carName(hass, d), name)) : null)
+    : carDevices(hass)[0]) || null;
+  const c = dev ? carRing(hass, dev) : {};
+  if (!evcc) return { ...c, dev, evcc, name: dev ? carName(hass, dev) : null };
+  // evcc's own numbers first; the car's own sensors fill in only what evcc does not know.
+  return {
+    ...c,
+    dev,
+    evcc,
+    name: name || (dev ? carName(hass, dev) : null),
+    battery: s.vsoc || c.battery || null,
+    range: s.vrange || c.range || null,
+    limit: s.vlimit || c.limit || null,
+    left: s.vleft || c.left || null,
+  };
+}
 
 /**
  * Wallboxes: a device with a charging power and a session energy sensor. Integrations without devices (KEBA)
@@ -196,14 +246,12 @@ export function wallboxText(hass, dev) {
 export function openWallbox(ctx, dev) {
   const hass = ctx.hass;
   const s = wbSlots(hass, dev);
-  const carDev = carDevices(hass)[0];
-  // Without a car integration, evcc's own idea of the car fills the ring and the range.
-  const c = carDev ? carRing(hass, carDev) : { battery: s.vsoc, range: s.vrange };
+  const c = wallboxCar(hass, s);
   const prefs = ctx.energyPrefs || {};
   const sunRates = solarRates(prefs);
   const priceId = (prefs.energy_sources || []).find((x) => x.type === "grid")?.entity_energy_price;
   const d = hass.devices?.[dev];
-  const area = ctx.model.areaById.get(d?.area_id || hass.devices?.[carDev]?.area_id)?.name;
+  const area = ctx.model.areaById.get(d?.area_id || hass.devices?.[c.dev]?.area_id)?.name;
 
   // Flow: wallbox → cable → car battery ring
   const svg = svgEl("svg", { viewBox: "0 0 320 130", class: "hp-wb-svg" });
@@ -217,7 +265,8 @@ export function openWallbox(ctx, dev) {
   const bar = svgEl("circle", { cx: 40, cy: 40, r: 34, class: "bar", "stroke-dasharray": `0 ${ringC}` });
   ringSvg.append(bar);
   const pct = h("b");
-  const carBox = h("div", { class: "hp-wb-car" }, ringSvg, h("div", { class: "mid" }, pct, h("small", {}, carDev ? carName(hass, carDev) : t("car_battery"))));
+  const carLbl = h("small", {}, c.name || t("car_battery"));
+  const carBox = h("div", { class: "hp-wb-car" }, ringSvg, h("div", { class: "mid" }, pct, carLbl));
   const stage = h("div", { class: "hp-wb-stage" }, svg, box, carBox);
   const status = h("span", { class: "hp-app-status" });
   const line = h("div", { class: "hp-wb-line" });
@@ -310,7 +359,11 @@ export function openWallbox(ctx, dev) {
     const green = charging && p > 0 && sun >= p * 0.8;
     stage.classList.toggle("on", charging);
     stage.classList.toggle("green", green);
-    const b = num(hs, c.battery);
+    // evcc's charge level and range belong to the car it last saw, so with nothing standing here
+    // they are about no car at all and we show none. The name follows the car evcc reports.
+    const noCar = c.evcc && !plugged && !charging;
+    carLbl.textContent = (c.evcc ? evccVehicle(hs, s.vname) : c.name) || t("car_battery");
+    const b = noCar ? null : num(hs, c.battery);
     bar.setAttribute("stroke-dasharray", `${((b ?? 0) / 100) * ringC} ${ringC}`);
     pct.textContent = b != null ? `${Math.round(b)}%` : "–";
     status.textContent = offline ? t("wb_no_data") : charging ? t("car_charging") : plugged ? t("car_plugged") : t("wb_ready");
@@ -320,12 +373,12 @@ export function openWallbox(ctx, dev) {
     const e = num(hs, s.session);
     const price = Number(hs.states[priceId]?.state);
     sSess.set(e != null ? `${fmt(hs, e, 1)} kWh${Number.isFinite(price) ? ` · ${fmt(hs, e * price, 2)} €` : ""}` : "–");
-    const er = num(hs, c.erange);
-    sRange.set(er != null ? `${fmt(hs, er)} km` : num(hs, c.range) != null ? `${fmt(hs, num(hs, c.range))} km` : "–");
+    const er = noCar ? null : num(hs, c.erange);
+    const r = noCar ? null : num(hs, c.range);
+    sRange.set(er != null ? `${fmt(hs, er)} km` : r != null ? `${fmt(hs, r)} km` : "–");
     sRange.querySelector("small").textContent = er != null ? `${t("wb_range")} · ${t("wb_electric")}` : t("wb_range");
-    // A car integration knows best; without one, evcc's own numbers fill in.
-    const left = chargeMinutes(hs, c.left) ?? chargeMinutes(hs, s.vleft);
-    const lim = num(hs, c.limit) ?? num(hs, s.vlimit);
+    const left = chargeMinutes(hs, c.left);
+    const lim = num(hs, c.limit);
     sFull.set(charging && left ? formatTime(hs, new Date(Date.now() + left * 60000)) : lim != null ? t("wb_to", { n: lim }) : "–");
     const list = [];
     if (offline) list.push(hint("mdi:lan-disconnect", t("wb_offline_hint"), true));

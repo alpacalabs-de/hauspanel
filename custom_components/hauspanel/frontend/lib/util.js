@@ -42,6 +42,16 @@ export function debounce(fn, ms) {
   };
 }
 
+/** Wrap a function so it runs at most once, however often it is called (closing a popup, for example). */
+export function once(fn) {
+  let done = false;
+  return (...a) => {
+    if (done) return undefined;
+    done = true;
+    return fn(...a);
+  };
+}
+
 export const uid = () => Math.random().toString(36).slice(2, 9);
 
 export const UNAVAILABLE = new Set(["unavailable", "unknown"]);

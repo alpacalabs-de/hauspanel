@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIB, fakeHass } from "./fake.mjs";
 
-const { wallboxes, wbSlots, wallboxText, runModeState, wallboxName, wallboxLabel, useModes, chargeMinutes, limitStep } = await import(LIB + "wallbox.js");
+const { wallboxes, wbSlots, wallboxText, runModeState, wallboxName, wallboxLabel, useModes, chargeMinutes, limitStep, evccVehicle, wallboxCar } = await import(LIB + "wallbox.js");
 const { t } = await import(LIB + "i18n.js");
 
 const w = (v) => ({ state: String(v), attributes: { unit_of_measurement: "W", device_class: "power" } });
@@ -150,10 +150,24 @@ const unit = (v, u) => ({ state: String(v), attributes: { unit_of_measurement: u
 const EVCC_MODES = ["off", "pv", "minpv", "now"];
 
 /**
- * evcc as the ha-evcc integration builds it: one device per charge point, named after evcc's own
- * values, plus the site device that holds grid, pv and the house battery.
+ * The vehicle select evcc puts on a charge point. Given a title, its state is evcc's own slug of it
+ * and the title sits in the "vehicle" attribute; given null, it says "null" as evcc does while it
+ * knows of no car; given a string in `state`, it has no attribute at all.
  */
-const evcc = ({ platform = "evcc_intg", lps = ["lp1"], power = 0, connected = "off", charging = "off", mode = null, limit = null, left = null } = {}) => {
+const vsel = (v) => {
+  if (v === null) return { state: "null", attributes: { options: ["null"] } };
+  if (typeof v === "object") return { state: v.state, attributes: { options: ["null", v.state] } };
+  const key = v.toLowerCase().replace(/\s+/g, "_");
+  return { state: key, attributes: { options: ["null", key], vehicle: { name: v, id: key } } };
+};
+
+/**
+ * evcc as the ha-evcc integration builds it: one device per charge point, named after evcc's own
+ * values, plus the site device that holds grid, pv and the house battery. With `vehicle` the charge
+ * point also carries its vehicle select, with `cars` there are cars in Home Assistant as well
+ * (the old way: a range sensor, a charge level and a tracker).
+ */
+const evcc = ({ platform = "evcc_intg", lps = ["lp1"], power = 0, connected = "off", charging = "off", mode = null, limit = null, left = null, vehicle, cars = {} } = {}) => {
   const entities = { "sensor.evcc_pv_power": { device_id: "evcc", platform }, "sensor.evcc_grid_power": { device_id: "evcc", platform } };
   const states = { "sensor.evcc_pv_power": kW(3), "sensor.evcc_grid_power": kW(1) };
   for (const lp of lps) {
@@ -178,11 +192,25 @@ const evcc = ({ platform = "evcc_intg", lps = ["lp1"], power = 0, connected = "o
     }
     if (limit != null) own[`number.evcc_${lp}_limit_soc`] = { state: String(limit), attributes: { min: 20, max: 100, step: 5, unit_of_measurement: "%" } };
     if (left) own[`sensor.evcc_${lp}_charge_remaining_duration`] = unit(left[0], left[1]);
+    if (vehicle !== undefined) own[`select.evcc_${lp}_vehicle_name`] = vsel(vehicle);
     for (const id of Object.keys(own)) entities[id] = { device_id: lp, platform };
     Object.assign(states, own);
   }
+  for (const [dev, car] of Object.entries(cars)) {
+    const own = {
+      [`sensor.${dev}_range`]: unit(car.range, "km"),
+      [`sensor.${dev}_battery_level`]: unit(car.battery, "%"),
+      [`device_tracker.${dev}`]: "home",
+    };
+    for (const id of Object.keys(own)) entities[id] = { device_id: dev, platform: "some_car" };
+    Object.assign(states, own);
+  }
   return fakeHass({
-    devices: { evcc: { name: "evcc" }, ...Object.fromEntries(lps.map((lp, i) => [lp, { name: `Carport ${i + 1}` }])) },
+    devices: {
+      evcc: { name: "evcc" },
+      ...Object.fromEntries(lps.map((lp, i) => [lp, { name: `Carport ${i + 1}` }])),
+      ...Object.fromEntries(Object.entries(cars).map(([dev, car]) => [dev, { name: car.name }])),
+    },
     entities,
     states,
   });
@@ -340,4 +368,91 @@ test("minus and plus walk the charge limit along its own steps", () => {
   }
   assert.equal(limitStep(hass, "number.nope", 1), null);
   assert.equal(limitStep(hass, undefined, 1), null);
+});
+
+/** Two cars in Home Assistant, each with its own charge level and range. */
+const CARS = { passat: { name: "Passat GTE", battery: 62, range: 520 }, id3: { name: "ID.3", battery: 74, range: 310 } };
+
+test("evcc's vehicle select says which car stands at the charge point", () => {
+  const sel = "select.evcc_lp1_vehicle_name";
+  // The title from the attribute, whatever evcc's own slug of it looks like.
+  assert.equal(evccVehicle(evcc({ vehicle: "Passat GTE" }), sel), "Passat GTE");
+  // Without that attribute, evcc's own name is all there is.
+  assert.equal(evccVehicle(evcc({ vehicle: { state: "passat_gte" } }), sel), "passat_gte");
+  // evcc says "null" while it knows of no car there.
+  assert.equal(evccVehicle(evcc({ vehicle: null }), sel), null);
+  for (const dead of ["unavailable", "unknown", ""]) assert.equal(evccVehicle(evcc({ vehicle: { state: dead } }), sel), null);
+  // No select, no entity.
+  assert.equal(evccVehicle(evcc({}), sel), null);
+  assert.equal(evccVehicle(evcc({ vehicle: "Passat GTE" }), undefined), null);
+});
+
+test("the vehicle select gets its own slot, and only from evcc", () => {
+  assert.equal(wbSlots(evcc({ vehicle: "Passat GTE" }), "lp1").vname, "select.evcc_lp1_vehicle_name");
+  assert.equal(wbSlots(evcc({ platform: "template", vehicle: "Passat GTE" }), "lp1").vname, undefined);
+  // It must never be taken for the charge mode, which is the select ending in _mode.
+  assert.equal(wbSlots(evcc({ vehicle: "Passat GTE" }), "lp1").usemode, undefined);
+  assert.equal(wbSlots(evcc({ mode: "pv", vehicle: "Passat GTE" }), "lp1").usemode, "select.evcc_lp1_mode");
+});
+
+test("with evcc the ring shows evcc's own car, not the first one in Home Assistant", () => {
+  const hass = evcc({ connected: "on", charging: "on", cars: CARS });
+  const c = wallboxCar(hass, wbSlots(hass, "lp1"));
+  assert.equal(c.evcc, true);
+  // Two cars in the house and neither fills the ring: evcc's own numbers do.
+  assert.equal(c.dev, null);
+  assert.equal(c.battery, "sensor.evcc_lp1_vehicle_soc");
+  assert.equal(c.range, "sensor.evcc_lp1_vehicle_range");
+  // No car device, so no charging switch belonging to someone else's car either.
+  assert.equal(c.sw, undefined);
+  // The charge limit and the remaining time belong to the charge point.
+  const full = evcc({ limit: 80, left: [42, "min"], cars: CARS });
+  const fc = wallboxCar(full, wbSlots(full, "lp1"));
+  assert.equal(fc.limit, "number.evcc_lp1_limit_soc");
+  assert.equal(fc.left, "sensor.evcc_lp1_charge_remaining_duration");
+});
+
+test("a car whose name evcc reports comes along, one with another name does not", () => {
+  const car = (vehicle) => {
+    const hass = evcc({ connected: "on", vehicle, cars: CARS });
+    return wallboxCar(hass, wbSlots(hass, "lp1"));
+  };
+  // The name matches a device in Home Assistant, so that car comes along.
+  assert.equal(car("Passat GTE").dev, "passat");
+  assert.equal(car("ID.3").dev, "id3");
+  // It does not have to match to the letter: evcc slugifies its own names.
+  assert.equal(car({ state: "passat_gte" }).dev, "passat");
+  assert.equal(car("passat gte").dev, "passat");
+  // Even then, evcc's charge level is the one that counts, and its name is what the ring says.
+  assert.equal(car("Passat GTE").battery, "sensor.evcc_lp1_vehicle_soc");
+  assert.equal(car("Passat GTE").name, "Passat GTE");
+  // A car evcc knows but Home Assistant does not: no device, and no other car's numbers.
+  const none = car("Zoe");
+  assert.equal(none.dev, null);
+  assert.equal(none.name, "Zoe");
+  assert.equal(none.battery, "sensor.evcc_lp1_vehicle_soc");
+  // Nothing standing there at all.
+  assert.equal(car(null).dev, null);
+  assert.equal(car(null).name, null);
+});
+
+test("without evcc the first car fills the ring, as before", () => {
+  // A charge point without vehicle sensors of its own: Home Assistant's first car is the one.
+  const hass = evcc({ cars: CARS });
+  for (const id of ["sensor.evcc_lp1_vehicle_soc", "sensor.evcc_lp1_vehicle_range"]) {
+    delete hass.states[id];
+    delete hass.entities[id];
+  }
+  const c = wallboxCar(hass, wbSlots(hass, "lp1"));
+  assert.equal(c.evcc, false);
+  assert.equal(c.dev, "passat");
+  assert.equal(c.battery, "sensor.passat_battery_level");
+  assert.equal(c.range, "sensor.passat_range");
+  assert.equal(c.name, "Passat GTE");
+  // A SolaX has no car sensors of its own either, and no car in the house: nothing to show.
+  const hac = solax({ power: 7400, mode: "Charging" });
+  const sc = wallboxCar(hac, wbSlots(hac, "hac"));
+  assert.equal(sc.evcc, false);
+  assert.equal(sc.dev, null);
+  assert.equal(sc.battery, undefined);
 });
