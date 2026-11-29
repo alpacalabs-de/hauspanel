@@ -1,5 +1,5 @@
 // What each kind of device looks like, what one tap does and which controls it gets.
-import { h, icon, domainOf, supports, slider, clamp, kelvinCss, isUnavailable, fireHass, formatNumber } from "./util.js";
+import { h, icon, domainOf, supports, slider, clamp, kelvinCss, isUnavailable, fireHass, formatNumber, devEntities, devIndex } from "./util.js";
 import { isOn } from "./model.js";
 import { t } from "./i18n.js";
 import { positionChips } from "./shades.js";
@@ -647,22 +647,24 @@ const FILLER = /\b(open|opened|offen|geöffnet|status|state|sensor|contact|konta
  * The gate or garage door a door sensor belongs to, so tapping "Entry Gate Open" opens the gate's
  * open/close popup instead of the sensor's history. Same device first, then by name.
  */
-export function linkedCover(hass, entityId) {
+export function linkedCover(hass, entityId, cache = {}) {
   if (!entityId.startsWith("binary_sensor.")) return null;
   const st = hass.states[entityId];
-  if (st?.attributes.device_class === "lock") return linkedLock(hass, entityId, st);
+  if (st?.attributes.device_class === "lock") return linkedLock(hass, entityId, st, cache);
   if (!st || !GATE_SENSOR.has(st.attributes.device_class)) return null;
   const dev = hass.entities?.[entityId]?.device_id;
   if (dev) {
-    const same = Object.values(hass.entities).find((e) => e.device_id === dev && e.entity_id.startsWith("cover.") && hass.states[e.entity_id]);
+    const same = devEntities(hass, dev, cache.idx ||= devIndex(hass)).find((e) => e.entity_id.startsWith("cover.") && hass.states[e.entity_id]);
     if (same) return same.entity_id;
   }
   const words = (st.attributes.friendly_name || "").toLowerCase().replace(FILLER, " ").split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1);
   if (!words.length) return null;
   const phrase = words.join(" ");
-  const match = Object.keys(hass.states)
+  // The gates of the house, once per update: the security row asks this for every door sensor.
+  cache.gates ||= Object.keys(hass.states)
     .filter((k) => k.startsWith("cover.") && GATE_COVER.has(hass.states[k].attributes.device_class))
-    .map((k) => ({ k, n: (hass.states[k].attributes.friendly_name || "").toLowerCase() }))
+    .map((k) => ({ k, n: (hass.states[k].attributes.friendly_name || "").toLowerCase() }));
+  const match = cache.gates
     .filter((c) => words.every((w) => c.n.includes(w)))
     .sort((a, b) => Number(b.n.startsWith(phrase)) - Number(a.n.startsWith(phrase)) || a.n.length - b.n.length);
   return match[0]?.k || null;
@@ -694,10 +696,10 @@ function areaNameOf(hass, id) {
  * ("Garage Side Door" → a lock in Garage), then the one that changed closest in time. A match that was
  * the only possible one is remembered on this device.
  */
-function linkedLock(hass, entityId, st) {
+function linkedLock(hass, entityId, st, cache = {}) {
   const dev = hass.entities?.[entityId]?.device_id;
   if (dev) {
-    const same = Object.values(hass.entities).find((e) => e.device_id === dev && e.entity_id.startsWith("lock.") && hass.states[e.entity_id]);
+    const same = devEntities(hass, dev, cache.idx ||= devIndex(hass)).find((e) => e.entity_id.startsWith("lock.") && hass.states[e.entity_id]);
     if (same) return same.entity_id;
   }
   const known = remembered()[entityId];
@@ -705,8 +707,9 @@ function linkedLock(hass, entityId, st) {
   const on = st.state === "on";
   const t0 = new Date(st.last_changed).getTime();
   const name = (st.attributes.friendly_name || "").toLowerCase();
-  const real = Object.keys(hass.states).filter((k) => k.startsWith("lock.") && !hass.entities?.[k]?.entity_category && !hass.entities?.[k]?.hidden);
-  const cands = real
+  // The real locks of the house, once per update (not a thermostat's child lock).
+  cache.locks ||= Object.keys(hass.states).filter((k) => k.startsWith("lock.") && !hass.entities?.[k]?.entity_category && !hass.entities?.[k]?.hidden);
+  const cands = cache.locks
     .filter((k) => (hass.states[k].state !== "locked") === on)
     .map((k) => {
       const area = areaNameOf(hass, k);

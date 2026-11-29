@@ -2,7 +2,7 @@
 import { h, icon, domainOf, bindTapHold, toggleSwitch, lightColor, isUnavailable, entityName, slider } from "./util.js";
 import { isOn } from "./model.js";
 import { entityIcon, stateText, tapAction, buildControls, hasControls, isShade } from "./domains.js";
-import { meterSensors, watts, formatWatts, deviceName, applianceFor, applianceText } from "./usage.js";
+import { meterOf, watts, formatWatts, deviceName, applianceFor, applianceText } from "./usage.js";
 import { isPowerSensor, powerDeviceOf, powerDeviceState, powerDeviceIcon } from "./powerdevice.js";
 
 /** These open their controls on tap; lights, sockets and speakers switch or play with the small icon instead. */
@@ -25,7 +25,7 @@ export function editToggle(ctx, key) {
   if (typeof key !== "string" || key.includes(":") || !ctx.hass.states[key]) return null;
   const d = domainOf(key);
   if (d === "light") return "count";
-  if (d === "switch" && (isMeter(ctx, key) || meterSensors(ctx.hass, key).power)) return "meter";
+  if (d === "switch" && (isMeter(ctx, key) || meterOf(ctx, key).power)) return "meter";
   if (isPowerSensor(ctx.hass, key)) return "power";
   return null;
 }
@@ -81,7 +81,7 @@ export function createTile(ctx, entityId, { size = 1, areaName, variant = "tile"
   const big = size === 2 && variant !== "row";
   // A power sensor shown as a device (#44): on above its threshold, no switching.
   const pdev = d === "sensor" && !!powerDeviceOf(ctx, entityId);
-  const meter = !pdev && isMeter(ctx, entityId) ? meterSensors(ctx.hass, entityId) : null;
+  const meter = !pdev && isMeter(ctx, entityId) ? meterOf(ctx, entityId) : null;
   const wide = size === "w" && variant !== "row";
   const el = h("div", {
     class: `hp-tile hp-${variant} ${big ? "size2" : ""} ${wide ? "wide" : ""} ${meter ? "hp-meter" : ""} ${pdev ? "hp-powerdev" : ""}`,
@@ -178,7 +178,7 @@ export function createTile(ctx, entityId, { size = 1, areaName, variant = "tile"
   }
 
   // Edit mode: sockets that measure power switch between "switchable" and "meter only".
-  if (ctx.editing && variant !== "row" && d === "switch" && (meter || meterSensors(ctx.hass, entityId).power)) {
+  if (ctx.editing && variant !== "row" && d === "switch" && (meter || meterOf(ctx, entityId).power)) {
     const mb = h("button", { class: `hp-edit-meter ${meter ? "active" : ""}`, "aria-label": t("meter_only"), title: t("meter_only") },
       icon(meter ? "mdi:flash" : "mdi:power"), h("span", {}, meter ? t("meter_short") : t("switch_short")));
     mb.addEventListener("pointerdown", (e) => e.stopPropagation());

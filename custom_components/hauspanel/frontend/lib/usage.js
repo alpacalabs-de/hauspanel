@@ -1,6 +1,6 @@
 // Sockets that measure power: the "meter only" tile text, the appliance status from WashData-like
 // integrations, and the usage block in the popup (now, today, 7 days, month, last 24 hours).
-import { h, icon, formatNumber, startOfDay, addDays } from "./util.js";
+import { h, icon, formatNumber, startOfDay, addDays, memo, devEntities, devIdx } from "./util.js";
 import { t } from "./i18n.js";
 
 const ON_WATTS = 2; // a plug drawing more than this counts as "on"
@@ -8,7 +8,7 @@ const ON_WATTS = 2; // a plug drawing more than this counts as "on"
 /** Power and energy sensors of the device an entity belongs to. */
 const PART = /phase|_l[123](_|\b)|\bl[123]\b|_[abc]_(power|energy|leistung)|channel_?\d|kanal_?\d|_ch\d/i;
 
-export function meterSensors(hass, entityId) {
+export function meterSensors(hass, entityId, idx) {
   const st = hass.states[entityId];
   const dc = st?.attributes.device_class;
   const dev = hass.entities?.[entityId]?.device_id;
@@ -18,8 +18,8 @@ export function meterSensors(hass, entityId) {
   // device has no other. Configuration entities and hidden ones never count.
   const power = [[], []];
   const energy = [[], []];
-  for (const e of Object.values(hass.entities)) {
-    if (e.device_id !== dev || !e.entity_id.startsWith("sensor.") || e.hidden) continue;
+  for (const e of devEntities(hass, dev, idx)) {
+    if (!e.entity_id.startsWith("sensor.") || e.hidden) continue;
     const k = !e.entity_category ? 0 : e.entity_category === "diagnostic" ? 1 : -1;
     if (k < 0) continue;
     const c = hass.states[e.entity_id]?.attributes.device_class;
@@ -103,9 +103,10 @@ export const printerDevices = (hass) => new Set(Object.values(hass.entities || {
  * The appliance's entities per slot, from its devices in order (the first wins over its twins), the same
  * whatever order the registry lists them in. `keep` narrows the entities (appliancesIn: those in the room).
  */
-export function applianceSlots(hass, devs, keep = () => true) {
+export function applianceSlots(hass, devs, keep = () => true, idx) {
   const out = {};
-  const ents = Object.values(hass.entities || {}).filter((e) => devs.includes(e.device_id) && !e.disabled_by && keep(e));
+  const ents = (idx ? devs.flatMap((d) => devEntities(hass, d, idx)) : Object.values(hass.entities || {}).filter((e) => devs.includes(e.device_id)))
+    .filter((e) => !e.disabled_by && keep(e));
   for (const [slot, domains, re, keys] of APPLIANCE_SLOTS) {
     let best = null;
     let rank = null;
@@ -165,18 +166,37 @@ export function applianceLeft(hass, a) {
   return left;
 }
 
-/** Appliance devices with a "state" sensor in a room: { dev, state, progress, remaining, end, … } (see APPLIANCE_SLOTS). */
-export function appliancesIn(hass, area) {
+/**
+ * Candidate appliance devices, room by room: Map(area → Set(devices)). One walk through the registry
+ * for the whole house, so "which machines run?" doesn't walk it once per room (#47).
+ */
+function applianceDevs(hass, only) {
   const stateRe = APPLIANCE_SLOTS[0][2];
   // A 3D printer has a state, progress and time left too, but it has its own tile and popup (printer.js).
   const printers = printerDevices(hass);
-  const devs = new Set();
+  const out = new Map();
   for (const e of Object.values(hass.entities)) {
-    if (e.device_id && e.entity_id.startsWith("sensor.") && !e.disabled_by && (stateRe.test(e.entity_id) || e.translation_key === "operation_state")
-      && !NOT_SLOT.state.test(e.entity_id) && !printers.has(e.device_id) && areaOf(hass, e.entity_id) === area) devs.add(e.device_id);
+    if (!e.device_id || !e.entity_id.startsWith("sensor.") || e.disabled_by) continue;
+    if (!(stateRe.test(e.entity_id) || e.translation_key === "operation_state")) continue;
+    if (NOT_SLOT.state.test(e.entity_id) || printers.has(e.device_id)) continue;
+    const area = areaOf(hass, e.entity_id);
+    if (only !== undefined && area !== only) continue;
+    if (!out.has(area)) out.set(area, new Set());
+    out.get(area).add(e.device_id);
   }
+  return out;
+}
+
+/** Appliance devices with a "state" sensor in a room: { dev, state, progress, remaining, end, … } (see APPLIANCE_SLOTS). */
+export function appliancesIn(hass, area, idx) {
+  return applianceList(hass, area, applianceDevs(hass, area).get(area), idx);
+}
+
+/** The machines of one room, from its candidate devices (see applianceDevs). */
+function applianceList(hass, area, devs, idx) {
+  if (!devs?.size) return [];
   const byDev = new Map();
-  for (const dev of devs) byDev.set(dev, { dev, ...applianceSlots(hass, [dev], (e) => areaOf(hass, e.entity_id) === area) });
+  for (const dev of devs) byDev.set(dev, { dev, ...applianceSlots(hass, [dev], (e) => areaOf(hass, e.entity_id) === area, idx) });
   // Only machines you wait for: washer, dryer, dishwasher. Ovens, steamers, hobs and coffee machines report a program too.
   const NOT_LAUNDRY = /oven|ofen|dampf|steam|garer|cooktop|kochfeld|\bhob\b|herd|coffee|kaffee|fridge|k(ü|u|ue)hl|freezer|hood|haube/i;
   const machines = [...byDev.values()].filter((a) => {
@@ -192,11 +212,10 @@ export function appliancesIn(hass, area) {
 }
 
 /** Every appliance in the house that runs right now (washer, dryer, dishwasher …): [{ dev, name, text }]. */
-export function runningAppliances(hass) {
-  const areas = new Set(Object.values(hass.entities || {}).map((e) => areaOf(hass, e.entity_id)));
+export function runningAppliances(hass, idx) {
   const out = [];
-  for (const area of areas) {
-    for (const a of appliancesIn(hass, area)) {
+  for (const [area, devs] of applianceDevs(hass)) {
+    for (const a of applianceList(hass, area, devs, idx)) {
       const text = applianceText(hass, a);
       if (!text) continue;
       const d = hass.devices?.[a.dev];
@@ -366,8 +385,8 @@ const entName = (e) => e?.name || e?.original_name || "";
  * folds in. A plain socket folds in as a whole, like before; on a power strip only the machine's outlet and
  * the strip's meters do, the other outlets stay normal tiles. `sw` is a switch picked by hand.
  */
-function plugLink(hass, plugDev, sw, isMachine) {
-  const ents = plugDev ? Object.values(hass.entities || {}).filter((e) => e.device_id === plugDev) : [];
+function plugLink(hass, plugDev, sw, isMachine, idx) {
+  const ents = devEntities(hass, plugDev, idx);
   const switches = ents.filter((e) => e.entity_id.startsWith("switch.") && !e.entity_category);
   const sensors = ents.filter((e) => e.entity_id.startsWith("sensor.") && !e.entity_category
     && ["power", "energy"].includes(hass.states[e.entity_id]?.attributes.device_class)).map((e) => e.entity_id);
@@ -387,7 +406,7 @@ function plugLink(hass, plugDev, sw, isMachine) {
  * Machine device → its socket (see plugLink): WashData's power sensor, a socket named after the printer,
  * or a switch picked by hand in the machine's popup (`pick`, the house setting plugPick), which wins.
  */
-export function plugLinks(hass, pick = {}) {
+export function plugLinks(hass, pick = {}, idx) {
   const out = new Map();
   const byName = (dev) => {
     const n = devName(hass.devices?.[dev]).trim().toLowerCase();
@@ -397,7 +416,7 @@ export function plugLinks(hass, pick = {}) {
     const plugDev = hass.entities?.[power]?.device_id;
     if (!plugDev) continue;
     for (const d of Object.values(hass.devices || {})) {
-      if (d.id !== plugDev && d.config_entries?.includes(entry)) out.set(d.id, plugLink(hass, plugDev, null, byName(d.id)));
+      if (d.id !== plugDev && d.config_entries?.includes(entry)) out.set(d.id, plugLink(hass, plugDev, null, byName(d.id), idx));
     }
   }
   for (const pd of printerDevices(hass)) {
@@ -405,16 +424,16 @@ export function plugLinks(hass, pick = {}) {
     const area = hass.devices?.[pd]?.area_id;
     const found = Object.values(hass.devices || {}).filter((d) => d.id !== pd && d.via_device_id !== pd
       && PRINTER_PLUG.test(devName(d)) && (!model || devName(d).includes(model) || !/bambu/i.test(d.manufacturer || ""))
-      && Object.values(hass.entities).some((e) => e.device_id === d.id && (e.entity_id.startsWith("switch.") || hass.states[e.entity_id]?.attributes.device_class === "power")));
+      && devEntities(hass, d.id, idx).some((e) => e.entity_id.startsWith("switch.") || hass.states[e.entity_id]?.attributes.device_class === "power"));
     // A socket in the printer's room comes first.
     const plug = found.find((d) => area && d.area_id === area) || found[0];
     const own = byName(pd);
-    if (plug) out.set(pd, plugLink(hass, plug.id, null, (s) => PRINTER_PLUG.test(s) || own(s)));
+    if (plug) out.set(pd, plugLink(hass, plug.id, null, (s) => PRINTER_PLUG.test(s) || own(s), idx));
   }
   // Picked by hand: that switch, whatever was found.
   for (const [dev, sw] of Object.entries(pick || {})) {
     if (!sw || !hass.states[sw]) continue;
-    out.set(dev, plugLink(hass, hass.entities?.[sw]?.device_id || null, sw, () => false));
+    out.set(dev, plugLink(hass, hass.entities?.[sw]?.device_id || null, sw, () => false, idx));
   }
   // Twins (Home Connect and WashData for one dishwasher) share the socket.
   for (const [dev, link] of [...out]) {
@@ -428,13 +447,25 @@ export function plugLinks(hass, pick = {}) {
 }
 
 /** What the machines' tiles fold in: a plain socket as a whole, on a power strip only the machine's outlet and the meters. */
-export function linkedPlugEntities(hass, pick = {}) {
-  return new Set([...plugLinks(hass, pick).values()].flatMap((l) => l.fold));
+export function linkedPlugEntities(hass, pick = {}, idx) {
+  return new Set([...plugLinks(hass, pick, idx).values()].flatMap((l) => l.fold));
 }
 
 /** The socket's main entity for a machine (its switch, else its power sensor), or null. */
-export function plugEntityFor(hass, dev, pick = {}) {
-  const link = plugLinks(hass, pick).get(dev);
+export function plugEntityFor(hass, dev, pick = {}, idx) {
+  const link = plugLinks(hass, pick, idx).get(dev);
   if (!link) return null;
   return link.switch || link.sensors.find((id) => hass.states[id]?.attributes.device_class === "power") || null;
 }
+
+// ---- the same questions, answered once per update (see memo in util.js)
+
+/** The machines that run right now, for every part of one screen (see runningAppliances). */
+export const nowRunning = (ctx) => memo(ctx, "running", () => runningAppliances(ctx.hass, devIdx(ctx)));
+/** The machines of one room, every room from the one candidate list of the house (see applianceDevs). */
+export const roomAppliances = (ctx, area) => memo(ctx, `app:${area}`, () =>
+  applianceList(ctx.hass, area, memo(ctx, "appDevs", () => applianceDevs(ctx.hass)).get(area), devIdx(ctx)));
+/** A socket's power and energy sensors (see meterSensors). */
+export const meterOf = (ctx, entityId) => memo(ctx, `meter:${entityId}`, () => meterSensors(ctx.hass, entityId, devIdx(ctx)));
+/** What the machines' tiles fold in (see linkedPlugEntities). */
+export const foldedPlugs = (ctx) => memo(ctx, "plugFold", () => linkedPlugEntities(ctx.hass, ctx.settings?.s?.plugPick, devIdx(ctx)));

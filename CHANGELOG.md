@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.22.3
+
+- **Christmas popup**: the devices stand in two columns on every screen, not only on a wide one, so a house full of fairy lights fits without scrolling, and all the tiles in a group are the same height even when a long name needs two lines. The tile itself switches now, like every other light in HausPanel — a tap turns it on or off, holding opens the details — and the separate switch on the right is gone.
+- **Large homes**: HausPanel does much less work on each update from Home Assistant, and the house-wide questions behind rooms, machine tiles and sockets are worked out once per screen instead of once per room. With a few thousand entities, taps, popups and the history in them stay quick.
+
 ## 1.22.2
 
 - **Cameras**: pictures and live views no longer ask Home Assistant with an expired camera token after the screen slept or the connection dropped. Each such request counted as a failed login, so a wall tablet showing cameras could get its address banned and had to sign in again and again.

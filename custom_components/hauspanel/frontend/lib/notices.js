@@ -1,5 +1,5 @@
 // Notices: entities you pick yourself ("Mail is here", "Washing done") that show on Home only while they say so.
-import { h, icon, domainOf, bindTapHold, entityName, toggleSwitch, formatNumber } from "./util.js";
+import { h, icon, domainOf, bindTapHold, entityName, toggleSwitch, formatNumber, devEntities, devIdx } from "./util.js";
 import { entityIcon, stateText, HAZARD, hazardInfo } from "./domains.js";
 import { candidateEntities, isOutdoorRoom, OUTSIDE } from "./model.js";
 import { warningInfo, warningLine, openWarnings } from "./warnings.js";
@@ -232,15 +232,15 @@ export const HAZARD_BATT_LOW = 20;
  * Detectors with a weak battery: [{ id, battId, level }], level in % or null for a plain "low" sensor.
  * The battery is any battery sensor of the same device. Devices put aside under Maintenance don't count.
  */
-export function hazardBatteries(hass, ignore = [], ids = null) {
+export function hazardBatteries(hass, ignore = [], ids = null, idx) {
   const out = [];
   const seen = new Set();
   for (const id of hazardSensors(hass, ids)) {
     const dev = hass.entities?.[id]?.device_id;
     if (!dev || seen.has(dev) || ignore.includes(dev)) continue;
     seen.add(dev);
-    for (const e of Object.values(hass.entities || {})) {
-      if (e.device_id !== dev) continue;
+    // Through the device index: a house with many detectors asked for this once per detector (#47).
+    for (const e of devEntities(hass, dev, idx)) {
       const st = hass.states[e.entity_id];
       if (st?.attributes?.device_class !== "battery") continue;
       if (e.entity_id.startsWith("binary_sensor.") && st.state === "on") { out.push({ id, battId: e.entity_id, level: null }); break; }
@@ -428,7 +428,7 @@ export function noticesBlock(ctx) {
     const air = airOn(ctx) ? airRooms(hass) : [];
     const secIds = ctx.securityItems?.() || null;
     const hz = hazardOn(ctx) ? hazardAlarms(hass, secIds) : [];
-    const hzb = hazardOn(ctx) ? hazardBatteries(hass, ctx.settings.s.maintIgnore || [], secIds) : [];
+    const hzb = hazardOn(ctx) ? hazardBatteries(hass, ctx.settings.s.maintIgnore || [], secIds, devIdx(ctx)) : [];
     const hn = haNotesOn(ctx) ? haNotes(ctx).list : [];
     const next = `${hz}|${hzb.map((b) => b.id)}|${wh.map((r) => r.area)}|${air.map((r) => r.area)}|${groups.map((g) => (g.ids ? `${g.key}=${g.ids}` : g.id))}|${hn.map((n) => n.notification_id)}`;
     if (next !== sig) {

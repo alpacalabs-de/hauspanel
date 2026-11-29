@@ -1,7 +1,7 @@
 // Room popup: a glowing card with the temperature ring on top, big control tiles (light, shades, music, switches),
 // the room's own devices, scenes, and closed sections with every lamp, shade, switch and player.
 import { h, icon, domainOf, slider, toggleSwitch, lightColor, entityName } from "./util.js";
-import { isOn, roomPresence, dedupeGroups, countedLights } from "./model.js";
+import { isOn, roomPresence, dedupeGroups, countedLights, trackedOf } from "./model.js";
 import { entityIcon, tapAction, isShade } from "./domains.js";
 import { openSheet } from "./dialogs.js";
 import { openThermostat } from "./climate.js";
@@ -540,7 +540,7 @@ export function openRoomPopup(ctx, areaId) {
 
   // "Motion now" or "empty for 2 h" (since the last sensor went quiet).
   const motionFact = (hs) => {
-    const p = showPresence ? roomPresence(hs, area) : null;
+    const p = showPresence ? roomPresence(hs, area, trackedOf(ctx)) : null;
     if (!p) return null;
     return h("div", { class: `hp-rp-fact ${p.on ? "live" : ""}` }, icon(p.on ? "mdi:account" : "mdi:account-off-outline"),
       h("div", {}, h("b", {}, p.on ? t("rp_motion_now") : t("rp_motion_empty", { t: since(p.since) })), h("small", {}, t("rp_motion"))));

@@ -1,5 +1,5 @@
 // Security page: a status row (locks, doors, alarm, smoke) and a wall of live cameras.
-import { h, icon, entityName, bindTapHold, domainOf, isUnavailable } from "./util.js";
+import { h, icon, entityName, bindTapHold, domainOf, isUnavailable, memo, linkCache } from "./util.js";
 import { isOn, hideMatcher } from "./model.js";
 import { entityIcon, stateText, tapAction, linkedCover, HAZARD, hazardInfo } from "./domains.js";
 import { openSheet } from "./dialogs.js";
@@ -14,11 +14,20 @@ const GATES = new Set(["garage", "gate", "door"]);
 
 const areaName = (ctx, id) => ctx.model.areaById.get(ctx.model.areaOf[id])?.name;
 
-/** What goes in the status row, in a sensible order: alarm, locks, gates, doors, the rest. */
+/**
+ * What goes in the status row, in a sensible order: alarm, locks, gates, doors, the rest.
+ * The chip, the card, the page and the SecurityPanel all ask for it, so with the panel's memo it is
+ * sorted out once per update instead of once per asker (#47).
+ */
 export function statusItems(ctx, hass = ctx.hass) {
+  return hass === ctx.hass ? memo(ctx, "statusItems", () => secItems(ctx, hass)) : secItems(ctx, hass);
+}
+
+function secItems(ctx, hass) {
   const sec = ctx.securityItems();
+  const cache = hass === ctx.hass ? linkCache(ctx) : {};
   // A gate or lock whose sensor is listed shows once: the sensor stays (its tap opens the popup).
-  const linked = new Set(sec.map((id) => linkedCover(hass, id)).filter(Boolean));
+  const linked = new Set(sec.map((id) => linkedCover(hass, id, cache)).filter(Boolean));
   const dc = (id) => hass.states[id]?.attributes.device_class;
   const gates = ctx.model.all.filter((id) => domainOf(id) === "cover" && GATES.has(dc(id)) && !linked.has(id));
   const alarm = sec.filter((id) => domainOf(id) === "alarm_control_panel");
@@ -103,6 +112,10 @@ export function secShown(ctx, hass = ctx.hass) {
  * and SecurityPanel agree with the popup. Locks and lock sensors are "unlocked", the rest is "open".
  */
 export function openSecurity(ctx, hass = ctx.hass) {
+  return hass === ctx.hass ? memo(ctx, "openSecurity", () => countOpen(ctx, hass)) : countOpen(ctx, hass);
+}
+
+function countOpen(ctx, hass) {
   const s = statusItems(ctx, hass);
   const shown = secShown(ctx, hass);
   const bad = (ids) => ids.filter((id) => shown(id) && isAlert(hass, id));

@@ -315,6 +315,53 @@ test("the temperature picked in Home Assistant's area settings always wins", () 
   assert.equal(m.areaById.get("kitchen").temperature, "sensor.kitchen_plug_temp");
 });
 
+// Which devices measure power is asked for every thermometer in the house, so it is worked out in one
+// walk through the registry (A71). The answer must be the same as asking device by device.
+test("the meter devices are found in one pass, and a known set is used as it is", async () => {
+  const { meterDevices, isDeviceTemp } = await import(LIB + "model.js");
+  const hass = meterHouse();
+  const meters = meterDevices(hass);
+  assert.deepEqual([...meters].sort(), ["d_fuse", "d_fuse2", "d_plug"]);
+  assert.equal(meters.has("d_zig"), false, "a battery sensor is no meter");
+  for (const id of ["sensor.fuse_temp", "sensor.kitchen_plug_temp", "sensor.hall_relay_temp"]) {
+    assert.equal(isDeviceTemp(hass, id), true, id);
+    assert.equal(isDeviceTemp(hass, id, meters), true, `${id} with the set`);
+  }
+  assert.equal(isDeviceTemp(hass, "sensor.attic_temp"), false);
+  assert.equal(isDeviceTemp(hass, "sensor.attic_temp", meters), false);
+  assert.equal(isDeviceTemp(hass, "sensor.kitchen_temp", meters), false, "an entity without a device");
+});
+
+test("devices that move around themselves are the ones with a device tracker", async () => {
+  const { trackedDevices } = await import(LIB + "model.js");
+  const hass = fakeHass({
+    states: { "binary_sensor.car_moving": "off", "device_tracker.car": "home", "binary_sensor.hall_motion": "off" },
+    entities: {
+      "binary_sensor.car_moving": { device_id: "car" }, "device_tracker.car": { device_id: "car" },
+      "binary_sensor.hall_motion": { device_id: "hall_pir" }, "device_tracker.loose": {},
+    },
+  });
+  const tracked = trackedDevices(hass);
+  assert.deepEqual([...tracked], ["car"]);
+  assert.equal(tracked.has("hall_pir"), false);
+});
+
+test("a room's presence counts the same sensors with and without the known trackers", async () => {
+  const { roomPresence, trackedDevices } = await import(LIB + "model.js");
+  const hass = fakeHass({
+    states: { "binary_sensor.car_moving": { state: "on", attributes: { device_class: "motion" } }, "device_tracker.car": "home",
+      "binary_sensor.hall_motion": { state: "on", attributes: { device_class: "motion" } } },
+    entities: {
+      "binary_sensor.car_moving": { device_id: "car" }, "device_tracker.car": { device_id: "car" },
+      "binary_sensor.hall_motion": { device_id: "hall_pir" },
+    },
+  });
+  const area = { id: "hall", all: ["binary_sensor.car_moving", "binary_sensor.hall_motion"] };
+  const own = roomPresence(hass, area);
+  assert.deepEqual(own.ids, ["binary_sensor.hall_motion"], "the car's own motion is no one in the room");
+  assert.deepEqual(roomPresence(hass, area, trackedDevices(hass)).ids, own.ids);
+});
+
 test("a room card falls back to the thermostat when it has no thermometer of its own", async () => {
   const { roomTempNum } = await import(LIB + "layouts.js");
   const hass = meterHouse();

@@ -1,6 +1,6 @@
 // Layouts and the building blocks they share: home status, scenes, room cards, room view, room menu.
-import { h, icon, formatNumber, formatTime, formatDate, bindTapHold, domainOf, entityName, isUnavailable } from "./util.js";
-import { isOn, roomPresence, roomHasContent, dedupeGroups, countedLights } from "./model.js";
+import { h, icon, formatNumber, formatTime, formatDate, bindTapHold, domainOf, entityName, isUnavailable, memo } from "./util.js";
+import { isOn, roomPresence, roomHasContent, dedupeGroups, countedLights, trackedOf } from "./model.js";
 import { createTile, createSeparator, createScenePill } from "./tile.js";
 import { MEDIA, entityIcon, stateText, isShade } from "./domains.js";
 import { sortable } from "./drag.js";
@@ -13,7 +13,7 @@ import { createShadeGroupTile, shadeGroupKey } from "./shades.js";
 import { openSheet } from "./dialogs.js";
 import { openAppliance, applianceKind } from "./appliance.js";
 import { openPrinter, printerForEntity, runningPrinters, printerText, printerName, printerOf } from "./printer.js";
-import { runningAppliances, appliancesIn, linkedPlugEntities } from "./usage.js";
+import { nowRunning, roomAppliances, foldedPlugs } from "./usage.js";
 import { runningPowerDevices, powerDeviceText } from "./powerdevice.js";
 import { carDevices, carName, carText, openCar } from "./car.js";
 import { poolDevices, openPool } from "./pool.js";
@@ -45,7 +45,21 @@ export const LAYOUTS = [
   { id: "security", icon: "mdi:cctv" },
 ];
 
-const exists = (ctx) => (k) => k.startsWith("sep:") || !!ctx.hass.states[k] || (k.startsWith("bby:") ? !!babyCamera(ctx) : k.startsWith("wbx:") ? wallboxes(ctx.hass).includes(k.slice(4)) : /^(app|prn|car|pol|bel|hpu|net):/.test(k) && !!ctx.hass.devices?.[k.slice(4)]);
+/**
+ * The house-wide questions a screen asks over and over, once per room or even once per tile: which
+ * devices are cars, which are wallboxes, which machines run. Each answer walks the registry, so in a
+ * home with thousands of entities they are worked out once per update and shared (#47, see memo).
+ */
+const cars = (ctx) => memo(ctx, "cars", () => carDevices(ctx.hass));
+const pools = (ctx) => memo(ctx, "pools", () => poolDevices(ctx.hass));
+const pumps = (ctx) => memo(ctx, "heatPumps", () => heatPumps(ctx.hass));
+const boxes = (ctx) => memo(ctx, "wallboxes", () => wallboxes(ctx.hass));
+const bells = (ctx) => memo(ctx, "bells", () => doorbells(ctx.hass));
+const unifi = (ctx) => memo(ctx, "unifi", () => unifiNet(ctx.hass));
+const prints = (ctx, all) => memo(ctx, all ? "printersAll" : "printers", () => runningPrinters(ctx.hass, all ? { all: true } : undefined));
+const babyCam = (ctx) => memo(ctx, "babyCam", () => babyCamera(ctx));
+
+const exists = (ctx) => (k) => k.startsWith("sep:") || !!ctx.hass.states[k] || (k.startsWith("bby:") ? !!babyCam(ctx) : k.startsWith("wbx:") ? boxes(ctx).includes(k.slice(4)) : /^(app|prn|car|pol|bel|hpu|net):/.test(k) && !!ctx.hass.devices?.[k.slice(4)]);
 
 /** Lights and switches of a room, for counts, dots and the power button. */
 export function roomStats(ctx, area) {
@@ -450,7 +464,7 @@ function roomCard(ctx, area, container) {
       dots.replaceChildren(...[...sig].map((c) => h("i", { class: c === "1" ? "on" : "" })));
     }
     temp.lastChild.textContent = roomTemp(ctx, area);
-    pres.hidden = !(ctx.prefs?.roomMotion && roomPresence(hass, area)?.on);
+    pres.hidden = !(ctx.prefs?.roomMotion && roomPresence(hass, area, trackedOf(ctx))?.on);
     flame.hidden = !area.tiles.some((id) => id.startsWith("climate.") && ["heating", "preheating"].includes(hass.states[id]?.attributes.hvac_action));
     const sh = shadeState(ctx, stats);
     shadeBtn.hidden = !sh;
@@ -603,8 +617,8 @@ export function overview(ctx, { container = "home", own = false, onAdd = null } 
   const valid = (k) => {
     if (k.startsWith("card:")) return cards.includes(k);
     if (k.startsWith("room:")) return k === "room:_other" ? !!m.unassigned.tiles.length : !!m.areaById.get(k.slice(5));
-    if (k.startsWith("bby:")) return !!babyCamera(ctx);
-    if (k.startsWith("wbx:")) return wallboxes(ctx.hass).includes(k.slice(4));
+    if (k.startsWith("bby:")) return !!babyCam(ctx);
+    if (k.startsWith("wbx:")) return boxes(ctx).includes(k.slice(4));
     if (/^(app|prn|car|pol|bel|hpu|net|bby|wbx):/.test(k)) return !!ctx.hass.devices?.[k.slice(4)];
     return k.startsWith("sep:") || !!ctx.hass.states[k];
   };
@@ -781,7 +795,7 @@ function appliancePill(ctx, a) {
     h("span", { class: "hp-onpill-ic" }, icon(ic)), h("div", { class: "hp-onpill-text" }, h("b", {}, a.name), sub));
   bindTapHold(el, { canStart: () => !ctx.editing, tap: () => openAppliance(ctx, a.dev), hold: () => openAppliance(ctx, a.dev) });
   el.update = (hass) => {
-    const now = runningAppliances(hass).find((x) => x.dev === a.dev);
+    const now = nowRunning(ctx).find((x) => x.dev === a.dev);
     if (now) sub.textContent = now.text;
   };
   return el;
@@ -789,17 +803,19 @@ function appliancePill(ctx, a) {
 
 /** Sockets of machines and printers' chamber lights: the machine tile covers them. */
 export function machineParts(ctx) {
-  const out = linkedPlugEntities(ctx.hass, ctx.settings.s.plugPick);
-  for (const p of runningPrinters(ctx.hass, { all: true })) if (p.light) out.add(p.light);
-  return out;
+  return memo(ctx, "machineParts", () => {
+    const out = new Set(foldedPlugs(ctx));
+    for (const p of prints(ctx, true)) if (p.light) out.add(p.light);
+    return out;
+  });
 }
 
 /** A room's tiles: its devices plus machine tiles; a machine's socket goes into the machine's tile. */
 export function roomItems(ctx, area) {
   const plugs = machineParts(ctx);
   // A car or pool controller is one tile; its many sensors and switches stay inside the popup.
-  const bundled = new Set([...carDevices(ctx.hass), ...poolDevices(ctx.hass),
-    ...heatPumps(ctx.hass).flatMap((hp) => [hp.dev, hp.climate && ctx.hass.entities?.[hp.climate]?.device_id]).filter(Boolean)]);
+  const bundled = memo(ctx, "bundled", () => new Set([...cars(ctx), ...pools(ctx),
+    ...pumps(ctx).flatMap((hp) => [hp.dev, hp.climate && ctx.hass.entities?.[hp.climate]?.device_id]).filter(Boolean)]));
   const inBundle = (id) => bundled.has(ctx.hass.entities?.[id]?.device_id);
   const items = [...area.tiles.filter((id) => !plugs.has(id) && !inBundle(id)), ...deviceKeys(ctx, area.id)];
   // A room with nothing to switch (a cellar with a thermometer) shows what it measures instead of "nothing here".
@@ -818,7 +834,7 @@ export function deviceKeys(ctx, areaId) {
   const hass = ctx.hass;
   const out = [];
   const names = new Set();
-  for (const a of appliancesIn(hass, areaId)) {
+  for (const a of roomAppliances(ctx, areaId)) {
     if (/pump|filter|pool/i.test(a.state)) continue;
     const d = hass.devices?.[a.dev];
     const name = (d?.name_by_user || d?.name || "").toLowerCase();
@@ -827,28 +843,28 @@ export function deviceKeys(ctx, areaId) {
     names.add(name);
     out.push(`app:${a.dev}`);
   }
-  const prn = new Set(Object.values(hass.entities || {}).filter((e) => e.device_id && /_(druckstatus|print_status)$/.test(e.entity_id)).map((e) => e.device_id));
+  const prn = memo(ctx, "printDevs", () => new Set(Object.values(hass.entities || {}).filter((e) => e.device_id && /_(druckstatus|print_status)$/.test(e.entity_id)).map((e) => e.device_id)));
   for (const dev of prn) {
     const p = printerOf(hass, dev);
     if (!p) continue;
     const area = hass.devices?.[dev]?.area_id || ctx.model.areaOf[p.status];
     if (area === areaId) out.push(`prn:${dev}`);
   }
-  for (const dev of carDevices(hass)) if (hass.devices?.[dev]?.area_id === areaId) out.push(`car:${dev}`);
-  for (const dev of poolDevices(hass)) if (hass.devices?.[dev]?.area_id === areaId) out.push(`pol:${dev}`);
-  for (const hp of heatPumps(hass)) if (hass.devices?.[hp.dev]?.area_id === areaId) out.push(`hpu:${hp.dev}`);
-  const net = unifiNet(hass);
+  for (const dev of cars(ctx)) if (hass.devices?.[dev]?.area_id === areaId) out.push(`car:${dev}`);
+  for (const dev of pools(ctx)) if (hass.devices?.[dev]?.area_id === areaId) out.push(`pol:${dev}`);
+  for (const hp of pumps(ctx)) if (hass.devices?.[hp.dev]?.area_id === areaId) out.push(`hpu:${hp.dev}`);
+  const net = unifi(ctx);
   if (net?.gw) {
-    const rack = Object.keys(hass.states).find((id) => /^switch\..*(netzwerk|network_rack|rack)/i.test(id));
+    const rack = memo(ctx, "rack", () => Object.keys(hass.states).find((id) => /^switch\..*(netzwerk|network_rack|rack)/i.test(id)));
     if (rack && ctx.model.areaOf[rack] === areaId) out.push(`net:${net.gw.dev}`);
   }
-  for (const dev of wallboxes(hass)) {
-    const area = hass.devices?.[dev]?.area_id || hass.devices?.[carDevices(hass)[0]]?.area_id;
+  for (const dev of boxes(ctx)) {
+    const area = hass.devices?.[dev]?.area_id || hass.devices?.[cars(ctx)[0]]?.area_id;
     if (area === areaId) out.push(`wbx:${dev}`);
   }
-  const baby = babyCamera(ctx);
+  const baby = babyCam(ctx);
   if (baby && babyAreaOf(ctx, baby) === areaId) out.push(`bby:${hass.entities?.[baby]?.device_id || "cam"}`);
-  for (const bell of doorbells(hass)) {
+  for (const bell of bells(ctx)) {
     const dev = hass.entities?.[bell]?.device_id;
     const area = hass.entities?.[bell]?.area_id || hass.devices?.[dev]?.area_id;
     if (dev && area === areaId) out.push(`bel:${dev}`);
@@ -918,12 +934,12 @@ function createBundleTile(ctx, key, { container, variant = "tile" }) {
   minus.addEventListener("pointerdown", (e) => e.stopPropagation());
   minus.addEventListener("click", (e) => { e.stopPropagation(); ctx.hideItem(container, key); });
   el.append(minus);
-  const open = () => (pre === "hpu" ? openHeatPump(ctx, heatPumps(ctx.hass).find((x) => x.dev === dev)) : pre === "net" ? openNetwork(ctx) : pre === "bby" ? openBaby(ctx, babyCamera(ctx)) : pre === "wbx" ? openWallbox(ctx, dev)
+  const open = () => (pre === "hpu" ? openHeatPump(ctx, pumps(ctx).find((x) => x.dev === dev)) : pre === "net" ? openNetwork(ctx) : pre === "bby" ? openBaby(ctx, babyCam(ctx)) : pre === "wbx" ? openWallbox(ctx, dev)
     : car ? openCar(ctx, dev) : bell ? openDoor(ctx, bell) : openPool(ctx, dev));
   bindTapHold(el, { canStart: () => !ctx.editing, tap: open, hold: open });
   el.update = (hs) => {
     if (pre === "hpu") {
-      const hp = heatPumps(hs).find((x) => x.dev === dev);
+      const hp = pumps(ctx).find((x) => x.dev === dev);
       stateEl.textContent = hp ? heatPumpText(hs, hp) : t("unavailable");
       el.classList.toggle("on", !!hp && !stateEl.textContent.startsWith(t("hp_idle")));
       bar.hidden = true;
@@ -941,7 +957,7 @@ function createBundleTile(ctx, key, { container, variant = "tile" }) {
       return;
     }
     if (pre === "bby") {
-      const cam = babyCamera(ctx);
+      const cam = babyCam(ctx);
       const mot = cam && babyMotion(hs, cam);
       const m = hs.states[mot];
       const crying = cam && hs.states[babyCry(hs, cam)]?.state === "on";
@@ -1020,8 +1036,8 @@ function createDeviceTile(ctx, key, { container, variant = "tile" }) {
       if (on) pct = Number(hs.states[pp.progress]?.state);
       if (!txt) txt = st ? hs.formatEntityState?.(hs.states[pp.status]) || st : t("unavailable");
     } else {
-      const a = appliancesIn(hs, areaId).find((x) => x.dev === dev);
-      const run = a && runningAppliances(hs).find((x) => x.name.toLowerCase() === (d?.name_by_user || d?.name || "").toLowerCase() && x.area === areaId);
+      const a = roomAppliances(ctx, areaId).find((x) => x.dev === dev);
+      const run = a && nowRunning(ctx).find((x) => x.name.toLowerCase() === (d?.name_by_user || d?.name || "").toLowerCase() && x.area === areaId);
       txt = run?.text;
       on = !!txt;
       if (run) pct = Number(hs.states[run.progress]?.state);
@@ -1085,7 +1101,7 @@ export function onNowBlock(ctx) {
   let plugs = new Set();
   // Christmas decoration, when the Christmas settings say so (null = keep it).
   let xmas = null;
-  const ids = () => (plugs = linkedPlugEntities(ctx.hass, ctx.settings.s.plugPick), xmas = xmasOnNowFilter(ctx.hass, ctx.settings.s), ctx.model.all).filter((id) => {
+  const ids = () => (plugs = foldedPlugs(ctx), xmas = xmasOnNowFilter(ctx.hass, ctx.settings.s), ctx.model.all).filter((id) => {
     const d = domainOf(id);
     const st = ctx.hass.states[id];
     if (!isOn(st)) return false;
@@ -1113,8 +1129,8 @@ export function onNowBlock(ctx) {
   // A power device's history loads later; then the list looks again.
   const again = () => { if (el.isConnected) el.update(ctx.hass); };
   el.update = (hass) => {
-    const apps = runningAppliances(hass);
-    const prns = runningPrinters(hass);
+    const apps = nowRunning(ctx);
+    const prns = prints(ctx);
     const pwrs = runningPowerDevices(hass, ctx.settings.s.powerDevices, again);
     // A printing printer stands for its chamber light.
     const lightsOf = new Set(prns.map((p) => p.light).filter(Boolean));
@@ -1551,7 +1567,7 @@ function roomsOverview(ctx, { sidebar = false } = {}) {
         power.hidden = !stats.lights.length;
         const txt = [onText(stats), roomTemp(ctx, a)].filter(Boolean).join(" · ");
         if (sub.textContent !== txt) sub.textContent = txt;
-        pres.hidden = !(ctx.prefs?.roomMotion && roomPresence(ctx.hass, a)?.on);
+        pres.hidden = !(ctx.prefs?.roomMotion && roomPresence(ctx.hass, a, trackedOf(ctx))?.on);
       };
       row.update();
       ctx.live.push(row);

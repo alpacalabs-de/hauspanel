@@ -1,9 +1,10 @@
 // Closing a popup runs once (A69), so a tap on a layer that is still fading out does not close it twice.
+// Below it the memo (A71): the house-wide answers of one update, worked out once instead of per asker.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIB } from "./fake.mjs";
 
-const { once } = await import(`${LIB}/util.js`);
+const { once, memo, memoBox } = await import(`${LIB}/util.js`);
 
 test("once runs the function a single time, however often it is called", () => {
   let n = 0;
@@ -24,6 +25,45 @@ test("once passes the arguments through and gives nothing back later", () => {
   const f = once((a, b) => a + b);
   assert.equal(f(2, 3), 5);
   assert.equal(f(4, 5), undefined);
+});
+
+test("memo answers once per update and again as soon as the states change", () => {
+  let n = 0;
+  const build = () => { n += 1; return `answer ${n}`; };
+  const ctx = { _memo: memoBox(), hass: { states: { a: 1 } } };
+  assert.equal(memo(ctx, "cars", build), "answer 1");
+  assert.equal(memo(ctx, "cars", build), "answer 1");
+  assert.equal(n, 1);
+  // Another question is its own answer.
+  assert.equal(memo(ctx, "pools", build), "answer 2");
+  // New states from Home Assistant: nothing of the old update is kept.
+  ctx.hass = { states: { a: 2 } };
+  assert.equal(memo(ctx, "cars", build), "answer 3");
+  assert.equal(memo(ctx, "cars", build), "answer 3");
+  // A new screen asks everything anew (rerender empties the box).
+  ctx._memo.states = null;
+  assert.equal(memo(ctx, "cars", build), "answer 4");
+  assert.equal(n, 4);
+});
+
+test("without a memo box nothing is kept, and a falsy answer is kept as it is", () => {
+  let n = 0;
+  // Parts called on their own (the tests here, a fresh ctx in a dialog) have no box: always worked out.
+  const plain = { hass: { states: {} } };
+  memo(plain, "x", () => (n += 1));
+  memo(plain, "x", () => (n += 1));
+  assert.equal(n, 2);
+  // No hass yet: the same.
+  memo({ _memo: memoBox() }, "x", () => (n += 1));
+  assert.equal(n, 3);
+  // null, 0 and false are answers too and are not worked out twice.
+  const ctx = { _memo: memoBox(), hass: { states: {} } };
+  let m = 0;
+  for (const v of [null, 0, false, ""]) {
+    assert.equal(memo(ctx, `v${v}`, () => { m += 1; return v; }), v);
+    assert.equal(memo(ctx, `v${v}`, () => { m += 1; return "nope"; }), v);
+  }
+  assert.equal(m, 4);
 });
 
 test("a popup's close fires onClose once, also when the fading layer is tapped", () => {

@@ -1,5 +1,5 @@
 // Builds the home model by following Areas → Devices → Entities in the registries.
-import { domainOf } from "./util.js";
+import { domainOf, memo } from "./util.js";
 
 /** Domains that get a tile, in their default order inside a room. */
 export const TILE_DOMAINS = [
@@ -116,19 +116,31 @@ export const isOutdoorRoom = (area) =>
 const METER_CLASS = new Set(["power", "energy"]);
 
 /**
+ * Devices that measure power or energy themselves: a relay, a socket, an energy meter. Worked out in
+ * one walk through the registry, because the question comes up for every temperature sensor in the
+ * house and walking the registry per sensor is what made building the model slow in a big home (#47).
+ */
+export function meterDevices(hass) {
+  const out = new Set();
+  for (const e of Object.values(hass.entities || {})) {
+    if (!e.device_id || out.has(e.device_id) || !e.entity_id?.startsWith("sensor.")) continue;
+    if (METER_CLASS.has(hass.states[e.entity_id]?.attributes.device_class)) out.add(e.device_id);
+  }
+  return out;
+}
+
+/**
  * A temperature of the device, not of the room: a relay, a socket or an energy meter reports how
  * warm it is itself, and in a fuse box that is far above room temperature (#25). Told apart by the
  * registry, never by the name: the same device also measures power or energy.
  */
-export function isDeviceTemp(hass, id) {
+export function isDeviceTemp(hass, id, meters) {
   const dev = hass.entities?.[id]?.device_id;
   if (!dev) return false;
-  return Object.values(hass.entities).some((e) => e.device_id === dev
-    && e.entity_id.startsWith("sensor.")
-    && METER_CLASS.has(hass.states[e.entity_id]?.attributes.device_class));
+  return (meters || meterDevices(hass)).has(dev);
 }
 
-function roomTemperature(hass, area, ids) {
+function roomTemperature(hass, area, ids, meters) {
   const outdoor = isOutdoorRoom(area);
   // The room's own name doesn't count: "Dachboden Temperatur" is no floor sensor, "Poolhaus" no pool water.
   const slug = (x) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "_");
@@ -147,7 +159,7 @@ function roomTemperature(hass, area, ids) {
   const best = (list) => list.sort((a, b) => score(a) - score(b))[0] || null;
   // A real room sensor always wins. A device's own temperature (relay, socket, meter) only stands in
   // when the room has nothing else, and not at all when a thermostat in the room can tell it better.
-  const room = ok.filter((id) => !isDeviceTemp(hass, id));
+  const room = ok.filter((id) => !isDeviceTemp(hass, id, meters));
   if (room.length) return best(room);
   if ((area.tiles || []).some((id) => domainOf(id) === "climate")) return null;
   return best(ok);
@@ -292,7 +304,8 @@ export function buildModel(hass, hide) {
     (hass.states[a]?.attributes.friendly_name || a).localeCompare(hass.states[b]?.attributes.friendly_name || b);
 
   // The house's own outdoor sensor (one without a room) stands in for gardens and driveways without one.
-  const outdoorFallback = roomTemperature(hass, { name: "outdoor" }, model.unassigned._temps || []);
+  const meters = meterDevices(hass);
+  const outdoorFallback = roomTemperature(hass, { name: "outdoor" }, model.unassigned._temps || [], meters);
   for (const area of [...areas.values(), model.unassigned]) {
     // A group helper usually stays out of its room, because its lamps are already there and would be
     // counted twice. When none of them shows up here, though, nothing stands for the group and the room
@@ -311,7 +324,7 @@ export function buildModel(hass, hide) {
     area.scenes.sort(byName);
     area.groups.sort(byName);
     // HA's own choice (area settings) wins; otherwise the best room sensor, never a pool, oven or flow pipe.
-    if (!area.temperature) area.temperature = roomTemperature(hass, area, area._temps || [])
+    if (!area.temperature) area.temperature = roomTemperature(hass, area, area._temps || [], meters)
       || (area !== model.unassigned && isOutdoorRoom(area) ? outdoorFallback : null);
     delete area._temps;
   }
@@ -326,18 +339,25 @@ export function buildModel(hass, hide) {
 /** A room worth showing: something to switch, or at least something it measures or watches (a door contact, a motion sensor). */
 export const roomHasContent = (a) => !!(a.tiles.length || a.temperature || a.humidity || a.sensors?.length);
 
+/** Devices that move around themselves: they have a device tracker (a car, a phone). */
+export const trackedDevices = (hass) =>
+  new Set(Object.values(hass.entities || {}).filter((e) => e.device_id && e.entity_id?.startsWith("device_tracker.")).map((e) => e.device_id));
+
+/** The same, worked out once per update for every room that asks (see memo). */
+export const trackedOf = (ctx) => memo(ctx, "tracked", () => trackedDevices(ctx.hass));
+
 /**
  * Is someone in this room? Presence and occupancy sensors count; when a room has one, plain motion sensors
  * there are left out (they drop off while you sit still, and are often the same device seen twice). Only a
  * room without them falls back to motion. { on, since, ids } or null when the room has no such sensor.
  */
-export function roomPresence(hass, area) {
+export function roomPresence(hass, area, tracked) {
   const kind = (id) => hass.states[id]?.attributes.device_class;
   const live = (id) => hass.states[id] && !["unavailable", "unknown"].includes(hass.states[id].state);
   // Things that move around themselves (a car's "moving", a phone) are no sign of someone in the room:
   // a sensor whose device also has a device tracker doesn't count.
-  const tracked = new Set(Object.values(hass.entities || {}).filter((e) => e.device_id && e.entity_id?.startsWith("device_tracker.")).map((e) => e.device_id));
-  const bins = (area?.all || []).filter((id) => id.startsWith("binary_sensor.") && !tracked.has(hass.entities?.[id]?.device_id));
+  const moving = tracked || trackedDevices(hass);
+  const bins = (area?.all || []).filter((id) => id.startsWith("binary_sensor.") && !moving.has(hass.entities?.[id]?.device_id));
   const presence = bins.filter((id) => ["occupancy", "presence"].includes(kind(id)));
   const ids = (presence.length ? presence : bins.filter((id) => kind(id) === "motion")).filter(live);
   if (!ids.length) return null;

@@ -1,5 +1,5 @@
 // HausPanel: a dashboard for Home Assistant that builds itself.
-import { h, icon, formatTime, formatDate, fireHass, debounce, formatNumber } from "./lib/util.js";
+import { h, icon, formatTime, formatDate, fireHass, debounce, formatNumber, memoBox } from "./lib/util.js";
 import { buildModel, registrySignature, isOn, roomHasContent, visiblePersons, countedLights } from "./lib/model.js";
 import { Settings } from "./lib/store.js";
 import { renderHome, renderRooms, renderPage, specialTiles, byHomeOrder } from "./lib/layouts.js";
@@ -71,6 +71,8 @@ class HausPanelElement extends HTMLElement {
     this._narrow = false;
     this._sig = null;
     this._agendaBtns = [];
+    // House-wide answers that every part of a screen asks for, kept for this one update (see memo).
+    this._memo = memoBox();
     this.version = "";
     this.settings = new Settings((reason) => this._settingsChanged(reason));
     setSecAllowSource(() => this.settings.s.secAllow);
@@ -82,11 +84,27 @@ class HausPanelElement extends HTMLElement {
     return this._hass;
   }
 
+  /**
+   * Home Assistant hands over a new hass on every single state change. In a home with thousands of
+   * entities, many of them changing all the time, that is dozens of times a second, and working
+   * through every tile and popup each time keeps the browser so busy that taps and the history in a
+   * popup have to wait (#47). So the states are taken over right away and the work is done once per
+   * frame. A hidden tab gets no frames, hence the timer as a fallback.
+   */
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
-    if (first) this._start();
-    else if (this._ready) this._onHass();
+    if (first) return this._start();
+    if (!this._ready || this._hassSoon) return;
+    const run = () => {
+      cancelAnimationFrame(this._hassFrame);
+      clearTimeout(this._hassTimer);
+      this._hassSoon = false;
+      this._onHass();
+    };
+    this._hassSoon = true;
+    this._hassFrame = requestAnimationFrame(run);
+    this._hassTimer = setTimeout(run, 250);
   }
 
   set narrow(v) {
@@ -634,6 +652,8 @@ class HausPanelElement extends HTMLElement {
   // ---- drawing ----
   rerender() {
     if (!this._ready) return;
+    // A new screen asks everything anew: settings may have changed, not only states (see memo).
+    this._memo.states = null;
     const scroller = this._main.querySelector(".hp-side-main, .hp-layout");
     const scroll = scroller?.scrollTop ?? 0;
     this.live = [];

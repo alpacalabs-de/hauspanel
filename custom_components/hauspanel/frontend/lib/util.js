@@ -42,6 +42,60 @@ export function debounce(fn, ms) {
   };
 }
 
+/**
+ * Work something out once per update instead of once per asker. Many parts ask the same house-wide
+ * questions while one screen is drawn ("which devices are cars?", "which machines run?"), and in a
+ * home with thousands of entities every answer walks the whole registry. The panel keeps a small box
+ * for it (ctx._memo) that empties itself as soon as Home Assistant sends new states, so an answer is
+ * never older than the screen. Without such a box (in tests, where functions are called on their own)
+ * nothing is kept and `build` simply runs.
+ */
+export function memo(ctx, key, build) {
+  const box = ctx?._memo;
+  const states = ctx?.hass?.states;
+  if (!box || !states) return build();
+  if (box.states !== states) {
+    box.states = states;
+    box.map.clear();
+  }
+  if (!box.map.has(key)) box.map.set(key, build());
+  return box.map.get(key);
+}
+
+/** A fresh memo box for the panel; `memo` fills and empties it. */
+export const memoBox = () => ({ states: null, map: new Map() });
+
+/**
+ * The entities of every device, in one walk through the registry: Map(device_id → registry entries).
+ * Asking per device walks the whole registry again each time, and with thousands of entities that is
+ * what made rooms, machine tiles, sockets and the security row slow (#47).
+ */
+export function devIndex(hass) {
+  const out = new Map();
+  for (const e of Object.values(hass.entities || {})) {
+    if (!e.device_id) continue;
+    const list = out.get(e.device_id);
+    if (list) list.push(e);
+    else out.set(e.device_id, [e]);
+  }
+  return out;
+}
+const NO_ENTITIES = [];
+/** The registry entries of one device, from an index when there is one. */
+export const devEntities = (hass, dev, idx) => (!dev ? NO_ENTITIES
+  : idx ? idx.get(dev) || NO_ENTITIES
+    : Object.values(hass.entities || {}).filter((e) => e.device_id === dev));
+
+/** The device index of this update, worked out once for every part that asks (see devIndex). */
+export const devIdx = (ctx) => memo(ctx, "devIndex", () => devIndex(ctx.hass));
+
+/**
+ * A scratch pad for one update that answers like "which gate does this door sensor belong to?" fill in
+ * as they go (see linkedCover). Without a panel to hang it on, every asker gets a fresh one and
+ * nothing is kept, which is how the parts behave when they are called on their own.
+ */
+export const linkCache = (ctx) => memo(ctx, "links", () => ({}));
+
 /** Wrap a function so it runs at most once, however often it is called (closing a popup, for example). */
 export function once(fn) {
   let done = false;

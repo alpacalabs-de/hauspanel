@@ -362,6 +362,24 @@ test("a 3D printer with German entity ids is no appliance either; the washer sta
   assert.deepEqual(runningPrinters(hass).map((p) => p.dev), ["prn"]);
 });
 
+// In a big home the machines are looked for once for the whole house, not once per room (A71).
+test("machines come out the same from the device index as from the whole registry", async () => {
+  const { meterOf } = await import(LIB + "usage.js");
+  const { memoBox, devIndex } = await import(LIB + "util.js");
+  const hass = printerAndWasher("h2d", DE_IDS);
+  hass.states["sensor.wm_zustand"].state = "running";
+  const idx = devIndex(hass);
+  assert.deepEqual(appliancesIn(hass, "office", idx), appliancesIn(hass, "office"));
+  assert.deepEqual(runningAppliances(hass, idx), runningAppliances(hass));
+  assert.deepEqual(runningAppliances(hass, idx).map((a) => a.dev), ["wm"]);
+  // The same through the panel's memo, which is what the screens use.
+  const ctx = { hass, _memo: memoBox(), settings: { s: {} } };
+  const { roomAppliances, nowRunning } = await import(LIB + "usage.js");
+  assert.deepEqual(roomAppliances(ctx, "office"), appliancesIn(hass, "office"));
+  assert.deepEqual(nowRunning(ctx), runningAppliances(hass));
+  assert.deepEqual(meterOf(ctx, "sensor.wm_zustand"), { power: null, energy: null });
+});
+
 test("a washer and a dishwasher with English '…_status' ids are still appliances (#43)", () => {
   const hass = fakeHass({
     areas: { bath: { area_id: "bath", name: "Bath" }, kitchen: { area_id: "kitchen", name: "Kitchen" } },

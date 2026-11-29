@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { LIB, fakeHass } from "./fake.mjs";
 
 const { meterSensors } = await import(LIB + "usage.js");
+const { devIndex, devEntities } = await import(LIB + "util.js");
 const { withEnergyPicks } = await import(LIB + "energy.js");
 const { extraCameras } = await import(LIB + "securityview.js");
 
@@ -14,6 +15,28 @@ test("a three-phase meter gives its total, not phase A", () => {
     entities: { "sensor.em_phase_a_power": { device_id: "em" }, "sensor.em_phase_b_power": { device_id: "em" }, "sensor.em_total_power": { device_id: "em" }, "sensor.em_energy": { device_id: "em" } },
   });
   assert.equal(meterSensors(hass, "sensor.em_energy").power, "sensor.em_total_power");
+});
+
+test("the device index lists every device's entities, and the sensors come out the same with it", () => {
+  const p = (n) => ({ state: "100", attributes: { device_class: "power", friendly_name: n } });
+  const hass = fakeHass({
+    states: { "sensor.em_phase_a_power": p("EM Phase A power"), "sensor.em_total_power": p("EM Total power"), "sensor.em_energy": { state: "5", attributes: { device_class: "energy" } }, "switch.lamp": "on" },
+    entities: {
+      "sensor.em_phase_a_power": { device_id: "em" }, "sensor.em_total_power": { device_id: "em" }, "sensor.em_energy": { device_id: "em" },
+      "switch.lamp": { device_id: "lamp" }, "sensor.loose": {},
+    },
+  });
+  const idx = devIndex(hass);
+  assert.deepEqual([...idx.keys()].sort(), ["em", "lamp"], "an entity without a device is in no list");
+  assert.deepEqual(idx.get("em").map((e) => e.entity_id).sort(), ["sensor.em_energy", "sensor.em_phase_a_power", "sensor.em_total_power"]);
+  // With and without an index, and for a device nobody knows.
+  assert.deepEqual(devEntities(hass, "lamp", idx).map((e) => e.entity_id), ["switch.lamp"]);
+  assert.deepEqual(devEntities(hass, "lamp").map((e) => e.entity_id), ["switch.lamp"]);
+  assert.deepEqual(devEntities(hass, "nothing", idx), []);
+  assert.deepEqual(devEntities(hass, null, idx), []);
+  // The answer is the same either way (the index only saves the walk through the registry).
+  assert.deepEqual(meterSensors(hass, "sensor.em_energy", idx), meterSensors(hass, "sensor.em_energy"));
+  assert.equal(meterSensors(hass, "sensor.em_energy", idx).power, "sensor.em_total_power");
 });
 
 test("own energy picks replace the power sensors, and a device can be left out", () => {

@@ -2933,7 +2933,13 @@ a.hp-parcel-row { color: inherit; text-decoration: none; }
 .hp-xm-stats .hp-app-stat[hidden] { display: none; }
 .hp-xm-label { display: flex; letter-spacing: .08em; }
 .hp-xm-label:first-child { margin-top: 4px; }
-.hp-xm-rows { display: flex; flex-direction: column; }
+/* Two columns everywhere, so a house full of fairy lights does not turn into a long scroll. The row has
+   no switch of its own — the tile switches — so it stays narrow enough for a phone.
+   A name that needs two lines would otherwise leave its neighbours shorter, so 1fr rows give every
+   tile in a group the height of the tallest one — and cost nothing where no name wraps. */
+.hp-xm-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; }
+/* In half the width a long name would be cut to "Fairy light…" twice over, so it gets a second line. */
+.hp-xm-row .hp-ov-txt b { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .hp-xm-row.lit { background: linear-gradient(100deg, rgba(255,192,105,.16), transparent 70%), var(--hp-glass); border-color: rgba(255,192,105,.22); }
 .hp-xm-row.lit .hp-ov-ic { background: #ffc46e; color: #3a2a12; box-shadow: 0 0 14px rgba(255,196,110,.45); }
 .hp-xm-row.na { opacity: .45; }
@@ -2958,9 +2964,15 @@ a.hp-parcel-row { color: inherit; text-decoration: none; }
   .hp-sheet.xmas .hp-xm-dial { width: 180px; height: 180px; }
   .hp-sheet.xmas .hp-xm-drum { inset: 20px; }
   .hp-xm-stats { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
-  .hp-xm-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container (max-width: 520px) { .hp-xm-dial { width: 112px; height: 112px; } .hp-xm-drum { inset: 13px; } }
+/* Narrow: two columns still fit once the row gives up a little padding and a few pixels of icon. */
+@container (max-width: 560px) {
+  .hp-xm-row { grid-template-columns: 32px minmax(0, 1fr) auto; column-gap: 9px; padding: 9px 10px; border-radius: 15px; }
+  .hp-xm-row .hp-ov-ic { width: 32px; height: 32px; border-radius: 10px; --mdc-icon-size: 18px; }
+  .hp-xm-row .hp-ov-txt b { font-size: 14px; }
+  .hp-xm-row .hp-ov-txt small { font-size: 11.5px; }
+}
 @media (prefers-reduced-motion: reduce) { .hp-xm-tree .bulb.lit, .hp-xm-drum.on .flake { animation: none !important; } }
 `;
 

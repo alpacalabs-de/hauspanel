@@ -3,7 +3,7 @@
 import { h, icon, bindTapHold } from "./util.js";
 import { renderHome, renderPage, roomView, roomStats, roomTemp, onText, switchRoom, roomsByFloor, floorHeading } from "./layouts.js";
 import { t } from "./i18n.js";
-import { roomPresence } from "./model.js";
+import { roomPresence, trackedOf } from "./model.js";
 
 /** Phones: the smaller side of the screen is under 500 px (iPhone in portrait and landscape). */
 export const isPhoneScreen = () => Math.min(window.innerWidth, window.innerHeight) < 500;
@@ -56,7 +56,7 @@ function roomList(ctx) {
       power.hidden = !stats.lights.length;
       const txt = [onText(stats), roomTemp(ctx, a)].filter(Boolean).join(" · ");
       if (sub.textContent !== txt) sub.textContent = txt;
-      pres.hidden = !(ctx.prefs?.roomMotion && roomPresence(ctx.hass, a)?.on);
+      pres.hidden = !(ctx.prefs?.roomMotion && roomPresence(ctx.hass, a, trackedOf(ctx))?.on);
     };
     row.update();
     ctx.live.push(row);

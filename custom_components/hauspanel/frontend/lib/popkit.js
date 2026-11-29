@@ -141,14 +141,26 @@ export function historyChart(ctx, { label, hours = 24, series, unit = "", digits
   const range = h("small", { class: "max" });
   const plot = h("div", { class: "hp-app-plot" });
   box.append(h("div", { class: "hp-app-chart-head" }, h("small", {}, label), range), plot);
+  // One question at a time, and a fresh answer still counts: opening a popup again right away draws
+  // the same history without asking Home Assistant for it a second time (#47).
+  let flight = null;
+  let kept = null;
   box.load = async (hass) => {
     const from = Date.now() - hours * 3600e3;
     const ids = [...new Set(series.map((s) => s.id))];
+    const key = `${hours}|${ids.join(",")}`;
     let res = {};
-    try {
+    if (flight?.key === key) res = await flight.ask;
+    else if (kept?.key === key && Date.now() - kept.at < 20000) res = kept.res;
+    else {
       const needAttr = series.some((s) => s.attr);
-      res = await hass.callWS({ type: "history/history_during_period", start_time: new Date(from).toISOString(), entity_ids: ids, minimal_response: !needAttr, no_attributes: !needAttr, significant_changes_only: false });
-    } catch { res = {}; }
+      const ask = hass.callWS({ type: "history/history_during_period", start_time: new Date(from).toISOString(), entity_ids: ids, minimal_response: !needAttr, no_attributes: !needAttr, significant_changes_only: false })
+        .catch(() => ({}));
+      flight = { key, ask };
+      res = (await ask) || {};
+      if (flight?.ask === ask) flight = null;
+      kept = { key, at: Date.now(), res };
+    }
     const lines = series.map((s) => {
       const pts = (res[s.id] || []).map((x) => {
         const v = s.attr ? Number((x.a || x.attributes || {})[s.attr]) : Number(x.s ?? x.state);

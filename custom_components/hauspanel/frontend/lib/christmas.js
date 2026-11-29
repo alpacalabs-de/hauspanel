@@ -1,8 +1,9 @@
 // Christmas: fairy lights, plugs and blowers in one popup, sorted into outside, inside and the rest.
 // The devices come from a Home Assistant label, from their names, or are added by hand (Settings → Home).
 // The Home chip shows from the first Advent to 7 January (changeable), and outside that only while one of them is on.
-import { h, icon, domainOf, toggleSwitch, entityName, formatTime, formatNumber, formatDate, isUnavailable } from "./util.js";
+import { h, icon, domainOf, bindTapHold, entityName, formatTime, formatNumber, formatDate, isUnavailable } from "./util.js";
 import { isOn, isOutdoorRoom, OUTSIDE } from "./model.js";
+import { tapAction } from "./domains.js";
 import { openSheet, addDialog } from "./dialogs.js";
 import { t } from "./i18n.js";
 import { ring, stat, btn } from "./popkit.js";
@@ -281,11 +282,18 @@ export function openChristmas(ctx) {
         const icEl = icon(xmasIcon(hs, id));
         const name = h("b", {}, entityName(hs, id));
         const subEl = h("small");
-        const sw = toggleSwitch(false, () => ctx.hass.callService(domainOf(id), "toggle", { entity_id: id }));
         const na = icon("mdi:wifi-off");
-        const right = h("div", { class: "hp-ov-right" }, sw, na);
+        const right = h("div", { class: "hp-ov-right" }, na);
         const el = h("div", { class: "hp-ov-row hp-xm-row", role: "button", tabindex: "0" }, h("span", { class: "hp-ov-ic" }, icEl), h("div", { class: "hp-ov-txt" }, name, subEl), right);
-        el.addEventListener("click", () => ctx.openDetails(id));
+        // Like every other light in HausPanel: a tap switches, holding opens the details. An unreachable
+        // device has nothing to switch, so `tapAction` says no and the details open instead.
+        const tap = () => { if (!tapAction(ctx, id)) ctx.openDetails(id); };
+        bindTapHold(el, { tap, hold: () => ctx.openDetails(id) });
+        el.addEventListener("keydown", (e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
+          e.preventDefault();
+          tap();
+        });
         const pw = powerOf(hs, id);
         el.upd = (s) => {
           const st = s.states[id];
@@ -294,9 +302,8 @@ export function openChristmas(ctx) {
           const w = pw ? watts(s.states[pw]) : null;
           el.classList.toggle("lit", on);
           el.classList.toggle("na", gone);
-          sw.hidden = gone;
           na.hidden = !gone;
-          sw.update(on);
+          el.setAttribute("aria-pressed", String(on));
           subEl.textContent = gone ? t("xm_unreachable") : [on ? t("on") : t("off"), on && w != null && w >= 0.5 ? `${formatNumber(s, w, 0)} W` : null].filter(Boolean).join(" · ");
           el.style.order = gone ? 1 : 0;
           el.w = on ? w : null;
