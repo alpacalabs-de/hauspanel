@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.22.2
+
+- **Cameras**: pictures and live views no longer ask Home Assistant with an expired camera token after the screen slept or the connection dropped. Each such request counted as a failed login, so a wall tablet showing cameras could get its address banned and had to sign in again and again.
+
 ## 1.22.1
 
 - **Popups**: closing a popup no longer blocks taps on the page behind it while it fades out, which on a busy screen could take seconds.

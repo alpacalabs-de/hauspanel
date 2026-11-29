@@ -6,10 +6,54 @@ import { t } from "./i18n.js";
 
 const SNAPSHOT_EVERY = 10000;
 
-/** Snapshot URL with a cache buster, so the picture actually changes. */
-export function snapshotUrl(st) {
+// Every picture asked for with a dead camera token counts as a failed login in Home
+// Assistant, and after a few of them it bans the screen's address: a wall tablet then
+// has to sign in again and again. HA gives a camera a new token every 5 minutes and
+// still takes the one before, so a token stays good for at least 5 minutes after it
+// was the current one. This page notes when it first saw each token. One it has held
+// for longer was not replaced in time: the connection to HA was gone (screen asleep,
+// app in the background, HA restarting) and the token may be dead, so ask nothing
+// with it until HA sends a new one.
+export const TOKEN_FRESH_MS = 270000;
+const TOKEN_SEEN = new Map();
+const RECONNECT_GRACE_MS = 5000;
+const watched = new WeakSet();
+let readyAt = 0;
+
+/** True while the camera's token is surely still valid (it also notes a new token). */
+export function tokenFresh(st, now = Date.now(), seen = TOKEN_SEEN) {
+  const token = st?.attributes?.access_token;
+  if (!token) return true;
+  const last = seen.get(st.entity_id);
+  if (!last || last.token !== token) {
+    seen.set(st.entity_id, { token, at: now });
+    return true;
+  }
+  return now - last.at < TOKEN_FRESH_MS;
+}
+
+/** False while HA is not connected, and for a moment after it is back (the states with the new tokens are still on their way). */
+export function connectionReady(now = Date.now()) {
+  const conn = typeof document !== "undefined" ? document.querySelector("home-assistant")?.hass?.connection : null;
+  if (!conn || typeof conn.connected !== "boolean") return true;
+  if (!watched.has(conn) && conn.addEventListener) {
+    watched.add(conn);
+    conn.addEventListener("ready", () => { readyAt = Date.now(); });
+  }
+  return conn.connected && now - readyAt > RECONNECT_GRACE_MS;
+}
+
+/** The camera's token when a request with it cannot count as a failed login, otherwise null. */
+export function safeToken(st, now = Date.now()) {
+  const token = st?.attributes?.access_token;
+  return token && tokenFresh(st, now) && connectionReady(now) ? token : null;
+}
+
+/** Snapshot URL with a cache buster, so the picture actually changes. Empty while the token may be dead. */
+export function snapshotUrl(st, now = Date.now()) {
   const pic = st?.attributes.entity_picture;
   if (!pic) return "";
+  if (st.attributes.access_token && !safeToken(st, now)) return "";
   return `${pic}${pic.includes("?") ? "&" : "?"}_=${Math.floor(Date.now() / SNAPSHOT_EVERY)}`;
 }
 
@@ -147,24 +191,32 @@ export function liveVideo(ctx, entityId, { controls = false, muted = true } = {}
   let mjpeg = null;
   let watchdog = null;
   let wantMuted = true;
+  let retry = null;
 
   const startMjpeg = () => {
     NEEDS_MJPEG.add(entityId);
     player?.remove();
     player = null;
-    const st = ctx.hass.states[entityId];
-    const token = st?.attributes.access_token;
-    if (!token) return;
+    if (!ctx.hass.states[entityId]?.attributes.access_token) return;
     mjpeg = h("img", { class: "hp-cam-live", alt: "" });
-    mjpeg.onerror = () => {
-      // The token rotates every few minutes; reconnect with the current one.
-      setTimeout(() => {
-        if (!mjpeg?.isConnected) return;
-        const t2 = ctx.hass.states[entityId]?.attributes.access_token;
-        if (t2) mjpeg.src = `/api/camera_proxy_stream/${entityId}?token=${t2}&_=${Date.now()}`;
-      }, 3000);
+    let lastToken = null;
+    let fails = 0;
+    const later = (ms) => {
+      clearTimeout(retry);
+      retry = setTimeout(connect, ms);
     };
-    mjpeg.src = `/api/camera_proxy_stream/${entityId}?token=${token}`;
+    // The token rotates every few minutes; reconnect with the current one, but only while
+    // it is surely valid (see tokenFresh). The same token again waits longer each time.
+    const connect = () => {
+      if (!mjpeg) return;
+      const token = safeToken(ctx.hass.states[entityId]);
+      if (!token) return later(3000);
+      fails = token === lastToken ? fails + 1 : 0;
+      lastToken = token;
+      mjpeg.src = `/api/camera_proxy_stream/${entityId}?token=${token}&_=${Date.now()}`;
+    };
+    mjpeg.onerror = () => later(Math.min(60000, 3000 * 2 ** fails));
+    connect();
     wrap.append(mjpeg);
   };
 
@@ -217,7 +269,11 @@ export function liveVideo(ctx, entityId, { controls = false, muted = true } = {}
   };
   wrap.stop = () => {
     clearTimeout(watchdog);
-    if (mjpeg) mjpeg.src = "";
+    clearTimeout(retry);
+    if (mjpeg) {
+      mjpeg.onerror = null;
+      mjpeg.src = "";
+    }
     wrap.replaceChildren();
     player = null;
     mjpeg = null;
@@ -229,6 +285,7 @@ export function liveVideo(ctx, entityId, { controls = false, muted = true } = {}
   let lastTime = -1;
   let played = false;
   const guard = setInterval(() => {
+    tokenFresh(ctx.hass.states[entityId]); // notes a new token as soon as it arrives
     const media = mjpeg || findMedia(player?.shadowRoot);
     let ok = hasPicture(media);
     if (ok && media?.tagName === "VIDEO") {

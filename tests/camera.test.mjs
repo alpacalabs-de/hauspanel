@@ -88,3 +88,41 @@ test("sideEvents: count and days ahead for the sidebar calendar", async () => {
   assert.equal(SIDE_DEFAULTS.agendaMax, 0);
   assert.equal(SIDE_DEFAULTS.agendaDays, 14);
 });
+
+// A request with a dead camera token counts as a failed login in Home Assistant; after a
+// few of them the screen's address is banned. HA keeps a token good for at least 5 minutes
+// after it was the current one, so only a token the page has held for longer is in doubt.
+const { tokenFresh, snapshotUrl, TOKEN_FRESH_MS } = await import(LIB + "camera.js");
+const cam = (id, token) => ({ entity_id: id, state: "idle", attributes: { access_token: token, entity_picture: `/api/camera_proxy/${id}?token=${token}` } });
+
+test("a camera token counts as fresh until the page has held it for 4.5 minutes", () => {
+  const seen = new Map();
+  assert.equal(tokenFresh(cam("camera.a", "t1"), 0, seen), true, "first sight");
+  assert.equal(tokenFresh(cam("camera.a", "t1"), 4 * 60000, seen), true, "4 min later");
+  assert.equal(tokenFresh(cam("camera.a", "t1"), TOKEN_FRESH_MS, seen), false, "not replaced in time: the connection was gone");
+  assert.equal(tokenFresh(cam("camera.a", "t2"), TOKEN_FRESH_MS + 1000, seen), true, "a new token from HA is fresh again");
+  assert.equal(tokenFresh(cam("camera.a", "t2"), TOKEN_FRESH_MS + 60000, seen), true);
+  assert.equal(tokenFresh(cam("camera.b", "t1"), TOKEN_FRESH_MS, seen), true, "each camera on its own");
+  assert.equal(tokenFresh({ entity_id: "camera.c", attributes: {} }, 0, seen), true, "nothing to protect without a token");
+  assert.equal(tokenFresh(undefined, 0, seen), true);
+});
+
+test("a snapshot is not asked for while its token may be dead", () => {
+  const t0 = 1_000_000_000_000;
+  const st = cam("camera.snap_test", "tok");
+  assert.match(snapshotUrl(st, t0), /^\/api\/camera_proxy\/camera\.snap_test\?token=tok&_=\d+$/);
+  assert.match(snapshotUrl(st, t0 + 4 * 60000), /token=tok/, "still good");
+  assert.equal(snapshotUrl(st, t0 + 10 * 60000), "", "held for 10 minutes: wait for a new token");
+  assert.match(snapshotUrl(cam("camera.snap_test", "tok2"), t0 + 10 * 60000 + 1), /token=tok2/, "new token, new picture");
+  const plain = { entity_id: "camera.plain", attributes: { entity_picture: "/local/cam.jpg" } };
+  assert.match(snapshotUrl(plain, t0 + 60 * 60000), /^\/local\/cam\.jpg\?_=\d+$/, "a picture without a token is never held back");
+  assert.equal(snapshotUrl(null), "");
+});
+
+test("the MJPEG fallback only reconnects with a token that cannot count as a failed login", () => {
+  const src = readFileSync(new URL(LIB + "camera.js"), "utf8");
+  const block = src.slice(src.indexOf("const startMjpeg"), src.indexOf("const start = async"));
+  assert.match(block, /safeToken\(/, "asks safeToken before every request");
+  assert.doesNotMatch(block, /attributes\.access_token\}/, "never puts the raw token into the address");
+  assert.match(block, /2 \*\* fails/, "the same token again waits longer each time");
+});
