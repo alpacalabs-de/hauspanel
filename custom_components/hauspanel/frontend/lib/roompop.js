@@ -12,8 +12,7 @@ import { deviceKeyTile, deviceKeyInfo, roomItems, machineParts } from "./layouts
 import { createTile, editToggle, editChip } from "./tile.js";
 import { withTimer, groupTimerText } from "./timers.js";
 import { switchLights } from "./switching.js";
-import { roomPowerOf, roomPowerCandidates, roomPowerText, todayKwh, powerDeviceOf } from "./powerdevice.js";
-import { meterSensors } from "./usage.js";
+import { roomPowerIds, roomPowerWith, roomPowerCandidates, roomPowerText, roomEnergyIds, roomTodayKwh, powerDeviceOf } from "./powerdevice.js";
 
 /** Which sections were opened, per room, while the panel is open. */
 const OPEN = new Map();
@@ -117,12 +116,13 @@ export function openRoomPopup(ctx, areaId) {
   if (climate) dial.addEventListener("click", () => openThermostat(ctx, climate));
   const hum = h("b");
   const humBox = h("div", { class: "hp-rp-fact" }, icon("mdi:water-percent"), h("div", {}, hum, h("small", {}, t("th_humidity"))));
-  // Power for the whole room, picked by hand under Customise (#50): now, and today's use from the meter's energy sensor.
-  const powerId = roomPowerOf(hass, ctx.settings.s.roomPower, areaId);
+  // Power for the whole room, picked by hand under Customise (#50): one sensor or several summed, now and today's use
+  // from their meters' energy sensors.
+  const powerIds = roomPowerIds(hass, ctx.settings.s.roomPower, areaId);
   const pw = h("b");
   const psub = h("small");
-  const powerBox = powerId ? h("div", { class: "hp-rp-fact" }, icon("mdi:flash"), h("div", {}, pw, psub)) : null;
-  const powerEnergy = powerId ? meterSensors(hass, powerId).energy : null;
+  const powerBox = powerIds.length ? h("div", { class: "hp-rp-fact" }, icon("mdi:flash"), h("div", {}, pw, psub)) : null;
+  const powerEnergy = roomEnergyIds(hass, powerIds);
   const state = h("div", { class: "hp-rp-fact state" });
   const pills = h("div", { class: "hp-rp-facts" });
   const hero = h("div", { class: `hp-rp-hero2 ${climate ? "" : "noring"}` }, h("i", { class: "glow" }), dial, h("div", { class: "side" }, state, humBox, powerBox, pills));
@@ -572,7 +572,7 @@ export function openRoomPopup(ctx, areaId) {
     hum.textContent = hv != null ? `${Math.round(hv)} %` : "";
     humBox.hidden = hv == null;
     if (powerBox) {
-      const p = roomPowerText(hs, powerId, todayKwh(hs, powerEnergy, () => update(ctx.hass)));
+      const p = roomPowerText(hs, powerIds, roomTodayKwh(hs, powerEnergy, () => update(ctx.hass)));
       if (pw.textContent !== p.value) pw.textContent = p.value;
       if (psub.textContent !== p.sub) psub.textContent = p.sub;
     }
@@ -654,25 +654,33 @@ function openRoomEdit(ctx, areaId, cats, onDone) {
       }))));
   };
   drawOpen();
-  // Power at the top of the popup: one power sensor for the whole room, picked by hand (#50).
+  // Power at the top of the popup: power sensors for the whole room, picked by hand and summed (#50).
   const powerBox = h("div", { class: "hp-qlist" });
   const drawPower = () => {
-    const id = roomPowerOf(ctx.hass, ctx.settings.s.roomPower, areaId);
-    const st = id && ctx.hass.states[id];
-    const off = id ? h("button", { class: "hp-round small", "aria-label": t("remove") }, icon("mdi:close")) : null;
-    off?.addEventListener("click", (e) => {
-      e.stopPropagation();
-      changed = true;
-      setRoomPower(ctx, areaId, null);
-      setTimeout(drawPower, 50);
-    });
-    // The whole row picks (or changes) the sensor; the cross takes it away again.
-    const row = h("div", { class: "hp-qrow", role: "button", "aria-label": t(id ? "rp_power_change" : "rp_power_pick") }, h("span", { class: "hp-qrow-ic" }, icon("mdi:flash")),
-      h("div", { class: "hp-qrow-text" }, h("b", {}, st ? st.attributes.friendly_name || entityName(ctx.hass, id) : t("rp_power_none")),
-        h("small", {}, st ? ctx.hass.formatEntityState?.(st) || st.state : t("rp_power_pick"))),
-      off, icon("mdi:chevron-right"));
-    row.addEventListener("click", () => roomPowerDialog(ctx, areaId, () => { changed = true; setTimeout(drawPower, 50); }));
-    powerBox.replaceChildren(row);
+    const ids = roomPowerIds(ctx.hass, ctx.settings.s.roomPower, areaId);
+    const pick = () => roomPowerDialog(ctx, areaId, () => { changed = true; setTimeout(drawPower, 50); });
+    const sensorRow = (id) => {
+      const st = ctx.hass.states[id];
+      const off = h("button", { class: "hp-round small", "aria-label": t("remove") }, icon("mdi:close"));
+      off.addEventListener("click", (e) => {
+        e.stopPropagation();
+        changed = true;
+        setRoomPower(ctx, areaId, id, true);
+        setTimeout(drawPower, 50);
+      });
+      // The row opens the picker (to add or swap a sensor); the cross takes this one away.
+      const row = h("div", { class: "hp-qrow", role: "button", "aria-label": t("rp_power_change") }, h("span", { class: "hp-qrow-ic" }, icon("mdi:flash")),
+        h("div", { class: "hp-qrow-text" }, h("b", {}, st.attributes.friendly_name || entityName(ctx.hass, id)),
+          h("small", {}, ctx.hass.formatEntityState?.(st) || st.state)),
+        off, icon("mdi:chevron-right"));
+      row.addEventListener("click", pick);
+      return row;
+    };
+    const addRow = h("div", { class: "hp-qrow", role: "button" }, h("span", { class: "hp-qrow-ic" }, icon(ids.length ? "mdi:plus" : "mdi:flash")),
+      h("div", { class: "hp-qrow-text" }, h("b", {}, t(ids.length ? "rp_power_add" : "rp_power_none")), ids.length ? null : h("small", {}, t("rp_power_pick"))),
+      icon("mdi:chevron-right"));
+    addRow.addEventListener("click", pick);
+    powerBox.replaceChildren(...ids.map(sensorRow), addRow);
   };
   drawPower();
   // Which thermostat stands in the ring (and for the room's temperature without a sensor), when there are several (#56).
@@ -714,17 +722,18 @@ function setRoomClimate(ctx, areaId, id) {
   });
 }
 
-/** Keep (or with null drop) a room's power sensor in the house setting roomPower. */
-function setRoomPower(ctx, areaId, id) {
+/** Add (or with remove take out) one of a room's power sensors in the house setting roomPower. */
+function setRoomPower(ctx, areaId, id, remove = false) {
   ctx.settings.update((x) => {
     const all = { ...(x.roomPower || {}) };
-    if (id) all[areaId] = id;
+    const next = roomPowerWith(all, areaId, id, remove);
+    if (next) all[areaId] = next;
     else delete all[areaId];
     x.roomPower = all;
   });
 }
 
-/** Pick the room's power sensor: the room's own first, then every other one, with a search. */
+/** Add a power sensor to the room (a tap on one already there takes it out): the room's own first, then every other one, with a search. */
 function roomPowerDialog(ctx, areaId, done) {
   const hass = ctx.hass;
   const area = ctx.model.areaById.get(areaId);
@@ -732,7 +741,7 @@ function roomPowerDialog(ctx, areaId, done) {
   const search = h("input", { class: "hp-input", type: "search", placeholder: t("search") });
   const list = h("div", { class: "hp-add-list" });
   const all = roomPowerCandidates(hass, areaId);
-  const cur = roomPowerOf(hass, ctx.settings.s.roomPower, areaId);
+  const cur = roomPowerIds(hass, ctx.settings.s.roomPower, areaId);
   const render = () => {
     const q = search.value.trim().toLowerCase();
     const full = (id) => String(hass.states[id]?.attributes.friendly_name || entityName(hass, id));
@@ -743,11 +752,12 @@ function roomPowerDialog(ctx, areaId, done) {
       const g = x.here ? area?.name || "" : t("other");
       if (g !== head) { head = g; rows.push(h("div", { class: "hp-add-group" }, g)); }
       const st = hass.states[x.id];
-      const row = h("button", { class: `hp-add-row ${x.id === cur ? "there" : ""}` }, h("div", { class: "hp-tile-icon" }, icon("mdi:flash")),
+      const there = cur.includes(x.id);
+      const row = h("button", { class: `hp-add-row ${there ? "there" : ""}` }, h("div", { class: "hp-tile-icon" }, icon("mdi:flash")),
         h("div", { class: "hp-add-text" }, h("div", {}, full(x.id)), h("small", {}, hass.formatEntityState?.(st) || st?.state || x.id)),
-        icon(x.id === cur ? "mdi:check" : "mdi:plus"));
+        icon(there ? "mdi:check" : "mdi:plus"));
       row.addEventListener("click", () => {
-        setRoomPower(ctx, areaId, x.id);
+        setRoomPower(ctx, areaId, x.id, there);
         sheet.close();
         done?.();
       });

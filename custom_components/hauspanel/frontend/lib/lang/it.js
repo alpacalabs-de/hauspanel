@@ -1001,7 +1001,7 @@ export default {
   app_start_later: "Avvia più tardi", app_start_at: "Avvia alle", app_finish_at: "Pronto alle", app_starts_at: "Parte alle {time}", app_in_left: "tra {left}",
   show_persons: "Persone",
   wb_current: "Corrente di ricarica",
-  rp_power: "Potenza in alto", rp_power_pick: "Scegli un sensore di potenza", rp_power_change: "Cambia", rp_power_none: "Nessun sensore di potenza", rp_power_hint: "Per tutta la stanza, per esempio un contatore sul suo fusibile. La potenza e il consumo di oggi compaiono in alto nel popup.",
+  rp_power: "Potenza in alto", rp_power_pick: "Scegli un sensore di potenza", rp_power_change: "Cambia", rp_power_none: "Nessun sensore di potenza", rp_power_add: "Aggiungi un altro sensore", rp_power_hint: "Per tutta la stanza, per esempio un contatore sul suo fusibile. La potenza e il consumo di oggi compaiono in alto nel popup. Più sensori vengono sommati, quindi scegli un contatore o i suoi apparecchi, non entrambi.",
   parcels_mine: "Pacchi: solo i miei", parcels_mine_hint: "Il chip dei pacchi mostra solo i tuoi pacchi e quelli per tutti. Serve una persona collegata al tuo utente.",
   weather_temp: "Temperatura", weather_temp_auto: "Dal meteo", weather_temp_hint: "Un sensore esterno per la temperatura nell'intestazione, nella barra laterale e nel salvaschermo. Icona e previsioni restano quelle del meteo.",
   hp_circuit: "Circuito di riscaldamento", hp_spread: "Differenza",

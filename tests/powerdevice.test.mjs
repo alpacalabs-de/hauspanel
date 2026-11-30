@@ -219,3 +219,62 @@ test("power per room: power now, and today's use only with an energy sensor on t
   assert.equal(meterSensors(hass, "sensor.circuit_office_power").energy, "sensor.circuit_office_energy");
   assert.equal(meterSensors(hass, "sensor.zz_desk_power").energy, null, "no device: no today");
 });
+
+// #50 follow-up: several power sensors per room, summed.
+const { roomPowerIds, roomPowerWith, roomWatts, roomEnergyIds, roomTodayKwh } = await import(LIB + "powerdevice.js");
+
+function twoMeters() {
+  const hass = circuits();
+  const pw = (v, name) => ({ state: String(v), attributes: { device_class: "power", unit_of_measurement: "W", friendly_name: name } });
+  hass.devices.meter2 = { id: "meter2", area_id: "office", name: "Second meter" };
+  for (const id of ["sensor.meter2_power", "sensor.meter2_energy", "sensor.meter2_l2_power"]) hass.entities[id] = { entity_id: id, device_id: "meter2" };
+  Object.assign(hass.states, {
+    "sensor.meter2_power": pw(500, "Second meter power"),
+    "sensor.meter2_l2_power": pw("unavailable", "Second meter L2 power"),
+    "sensor.meter2_energy": { state: "3", attributes: { device_class: "energy", unit_of_measurement: "kWh" } },
+  });
+  return hass;
+}
+
+test("power per room: one id (as before) or a list, gone ones drop out, each once (#50)", () => {
+  const hass = twoMeters();
+  const pick = { office: ["sensor.circuit_office_power", "sensor.nope_power", "sensor.meter2_power", "sensor.circuit_office_power"], old: "sensor.zz_desk_power", empty: [] };
+  assert.deepEqual(roomPowerIds(hass, pick, "office"), ["sensor.circuit_office_power", "sensor.meter2_power"]);
+  assert.deepEqual(roomPowerIds(hass, pick, "old"), ["sensor.zz_desk_power"]);
+  assert.deepEqual(roomPowerIds(hass, pick, "empty"), []);
+  assert.deepEqual(roomPowerIds(hass, undefined, "office"), []);
+  assert.equal(roomPowerOf(hass, pick, "office"), "sensor.circuit_office_power");
+});
+
+test("power per room: adding and taking out keeps one id plain and several as a list (#50)", () => {
+  assert.equal(roomPowerWith({}, "a", "sensor.x_power"), "sensor.x_power");
+  assert.deepEqual(roomPowerWith({ a: "sensor.x_power" }, "a", "sensor.y_power"), ["sensor.x_power", "sensor.y_power"]);
+  assert.deepEqual(roomPowerWith({ a: ["sensor.x_power", "sensor.y_power"] }, "a", "sensor.x_power"), ["sensor.y_power", "sensor.x_power"], "picked again: moves to the end, not twice");
+  assert.equal(roomPowerWith({ a: ["sensor.x_power", "sensor.y_power"] }, "a", "sensor.x_power", true), "sensor.y_power");
+  assert.equal(roomPowerWith({ a: "sensor.x_power" }, "a", "sensor.x_power", true), null);
+});
+
+test("power per room: several sensors add up, one without a number leaves out, kW and W mix (#50)", () => {
+  const hass = twoMeters();
+  assert.equal(roomWatts(hass, ["sensor.circuit_office_power", "sensor.meter2_power", "sensor.zz_desk_power"]), 1234 + 500 + 350);
+  assert.equal(roomWatts(hass, ["sensor.meter2_power", "sensor.meter2_l2_power"]), 500);
+  assert.equal(roomWatts(hass, ["sensor.meter2_l2_power"]), null);
+  assert.equal(roomWatts(hass, []), null);
+  assert.deepEqual(roomPowerText(hass, ["sensor.circuit_office_power", "sensor.meter2_power"], 4.5), { value: "1.73 kW", sub: "Power now · Today 4.5 kWh" });
+});
+
+test("power per room: today only when every sensor has its energy sensor, a shared one counts once (#50)", async () => {
+  const hass = twoMeters();
+  assert.deepEqual(roomEnergyIds(hass, ["sensor.circuit_office_power", "sensor.meter2_power", "sensor.meter2_l2_power"]), ["sensor.circuit_office_energy", "sensor.meter2_energy"]);
+  assert.equal(roomEnergyIds(hass, ["sensor.circuit_office_power", "sensor.zz_desk_power"]), null, "the desk has no meter: no today");
+  assert.equal(roomEnergyIds(hass, []), null);
+  const change = { "sensor.circuit_office_energy": 3.25, "sensor.meter2_energy": 1.5 };
+  hass.callWS = async (msg) => ({ change: change[msg.statistic_id] });
+  const ids = ["sensor.circuit_office_energy", "sensor.meter2_energy"];
+  let loads = 0;
+  assert.equal(roomTodayKwh(hass, ids, () => loads++), null, "not loaded yet");
+  await new Promise((r) => setTimeout(r, 10));
+  assert.ok(loads >= 1);
+  assert.equal(roomTodayKwh(hass, ids), 4.75);
+  assert.equal(roomTodayKwh(hass, null), null);
+});

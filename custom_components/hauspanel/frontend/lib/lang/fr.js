@@ -1001,7 +1001,7 @@ export default {
   app_start_later: "Démarrer plus tard", app_start_at: "Démarrer à", app_finish_at: "Fini à", app_starts_at: "Démarre à {time}", app_in_left: "dans {left}",
   show_persons: "Personnes",
   wb_current: "Courant de charge",
-  rp_power: "Puissance en haut", rp_power_pick: "Choisir un capteur de puissance", rp_power_change: "Modifier", rp_power_none: "Aucun capteur de puissance", rp_power_hint: "Pour toute la pièce, par exemple un compteur sur son fusible. Sa puissance et la consommation du jour s'affichent en haut de la fenêtre.",
+  rp_power: "Puissance en haut", rp_power_pick: "Choisir un capteur de puissance", rp_power_change: "Modifier", rp_power_none: "Aucun capteur de puissance", rp_power_add: "Ajouter un autre capteur", rp_power_hint: "Pour toute la pièce, par exemple un compteur sur son fusible. Sa puissance et la consommation du jour s'affichent en haut de la fenêtre. Plusieurs capteurs s'additionnent : choisissez un compteur ou ses appareils, pas les deux.",
   parcels_mine: "Colis : seulement les miens", parcels_mine_hint: "La puce Colis n'affiche que vos colis et ceux pour tout le monde. Il faut une personne liée à votre utilisateur.",
   weather_temp: "Température", weather_temp_auto: "Selon la météo", weather_temp_hint: "Un capteur extérieur pour la température dans l'en-tête, le panneau latéral et l'économiseur d'écran. L'icône et les prévisions viennent toujours de la météo.",
   hp_circuit: "Circuit de chauffage", hp_spread: "Écart",

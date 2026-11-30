@@ -196,12 +196,54 @@ export function thresholdRow(ctx, id, onChange) {
   return h("div", { class: "hp-power-from" }, icon("mdi:flash-outline"), h("span", {}, t("power_on_from")), minus, val, plus);
 }
 
-// ---- power per room (#50): a power sensor picked by hand for a room, shown at the top of its popup
+// ---- power per room (#50): power sensors picked by hand for a room, summed at the top of its popup
 
-/** The power sensor picked for a room, or null (none picked, or it is gone). */
-export function roomPowerOf(hass, roomPower, areaId) {
-  const id = roomPower?.[areaId];
-  return id && isPowerSensor(hass, id) ? id : null;
+/**
+ * The power sensors picked for a room, in the order picked: [] when none (or all gone). The setting holds one id
+ * (as built first) or a list of them; sensors that are gone or no power sensor any more drop out, each counts once.
+ */
+export function roomPowerIds(hass, roomPower, areaId) {
+  const v = roomPower?.[areaId];
+  const ids = Array.isArray(v) ? v : v ? [v] : [];
+  return [...new Set(ids)].filter((id) => isPowerSensor(hass, id));
+}
+
+/** The first power sensor picked for a room, or null. */
+export const roomPowerOf = (hass, roomPower, areaId) => roomPowerIds(hass, roomPower, areaId)[0] || null;
+
+/** The setting for a room with id added (or, with remove, taken out): a plain id for one, a list for several, null for none. */
+export function roomPowerWith(roomPower, areaId, id, remove = false) {
+  const v = roomPower?.[areaId];
+  const ids = (Array.isArray(v) ? v : v ? [v] : []).filter((x) => x !== id);
+  if (!remove) ids.push(id);
+  return ids.length > 1 ? ids : ids[0] || null;
+}
+
+/** Power of several sensors together in W: sensors without a number leave out, null when none has one. */
+export function roomWatts(hass, ids) {
+  const vals = ids.map((id) => watts(hass, id)).filter((w) => w != null);
+  return vals.length ? vals.reduce((a, b) => a + b, 0) : null;
+}
+
+/**
+ * The energy sensors behind these power sensors (each once, two sensors of one meter share it), or null when one of
+ * them has none: then a sum for today would leave a part out, so the popup shows no today at all.
+ */
+export function roomEnergyIds(hass, ids) {
+  const out = [];
+  for (const id of ids) {
+    const e = meterSensors(hass, id).energy;
+    if (!e) return null;
+    if (!out.includes(e)) out.push(e);
+  }
+  return out.length ? out : null;
+}
+
+/** Today's use of several energy sensors together in kWh, null until every one of them has its number. */
+export function roomTodayKwh(hass, energyIds, onLoad) {
+  if (!energyIds?.length) return null;
+  const vals = energyIds.map((e) => todayKwh(hass, e, onLoad));
+  return vals.every((v) => v != null) ? vals.reduce((a, b) => a + b, 0) : null;
 }
 
 /**
@@ -221,9 +263,9 @@ export function roomPowerCandidates(hass, areaId) {
   return out.map(({ id, here }) => ({ id, here }));
 }
 
-/** What the room popup shows: { value: "1.2 kW", sub: "Power now · Today 3.4 kWh" } (today only with a number). */
-export function roomPowerText(hass, id, kwh) {
-  const w = watts(hass, id);
+/** What the room popup shows for one or several sensors: { value: "1.2 kW", sub: "Power now · Today 3.4 kWh" } (today only with a number). */
+export function roomPowerText(hass, ids, kwh) {
+  const w = roomWatts(hass, Array.isArray(ids) ? ids : [ids]);
   const today = kwh != null ? `${t("today")} ${formatNumber(hass, kwh, kwh < 10 ? 1 : 0)} kWh` : null;
   return { value: formatWatts(hass, w), sub: [t("power_now"), today].filter(Boolean).join(" · ") };
 }

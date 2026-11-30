@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.0
+
+- **Power per room** (*room popup → Customise*): pick several power sensors for a room, like a meter on each of its fuses. The popup adds them up, and today's use too when each of them has an energy sensor.
+
 ## 1.23.0
 
 - **Waste chip**: a pickup that comes from both the sensors and the calendar of Waste Collection Schedule shows once, without the device name in front, and waste sources hidden in HausPanel no longer count.

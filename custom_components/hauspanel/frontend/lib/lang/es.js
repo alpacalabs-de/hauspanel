@@ -1001,7 +1001,7 @@ export default {
   app_start_later: "Iniciar más tarde", app_start_at: "Iniciar a las", app_finish_at: "Listo a las", app_starts_at: "Empieza a las {time}", app_in_left: "en {left}",
   show_persons: "Personas",
   wb_current: "Corriente de carga",
-  rp_power: "Potencia arriba", rp_power_pick: "Elegir sensor de potencia", rp_power_change: "Cambiar", rp_power_none: "Sin sensor de potencia", rp_power_hint: "Para toda la habitación, como un medidor en su fusible. Su potencia y el consumo de hoy se ven arriba en la ventana.",
+  rp_power: "Potencia arriba", rp_power_pick: "Elegir sensor de potencia", rp_power_change: "Cambiar", rp_power_none: "Sin sensor de potencia", rp_power_add: "Añadir otro sensor", rp_power_hint: "Para toda la habitación, como un medidor en su fusible. Su potencia y el consumo de hoy se ven arriba en la ventana. Varios sensores se suman, así que elige un medidor o sus aparatos, no ambos.",
   parcels_mine: "Paquetes: solo los míos", parcels_mine_hint: "El chip de paquetes muestra solo tus paquetes y los que son para todos. Necesita una persona vinculada a tu usuario.",
   weather_temp: "Temperatura", weather_temp_auto: "Del tiempo", weather_temp_hint: "Un sensor exterior para la temperatura del encabezado, la barra lateral y el salvapantallas. El icono y la previsión siguen viniendo del tiempo.",
   hp_circuit: "Circuito de calefacción", hp_spread: "Diferencia",

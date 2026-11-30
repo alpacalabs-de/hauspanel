@@ -1001,7 +1001,7 @@ export default {
   app_start_later: "Uruchom później", app_start_at: "Start o", app_finish_at: "Gotowe o", app_starts_at: "Startuje o {time}", app_in_left: "za {left}",
   show_persons: "Osoby",
   wb_current: "Prąd ładowania",
-  rp_power: "Moc na górze", rp_power_pick: "Wybierz czujnik mocy", rp_power_change: "Zmień", rp_power_none: "Brak czujnika mocy", rp_power_hint: "Dla całego pomieszczenia, np. licznik na jego bezpieczniku. Moc i dzisiejsze zużycie pojawią się na górze okna.",
+  rp_power: "Moc na górze", rp_power_pick: "Wybierz czujnik mocy", rp_power_change: "Zmień", rp_power_none: "Brak czujnika mocy", rp_power_add: "Dodaj kolejny czujnik", rp_power_hint: "Dla całego pomieszczenia, np. licznik na jego bezpieczniku. Moc i dzisiejsze zużycie pojawią się na górze okna. Kilka czujników jest sumowanych, więc wybierz licznik albo jego urządzenia, nie oba naraz.",
   parcels_mine: "Paczki: tylko moje", parcels_mine_hint: "Chip paczek pokazuje tylko twoje paczki i te dla wszystkich. Wymaga osoby powiązanej z twoim użytkownikiem.",
   weather_temp: "Temperatura", weather_temp_auto: "Z pogody", weather_temp_hint: "Czujnik na zewnątrz dla temperatury w nagłówku, panelu bocznym i wygaszaczu ekranu. Ikona i prognoza nadal pochodzą z pogody.",
   hp_circuit: "Obieg grzewczy", hp_spread: "Różnica",
