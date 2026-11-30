@@ -1055,9 +1055,29 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-ruled-hint { display: flex; align-items: center; gap: 4px; margin: -2px 0 8px; color: var(--hp-sub); font-size: 12px; }
 .hp-ruled-hint ha-icon { --mdc-icon-size: 14px; }
 .hp-rules-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 4px 0; }
-.hp-rules-part { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; padding: 14px 2px 2px; border-top: 1px solid var(--hp-border); font-size: 15px; font-weight: 700; }
-.hp-rules-part:first-child { margin-top: 0; padding-top: 4px; border-top: 0; }
-.hp-rules-part ha-icon { --mdc-icon-size: 20px; color: var(--hp-accent); }
+.hp-rules-about { margin: 0 4px 14px; color: var(--hp-sub); font-size: 12.5px; line-height: 1.4; }
+.hp-rules-about summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; }
+.hp-rules-about summary::-webkit-details-marker { display: none; }
+.hp-rules-about summary ha-icon { --mdc-icon-size: 16px; flex: none; }
+.hp-rules-about p { margin: 6px 0 0 22px; }
+.hp-rules-who { display: flex; flex-wrap: wrap; gap: 8px; }
+.hp-rules-person { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; max-width: 100%; padding: 6px 14px 6px 10px; border-radius: 16px; background: rgba(255,255,255,.05); border: 1px solid var(--hp-border); text-align: left; }
+.hp-rules-person ha-icon { --mdc-icon-size: 20px; flex: none; color: var(--hp-sub); }
+.hp-rules-person-text { display: flex; flex-direction: column; min-width: 0; font-size: 13.5px; font-weight: 500; }
+.hp-rules-person-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hp-rules-person-text small { font-size: 11px; color: var(--hp-sub); font-weight: 400; white-space: nowrap; }
+.hp-rules-person.active { background: #f7f1ea; color: #2b2125; border-color: transparent; }
+.hp-rules-person.active ha-icon, .hp-rules-person.active small { color: #6b5d63; }
+.hp-rules-person:disabled { opacity: .45; cursor: default; }
+.hp-rules-where { display: flex; width: 100%; flex-wrap: nowrap; }
+.hp-rules-where button { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hp-rules-where ha-icon { --mdc-icon-size: 16px; flex: none; }
+.hp-rules-uses { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.hp-rules-uses > span { display: inline-flex; align-items: center; gap: 6px; color: var(--hp-sub); font-size: 13.5px; }
+.hp-rules-uses ha-icon { --mdc-icon-size: 18px; }
+.hp-rules-for { display: flex; align-items: flex-start; gap: 6px; margin-top: 8px; padding: 0 4px; box-sizing: border-box; width: 100%; margin-bottom: 4px; color: var(--hp-sub); font-size: 12.5px; line-height: 1.4; }
+.hp-rules-for ha-icon { --mdc-icon-size: 16px; flex: none; }
+.hp-rules-back { margin-bottom: 14px; }
 .hp-rules-tag { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 3px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; color: var(--hp-sub); border: 1px solid var(--hp-border); white-space: nowrap; }
 .hp-rules-tag ha-icon { --mdc-icon-size: 13px; }
 .hp-rules-set { display: flex; align-items: center; gap: 8px; }

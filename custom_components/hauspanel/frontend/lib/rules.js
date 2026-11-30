@@ -3,7 +3,8 @@
 // not real protection, Home Assistant has no rights per entity, so the devices stay reachable through other
 // dashboards and the app. Two sets come with the settings: `adminRules` for this dashboard (kept in the panel's shared
 // settings) and `adminRulesAll` for all dashboards at once (kept in their own store). What counts is both together.
-// The backend delivers both even to someone with their own copy, and only lets admins change them.
+// The backend delivers both even to someone with their own copy, and only lets admins change them. Single people can
+// have own rules for all dashboards (`adminRulesUsers`, A97): they get those as `adminRulesAll` in place of the default.
 import { domainOf } from "./util.js";
 
 /** The features an admin can switch off, in the order the settings show them. */
@@ -31,6 +32,29 @@ export const panelRules = (s) => tidyRules(s?.adminRules);
 
 /** The rules for all dashboards at once, tidied. */
 export const allRules = (s) => tidyRules(s?.adminRulesAll);
+
+/**
+ * The own rules of single people for all dashboards (only an admin's settings have them, to edit them): user id →
+ * tidied set. Someone listed here gets their set instead of the default; anybody who is not an admin gets theirs as
+ * `adminRulesAll`, so what counts below needs no change. A null value means no own rules.
+ */
+export function userRules(s) {
+  const m = s?.adminRulesUsers;
+  const out = {};
+  if (m && typeof m === "object") for (const [id, r] of Object.entries(m)) if (r && typeof r === "object") out[id] = tidyRules(r);
+  return out;
+}
+
+/** Whether this person has own rules (and so does not get the default). */
+export const hasOwnRules = (s, userId) => !!userId && userId in userRules(s);
+
+/** The map with own rules for `userId`: `rules` (a copy of the default, say), or none with null. */
+export function withUserRules(s, userId, rules) {
+  const m = userRules(s);
+  if (rules) m[userId] = tidyRules(rules);
+  else delete m[userId];
+  return m;
+}
 
 /** The rules that count on this dashboard: both sets together (devices hidden in either, features off in either). */
 export function adminRules(s) {

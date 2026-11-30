@@ -1,4 +1,4 @@
-"""Backend part of "Rules for everyone" (A95): run with Home Assistant's Python, e.g.
+"""Backend part of "Rules for everyone" (A95, A96, A97 per person): run with Home Assistant's Python, e.g.
 .venv-ha/bin/python -m unittest tests/test_backend_rules.py
 
 The websocket handlers run against fake settings stores and a fake connection, without a running Home Assistant.
@@ -149,12 +149,15 @@ ALL = {"exclude": ["camera.hall"], "off": ["energy"]}
 
 
 class FakeRules:
-    def __init__(self, rules):
+    def __init__(self, rules, users=None):
         self.rules = rules
+        self.users = users or {}
         self.saves = 0
 
-    async def async_save(self, rules):
+    async def async_save(self, rules, users=None):
         self.rules = rules
+        if users is not None:
+            self.users = users
         self.saves += 1
 
 
@@ -282,6 +285,154 @@ class AllPanelsTest(unittest.TestCase):
             self.assertEqual(payload["settings"]["adminRulesAll"], {"exclude": [], "off": ["leave"]})
             if uid == "u2":
                 self.assertEqual(payload["settings"]["look"], {"accent": "rose"}, "the own copy, with the rules")
+
+
+OWN = {"exclude": [], "off": ["locks"]}  # u1's own rules: the hall camera unblocked, the locks taken away
+
+
+class FakeStorage:
+    """Home Assistant's Store for RulesStore, holding one file in memory."""
+
+    def __init__(self, data):
+        self.data = data
+
+    async def async_load(self):
+        return copy.deepcopy(self.data)
+
+    async def async_save(self, data):
+        self.data = copy.deepcopy(data)
+
+
+def setup_users(personal=None):
+    hass, ps, shared = setup_all(personal=personal)
+    ps.rules.users = {"u1": copy.deepcopy(OWN)}
+    for p in hp.PANELS:
+        for uid in ("u2", "admin", "boss"):
+            ps.personal[(p, uid)] = None  # no own settings copy
+    return hass, ps, shared
+
+
+class PerUserTest(unittest.TestCase):
+    def test_a_file_from_before_has_no_users(self):
+        rs = hp.RulesStore.__new__(hp.RulesStore)
+        rs._store = FakeStorage({"rules": ALL})
+        asyncio.run(rs.async_load())
+        self.assertEqual((rs.rules, rs.users), (ALL, {}))
+        rs._store = FakeStorage(None)
+        asyncio.run(rs.async_load())
+        self.assertEqual((rs.rules, rs.users), (None, {}))
+        rs._store = FakeStorage({"rules": None, "users": {"u1": OWN, "u2": None}})
+        asyncio.run(rs.async_load())
+        self.assertEqual(rs.users, {"u1": OWN})
+        asyncio.run(rs.async_save(ALL))
+        self.assertEqual(rs._store.data, {"rules": ALL, "users": {"u1": OWN}}, "saving the default keeps the users")
+
+    def test_each_non_admin_gets_their_own_or_the_default_and_never_the_map(self):
+        hass, ps, shared = setup_users(personal={"look": {}})
+        for panel in hp.PANELS:
+            own = run(hp.ws_settings_get, hass, FakeConnection(admin=False, uid="u1"), {"panel": panel})["settings"]
+            other = run(hp.ws_settings_get, hass, FakeConnection(admin=False, uid="u2"), {"panel": panel})["settings"]
+            self.assertEqual(own["adminRulesAll"], OWN)
+            self.assertEqual(other["adminRulesAll"], ALL)
+            self.assertNotIn("adminRulesUsers", own)
+            self.assertNotIn("adminRulesUsers", other)
+            self.assertEqual(own["adminRules"], RULES, "the dashboard's own rules still hold on top")
+        # Own rules hold even with no default at all.
+        ps.rules.rules = None
+        got = run(hp.ws_settings_get, hass, FakeConnection(admin=False, uid="u1"), {})["settings"]
+        self.assertEqual(got["adminRulesAll"], OWN)
+        got = run(hp.ws_settings_get, hass, FakeConnection(admin=False, uid="u2"), {})["settings"]
+        self.assertNotIn("adminRulesAll", got)
+
+    def test_an_admin_gets_the_default_and_the_whole_map(self):
+        hass, ps, shared = setup_users()
+        got = run(hp.ws_settings_get, hass, FakeConnection(admin=True, uid="u1"), {})["settings"]
+        self.assertEqual(got["adminRulesAll"], ALL, "an admin with own rules still edits the default")
+        self.assertEqual(got["adminRulesUsers"], {"u1": OWN})
+        orig = hp.SettingsStore
+        hp.SettingsStore = lambda hass, panel, user_id=None: FakeStore({}, user_id)
+        try:
+            got = run(hp.ws_settings_personal, hass, FakeConnection(admin=False, uid="u1"), {"enabled": True})
+        finally:
+            hp.SettingsStore = orig
+        self.assertEqual(got["settings"]["adminRulesAll"], OWN)
+        self.assertNotIn("adminRulesUsers", got["settings"])
+
+    def test_a_non_admin_changes_neither(self):
+        hass, ps, shared = setup_users()
+        conn = FakeConnection(admin=False, uid="u1")
+        with Signals() as sig:
+            run(hp.ws_settings_save, hass, conn, {"settings": {"look": {}, "adminRulesAll": {"exclude": [], "off": []}, "adminRulesUsers": {"u1": None, "u3": OWN}}})
+            run(hp.ws_settings_save, hass, conn, {"settings": {"look": {}, "adminRulesUsers": None}})
+        self.assertEqual((ps.rules.rules, ps.rules.users, ps.rules.saves), (ALL, {"u1": OWN}, 0))
+        self.assertEqual(sig.sent, [])
+        self.assertNotIn("adminRulesUsers", shared[hp.PANEL_URL].data)
+
+    def test_an_admin_replaces_the_map_null_removes_one_left_out_keeps_it(self):
+        hass, ps, shared = setup_users(personal={"look": {}})
+        conn = FakeConnection(admin=True, uid="admin")
+        with Signals() as sig:
+            run(hp.ws_settings_save, hass, conn, {"panel": hp.SECURITY_PANEL_URL, "settings": {"look": {}, "adminRulesAll": ALL, "adminRulesUsers": {"u1": OWN, "u2": {"exclude": ["lock.front"], "off": []}}}})
+        self.assertEqual(ps.rules.users, {"u1": OWN, "u2": {"exclude": ["lock.front"], "off": []}})
+        self.assertEqual(ps.rules.rules, ALL)
+        self.assertEqual({args[0] for args in sig.sent}, set(hp.PANELS), "all panels hear it")
+        with Signals() as sig:
+            run(hp.ws_settings_save, hass, conn, {"settings": {"look": {}, "adminRulesAll": ALL}})
+        self.assertEqual(len(ps.rules.users), 2, "left out: the map stays")
+        self.assertEqual(sig.sent, [])
+        with Signals():
+            run(hp.ws_settings_save, hass, conn, {"settings": {"look": {}, "adminRulesAll": ALL, "adminRulesUsers": {"u1": None, "u2": {"exclude": ["lock.front"], "off": []}}}})
+        self.assertEqual(list(ps.rules.users), ["u2"])
+        # Changing the default only reaches those without own rules.
+        with Signals():
+            run(hp.ws_settings_save, hass, conn, {"settings": {"look": {}, "adminRulesAll": {"exclude": [], "off": ["alarm"]}, "adminRulesUsers": {"u2": {"exclude": ["lock.front"], "off": []}}}})
+        self.assertEqual(run(hp.ws_settings_get, hass, FakeConnection(admin=False, uid="u1"), {})["settings"]["adminRulesAll"], {"exclude": [], "off": ["alarm"]})
+        self.assertEqual(run(hp.ws_settings_get, hass, FakeConnection(admin=False, uid="u2"), {})["settings"]["adminRulesAll"], {"exclude": ["lock.front"], "off": []})
+        # None of it lands in a panel's file or a personal copy.
+        for panel in hp.PANELS:
+            self.assertFalse({"adminRulesAll", "adminRulesUsers"} & set(shared[panel].data))
+            self.assertFalse({"adminRulesAll", "adminRulesUsers"} & set(ps.personal[(panel, "u1")].data))
+
+    def test_subscribers_each_get_their_own(self):
+        hass, ps, shared = setup_users(personal={"look": {"accent": "rose"}})
+        events = []
+
+        class Sub(FakeConnection):
+            def __init__(self, uid, admin=False):
+                super().__init__(admin=admin, uid=uid)
+                self.subscriptions = {}
+
+            def send_message(self, m):
+                events.append((self.user.id, m))
+
+        forwards = []
+        orig_connect, orig_event = hp.async_dispatcher_connect, hp.websocket_api.event_message
+        hp.async_dispatcher_connect = lambda hass, signal, fn: forwards.append(fn) or (lambda: None)
+        hp.websocket_api.event_message = lambda mid, payload: payload
+        try:
+            for panel in hp.PANELS:
+                for uid, admin in (("u1", False), ("u2", False), ("boss", True)):
+                    hp.ws_settings_subscribe(hass, Sub(uid, admin), {"id": 1, "panel": panel})
+            new = {"exclude": [], "off": ["leave"]}
+            with Signals() as sig:
+                run(hp.ws_settings_save, hass, FakeConnection(admin=True, uid="boss"), {"settings": {"look": {}, "adminRulesAll": new, "adminRulesUsers": {"u1": OWN}}})
+            for args in sig.sent:
+                for fn in forwards:
+                    fn(*args)
+        finally:
+            hp.async_dispatcher_connect, hp.websocket_api.event_message = orig_connect, orig_event
+        self.assertEqual(len(events), 9, "three people on all three panels")
+        for uid, payload in events:
+            got = payload["settings"]
+            if uid == "u1":
+                self.assertEqual(got["adminRulesAll"], OWN, "own rules, not the default")
+                self.assertEqual(got["look"], {"accent": "rose"})
+            elif uid == "u2":
+                self.assertEqual(got["adminRulesAll"], new)
+            else:
+                self.assertEqual((got["adminRulesAll"], got["adminRulesUsers"]), (new, {"u1": OWN}))
+            if uid != "boss":
+                self.assertNotIn("adminRulesUsers", got)
 
 
 if __name__ == "__main__":

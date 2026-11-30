@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.27.0
+
+- **Rules for everyone** (*Settings → Access*): the rules for all dashboards can be set per person, so one user gets a camera unblocked or another loses the locks. The rules moved from *Settings → System* to their own tab *Access* (admins only), laid out as who, where, hidden devices and features.
+
 ## 1.26.0
 
 - **Rules for everyone** (*Settings → System*): devices and features can now be set for all dashboards at once, next to the rules for a single dashboard.

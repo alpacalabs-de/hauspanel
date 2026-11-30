@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIB, fakeHass } from "./fake.mjs";
 
-const { adminRules, panelRules, allRules, featureOff, ruleOff, mayView, hiddenFor, blockedCall, moreInfoOff, ruledHass } = await import(LIB + "rules.js");
+const { adminRules, panelRules, allRules, userRules, hasOwnRules, withUserRules, featureOff, ruleOff, mayView, hiddenFor, blockedCall, moreInfoOff, ruledHass } = await import(LIB + "rules.js");
 const { buildModel } = await import(LIB + "model.js");
 const { babyCamera } = await import(LIB + "baby.js");
 const { takeSettings, HOUSE_KEYS } = await import(LIB + "store.js");
@@ -166,4 +166,34 @@ test("the panel's view drops devices hidden for all dashboards too, and changes 
   assert.ok(!again.states["lock.front"] && !again.states["lock.shed"], "the new set counts at once");
   assert.ok(again.states["camera.baby_room"]);
   assert.equal(ruledHass(as(house(), true), BOTH).states["camera.garden"].state, "idle");
+});
+
+// A97: own rules per person for all dashboards (`adminRulesUsers`, only in an admin's settings).
+test("own rules per person: tidied, null means none, and a copy of the default to start from", () => {
+  const s = { adminRulesAll: { exclude: ["camera.garden"], off: ["energy"] },
+    adminRulesUsers: { u1: { exclude: ["lock.shed", "nonsense"], off: ["locks", "fly"] }, u2: null, u3: "broken" } };
+  assert.deepEqual(userRules(s), { u1: { exclude: ["lock.shed"], off: ["locks"] } });
+  assert.deepEqual(userRules({}), {});
+  assert.equal(hasOwnRules(s, "u1"), true);
+  assert.equal(hasOwnRules(s, "u2"), false);
+  assert.equal(hasOwnRules(s, ""), false);
+  const m = withUserRules(s, "u4", allRules(s));
+  assert.deepEqual(m.u4, { exclude: ["camera.garden"], off: ["energy"] });
+  m.u4.exclude.push("light.a");
+  assert.deepEqual(allRules(s).exclude, ["camera.garden"], "a copy, the default stays");
+  assert.deepEqual(Object.keys(withUserRules(s, "u1", null)), [], "back to the default");
+});
+
+test("an admin who also gets the map of own rules is never affected; a non-admin gets their set as the rules for all", () => {
+  const admin = { adminRulesAll: { off: ["cameras"] }, adminRulesUsers: { u1: { exclude: ["light.hall"], off: ["locks"] } } };
+  assert.equal(featureOff(admin, true, "locks"), false);
+  assert.equal(mayView(admin, true, "light.hall"), true);
+  assert.deepEqual(adminRules(admin), { exclude: [], off: ["cameras"] }, "the map itself never counts");
+  const raw = as(house(), true);
+  assert.equal(ruledHass(raw, admin), raw);
+  // What the backend sends u1: their own set as the rules for all dashboards, the dashboard's own rules on top.
+  const u1 = { adminRulesAll: { exclude: ["light.hall"], off: ["locks"] }, adminRules: { off: ["energy"] } };
+  assert.equal(mayView(u1, false, "light.hall"), false);
+  assert.equal(mayView(u1, false, "camera.garden"), true, "the default's cameras off does not hold for them");
+  assert.equal(featureOff(u1, false, "energy"), true);
 });

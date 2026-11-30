@@ -92,19 +92,27 @@ class SettingsStore:
 
 
 class RulesStore:
-    """The rules for everyone that hold on every dashboard at once, kept in their own file in .storage."""
+    """The rules for everyone that hold on every dashboard at once, kept in their own file in .storage.
+
+    `rules` is the default for everybody who is not an admin, `users` the own rules of single people (user id →
+    {exclude, off}), which replace the default for them. A file from before per-person rules has no `users`.
+    """
 
     def __init__(self, hass: HomeAssistant) -> None:
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{DOMAIN}.rules")
         self.rules: Any = None
+        self.users: dict[str, Any] = {}
 
     async def async_load(self) -> None:
-        data = await self._store.async_load()
-        self.rules = (data or {}).get("rules")
+        data = await self._store.async_load() or {}
+        self.rules = data.get("rules")
+        self.users = tidy_users(data.get("users"))
 
-    async def async_save(self, rules: Any) -> None:
+    async def async_save(self, rules: Any, users: dict[str, Any] | None = None) -> None:
         self.rules = rules
-        await self._store.async_save({"rules": rules})
+        if users is not None:
+            self.users = users
+        await self._store.async_save({"rules": rules, "users": self.users})
 
 
 class PanelSettings:
@@ -291,15 +299,33 @@ def _settings(hass: HomeAssistant) -> PanelSettings | None:
 # only admins may change them. Every screen gets both with its settings.
 RULES_KEY = "adminRules"
 RULES_ALL_KEY = "adminRulesAll"
+# Own rules of single people for all panels (A97): only admins get the whole map, to edit it. Everybody else gets
+# their own set as `adminRulesAll` in place of the default, and never sees anyone else's.
+RULES_USERS_KEY = "adminRulesUsers"
+NOT_KEPT = (RULES_KEY, RULES_ALL_KEY, RULES_USERS_KEY)
 
 
-def with_rules(data: dict[str, Any], shared: dict[str, Any], rules_all: Any = None) -> dict[str, Any]:
-    """`data` (shared or a personal copy) with the panel's rules from `shared` and the rules for all panels."""
-    out = {k: v for k, v in data.items() if k not in (RULES_KEY, RULES_ALL_KEY)}
+def tidy_users(users: Any) -> dict[str, Any]:
+    """The map of own rules as it is kept: a user whose value is null (or not a set of rules) has none."""
+    if not isinstance(users, dict):
+        return {}
+    return {str(uid): copy.deepcopy(r) for uid, r in users.items() if isinstance(r, dict)}
+
+
+def with_rules(
+    data: dict[str, Any], shared: dict[str, Any], rules_all: Any = None, rules_users: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """`data` (shared or a personal copy) with the panel's rules from `shared` and the rules for all panels.
+
+    `rules_users` (the own rules of single people) goes out only to admins; pass None for everybody else.
+    """
+    out = {k: v for k, v in data.items() if k not in NOT_KEPT}
     if shared.get(RULES_KEY) is not None:
         out[RULES_KEY] = copy.deepcopy(shared[RULES_KEY])
     if rules_all is not None:
         out[RULES_ALL_KEY] = copy.deepcopy(rules_all)
+    if rules_users is not None:
+        out[RULES_USERS_KEY] = copy.deepcopy(rules_users)
     return out
 
 
@@ -321,6 +347,24 @@ def _rules_all(ps: PanelSettings) -> Any:
     return ps.rules.rules if ps.rules is not None else None
 
 
+def rules_for(ps: PanelSettings, user: Any) -> tuple[Any, dict[str, Any] | None]:
+    """What one person gets for all panels: (`adminRulesAll`, `adminRulesUsers`).
+
+    An admin gets the default and the whole map (to edit them); anybody else their own rules if they have any, else
+    the default, and no map.
+    """
+    if ps.rules is None:
+        return None, None
+    if user.is_admin:
+        return ps.rules.rules, ps.rules.users
+    own = ps.rules.users.get(user.id)
+    return (own if own is not None else ps.rules.rules), None
+
+
+def _with_rules_for(ps: PanelSettings, panel: str, store: Any, user: Any) -> dict[str, Any]:
+    return with_rules(store.data, ps.shared[panel].data, *rules_for(ps, user))
+
+
 def _rules_all_changed(hass: HomeAssistant, ps: PanelSettings) -> None:
     """The rules for all panels changed: every open screen of every panel gets its settings again."""
     for panel in PANELS:
@@ -329,7 +373,7 @@ def _rules_all_changed(hass: HomeAssistant, ps: PanelSettings) -> None:
 
 def _put_rules(data: dict[str, Any], rules: Any) -> dict[str, Any]:
     # The rules for all panels never stay in a panel's file (an older version kept them there like any other key).
-    out = {k: v for k, v in data.items() if k != RULES_ALL_KEY}
+    out = {k: v for k, v in data.items() if k not in (RULES_ALL_KEY, RULES_USERS_KEY)}
     if rules is None:
         out.pop(RULES_KEY, None)
     else:
@@ -350,7 +394,7 @@ async def ws_settings_get(
         connection.send_error(msg["id"], "not_loaded", "HausPanel is not set up")
         return
     store = await ps.async_for(hass, msg["panel"], connection.user.id)
-    settings = with_rules(store.data, ps.shared[msg["panel"]].data, _rules_all(ps))
+    settings = _with_rules_for(ps, msg["panel"], store, connection.user)
     connection.send_result(msg["id"], {"settings": settings, "revision": store.revision, "personal": store.user_id is not None})
 
 
@@ -375,8 +419,12 @@ async def ws_settings_save(
     data, rules = split_rules(msg["settings"], shared.data, connection.user.is_admin)
     # The rules for all panels: only an admin's save changes them, and they go to their own store.
     data, rules_all = split_rules(data, {RULES_ALL_KEY: _rules_all(ps)}, connection.user.is_admin, RULES_ALL_KEY)
-    if ps.rules is not None and rules_all != ps.rules.rules:
-        await ps.rules.async_save(rules_all)
+    # The own rules of single people: the same, an admin's map replaces the stored one (null for a user removes theirs).
+    users_now = ps.rules.users if ps.rules is not None else {}
+    data, users = split_rules(data, {RULES_USERS_KEY: users_now}, connection.user.is_admin, RULES_USERS_KEY)
+    users = tidy_users(users)
+    if ps.rules is not None and (rules_all != ps.rules.rules or users != ps.rules.users):
+        await ps.rules.async_save(rules_all, users)
         _rules_all_changed(hass, ps)
     if store is shared:
         await store.async_save(_put_rules(data, rules))
@@ -409,12 +457,12 @@ async def ws_settings_personal(
     if msg["enabled"] and own is None:
         own = SettingsStore(hass, panel, user_id)
         ps.personal[(panel, user_id)] = own
-        await own.async_save({k: v for k, v in copy.deepcopy(ps.shared[panel].data).items() if k not in (RULES_KEY, RULES_ALL_KEY)})
+        await own.async_save({k: v for k, v in copy.deepcopy(ps.shared[panel].data).items() if k not in NOT_KEPT})
     elif not msg["enabled"] and own is not None:
         ps.personal[(panel, user_id)] = None
         await own.async_remove()
     store = await ps.async_for(hass, panel, user_id)
-    connection.send_result(msg["id"], {"settings": with_rules(store.data, ps.shared[panel].data, _rules_all(ps)), "personal": store.user_id is not None})
+    connection.send_result(msg["id"], {"settings": _with_rules_for(ps, panel, store, connection.user), "personal": store.user_id is not None})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "hauspanel/settings/subscribe", PANEL_FIELD: vol.In(PANELS)})
@@ -441,7 +489,7 @@ def ws_settings_subscribe(
         connection.send_message(
             websocket_api.event_message(
                 msg["id"],
-                {"settings": with_rules(store.data, ps.shared[panel].data, _rules_all(ps)), "revision": revision},
+                {"settings": _with_rules_for(ps, panel, store, connection.user), "revision": revision},
             )
         )
 
