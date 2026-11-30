@@ -20,8 +20,9 @@ import { openThermostat } from "./lib/climate.js";
 import { openGarden, isIrrigationValve } from "./lib/garden.js";
 import { openPool, poolOf } from "./lib/pool.js";
 import { openCar, carOf } from "./lib/car.js";
+import { openPerson } from "./lib/person.js";
 import { openDoor, bellFor } from "./lib/door.js";
-import { openHeatPump, heatPumpOf } from "./lib/heatpump.js";
+import { openHeatPump, heatPumpOf, loadRegisters } from "./lib/heatpump.js";
 import { openGate, isGate } from "./lib/gate.js";
 import { openWallbox, wallboxOf } from "./lib/wallbox.js";
 import { openGoodNight } from "./lib/goodnight.js";
@@ -233,6 +234,7 @@ class HausPanelElement extends HTMLElement {
 
   _onHass() {
     loadPlugLinks(this._hass, () => this._rerenderSoon());
+    loadRegisters(this._hass, () => this._rerenderSoon());
     const sig = registrySignature(this._hass);
     if (sig.some((x, i) => x !== this._sig[i])) {
       this._sig = sig;
@@ -703,7 +705,7 @@ class HausPanelElement extends HTMLElement {
   _fit() {
     cancelAnimationFrame(this._fitFrame);
     if (this.isPhone || this.layout === "security") return; // phones scroll; the security layout sizes itself
-    this._fitFrame = requestAnimationFrame(() => fitToScreen(this._main, { editing: this.editing, size: this.settings.device.tileSize, height: this.settings.device.tileHeight }));
+    this._fitFrame = requestAnimationFrame(() => fitToScreen(this._main, { editing: this.editing, size: this.settings.device.tileSize, height: this.settings.device.tileHeight, cols: this.settings.device.tileCols }));
   }
 
   _applyLook() {
@@ -734,13 +736,20 @@ class HausPanelElement extends HTMLElement {
     this._bgGlow.style.opacity = String(0.15 + 0.85 * Math.min(1, f * 1.5));
   }
 
+  /**
+   * The button that opens Home Assistant's sidebar, when it is hidden (narrow screen, or hidden in
+   * Settings → This screen); null otherwise.
+   */
+  menuButton(cls = "") {
+    if (!(this.narrow || this.settings.device.hideSidebar)) return null;
+    return h("button", { class: `hp-icon-btn ${cls}`, "aria-label": t("menu"), onclick: () => fireHass(this, "hass-toggle-menu", { open: true }) }, icon("mdi:menu"));
+  }
+
   _renderHeader() {
     const s = this.settings.s;
     const hdr = this._header;
     hdr.replaceChildren();
-    const menu = (this.narrow || this.settings.device.hideSidebar)
-      ? h("button", { class: "hp-icon-btn", "aria-label": t("menu"), onclick: () => fireHass(this, "hass-toggle-menu", { open: true }) }, icon("mdi:menu"))
-      : null;
+    const menu = this.menuButton();
     this._clock = h("div", { class: "hp-clock" });
     this._date = s.header.date ? h("div", { class: "hp-date" }) : null;
     const left = h("div", { class: "hp-head-left" },
@@ -748,13 +757,15 @@ class HausPanelElement extends HTMLElement {
       h("div", { class: "hp-head-row" }, menu, this._clock),
       this.editing ? h("div", { class: "hp-edit-hint" }, t("edit_hint")) : null);
     this._weatherPill = s.header.weather ? this._weatherEl() : null;
-    this._persons = h("div", { class: "hp-persons" });
+    this._persons = s.header.persons !== false ? h("div", { class: "hp-persons" }) : null;
     const gear = h("button", { class: "hp-icon-btn settings", "aria-label": t("settings"), onclick: () => this.openSettings() }, icon("mdi:cog-outline"));
     // Edit sits up here in the Sidebar layout (its panel is the navigation, so there is no bar at the bottom).
     const edit = h("button", { class: `hp-icon-btn hp-head-edit ${this.editing ? "on" : ""}`, "aria-label": this.editing ? t("done") : t("edit"),
       onclick: () => this.toggleEdit() }, icon(this.editing ? "mdi:check" : "mdi:pencil-outline"));
     const may = showChangeButtons(this);
-    hdr.append(left, h("div", { class: "hp-head-right" }, this._weatherPill, this.agendaButtons(), this._persons, may ? edit : null, may ? gear : null));
+    // The Focus home hides the left side: there the menu button sits in front of the gear.
+    const menuRight = this.layout === "focus" ? this.menuButton("hp-menu-alt") : null;
+    hdr.append(left, h("div", { class: "hp-head-right" }, this._weatherPill, this.agendaButtons(), this._persons, may ? edit : null, menuRight, may ? gear : null));
     this._tick(true);
   }
 
@@ -769,7 +780,7 @@ class HausPanelElement extends HTMLElement {
     this._clock = h("div", { class: "hp-clock" });
     this._date = s.header.date ? h("div", { class: "hp-date" }) : null;
     this._weatherPill = s.header.weather ? this._weatherEl() : null;
-    this._persons = h("div", { class: "hp-persons" });
+    this._persons = s.header.persons !== false ? h("div", { class: "hp-persons" }) : null;
     const gear = h("button", { class: "hp-icon-btn settings", "aria-label": t("settings"), onclick: () => this.openSettings() }, icon("mdi:cog-outline"));
     hdr.append(h("div", { class: "hp-sec-head" }, menu, this._clock, this._date, securityStatePill(this),
       this.editing ? h("div", { class: "hp-edit-hint" }, t("edit_hint")) : null),
@@ -794,7 +805,7 @@ class HausPanelElement extends HTMLElement {
 
     this._clock = h("div", { class: "hp-clock" });
     this._date = h("div", { class: "hp-date" });
-    this._persons = h("div", { class: "hp-persons" });
+    this._persons = s.header.persons !== false ? h("div", { class: "hp-persons" }) : null;
     let title;
     if (room) title = h("div", { class: "hp-ph-title" }, h("h1", {}, room.name || t("other")));
     else if (this.tab === "home") {
@@ -835,7 +846,8 @@ class HausPanelElement extends HTMLElement {
       const pic = st.attributes.entity_picture;
       const el = h("button", { class: `hp-person ${st.state === "home" ? "home" : ""}`, title: name, "aria-label": name,
         style: pic ? { backgroundImage: `url("${pic}")` } : { background: PERSON_COLORS[i % PERSON_COLORS.length] } }, pic ? "" : name.charAt(0).toUpperCase(), h("i"));
-      el.addEventListener("click", () => fireHass(this, "hass-more-info", { entityId: id }));
+      // The person popup (#63): where they are and what their phone reports.
+      el.addEventListener("click", () => openPerson(this, id, PERSON_COLORS[i % PERSON_COLORS.length]));
       return el;
     }));
   }

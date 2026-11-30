@@ -3,6 +3,7 @@ import { h, icon, entityName, once } from "./util.js";
 import { openSheet } from "./dialogs.js";
 import { openMoreInfo } from "./domains.js";
 import { t } from "./i18n.js";
+import { twoTap } from "./popkit.js";
 
 const SNAPSHOT_EVERY = 10000;
 
@@ -311,6 +312,71 @@ export function liveVideo(ctx, entityId, { controls = false, muted = true } = {}
   return wrap;
 }
 
+// Pan and tilt buttons of a camera: Tapo Control (move_up …) and Home Assistant's TP-Link (pan_left, tilt_up …).
+const MOVE = { move_up: "up", tilt_up: "up", move_down: "down", tilt_down: "down", move_left: "left", pan_left: "left", move_right: "right", pan_right: "right" };
+const MOVE_RX = /_(move_up|move_down|move_left|move_right|pan_left|pan_right|tilt_up|tilt_down)$/;
+export const CAM_DIRS = ["up", "left", "right", "down"];
+
+/**
+ * What the camera popup can control on the camera's own device, found through the registry (so also when
+ * those tiles are hidden): { move: { up, down, left, right } (button ids), lights: [...], sirens: [...] }.
+ * Switches stay out: camera integrations have many (privacy, motion detection …). null without a device.
+ */
+export function camControls(hass, camId) {
+  const dev = hass.entities?.[camId]?.device_id;
+  if (!dev) return null;
+  const move = {};
+  const lights = [];
+  const sirens = [];
+  for (const e of Object.values(hass.entities || {})) {
+    if (e.device_id !== dev || e.disabled_by || !hass.states[e.entity_id]) continue;
+    const id = e.entity_id;
+    const d = id.split(".")[0];
+    if (d === "button") {
+      const key = MOVE[e.translation_key] ? e.translation_key : id.match(MOVE_RX)?.[1];
+      if (key && !move[MOVE[key]]) move[MOVE[key]] = id;
+    } else if (d === "light") lights.push(id);
+    else if (d === "siren") sirens.push(id);
+  }
+  const found = Object.keys(move).length || lights.length || sirens.length;
+  return found ? { move, lights: lights.sort(), sirens: sirens.sort() } : null;
+}
+
+/** The controls for the popup: a cross over the picture and chips for light and siren, live through update(hass). */
+function camControlEls(ctx, camId) {
+  const c = camControls(ctx.hass, camId);
+  if (!c) return { pad: null, chips: null, update: () => {} };
+  const press = (id) => ctx.hass.callService("button", "press", { entity_id: id });
+  let pad = null;
+  if (Object.keys(c.move).length) {
+    pad = h("div", { class: "hp-rc-pad hp-cam-pad" }, ...CAM_DIRS.filter((d) => c.move[d]).map((d) => {
+      const b = h("button", { class: `hp-round ghost hp-rc-${d}`, "aria-label": t(`rc_${d}`) }, icon(`mdi:chevron-${d}`));
+      b.addEventListener("click", (e) => { e.stopPropagation(); press(c.move[d]); });
+      return b;
+    }));
+  }
+  const chips = [];
+  const updaters = [];
+  for (const id of c.lights) {
+    const b = h("button", { class: "hp-chip hp-cam-ctl" }, icon("mdi:light-flood-down"), h("span", {}, t("cam_light")));
+    b.addEventListener("click", () => ctx.hass.callService("light", "toggle", { entity_id: id }));
+    updaters.push((hs) => b.classList.toggle("active", hs.states[id]?.state === "on"));
+    chips.push(b);
+  }
+  for (const id of c.sirens) {
+    const label = h("span", {}, t("cam_siren"));
+    const b = h("button", { class: "hp-chip hp-cam-ctl siren" }, icon("mdi:alarm-light-outline"), label);
+    // Switching it on takes two taps (a siren is loud); off takes one.
+    twoTap(b, () => ctx.hass.callService("siren", ctx.hass.states[id]?.state === "on" ? "turn_off" : "turn_on", { entity_id: id }),
+      t("pk_tap_again"), () => ctx.hass.states[id]?.state !== "on");
+    updaters.push((hs) => b.classList.toggle("active", hs.states[id]?.state === "on"));
+    chips.push(b);
+  }
+  const update = (hs) => updaters.forEach((u) => u(hs));
+  update(ctx.hass);
+  return { pad, chips: chips.length ? h("div", { class: "hp-cam-ctls" }, ...chips) : null, update };
+}
+
 export function openCamera(ctx, entityId) {
   const hass = ctx.hass;
   if (!hass.states[entityId]) return;
@@ -335,7 +401,11 @@ export function openCamera(ctx, entityId) {
     sheet.close();
     openMoreInfo(ctx.root, current);
   });
-  sheet.body.append(view, picks, h("div", { class: "hp-sheet-actions" }, more));
+  // Pan/tilt over the picture, floodlight and siren below it: from the camera's own device.
+  const stage = h("div", { class: "hp-cam-stage" }, view);
+  const ctlBox = h("div", { class: "hp-cam-ctlbox" });
+  let controls = { update: () => {} };
+  sheet.body.append(stage, ctlBox, picks, h("div", { class: "hp-sheet-actions" }, more));
 
   let player = null;
   let snapTimer = null;
@@ -368,6 +438,10 @@ export function openCamera(ctx, entityId) {
       view.append(h("div", { class: "hp-cam-loading" }, icon("mdi:cctv-off"), t("unavailable")));
     }
     picks.querySelectorAll(".hp-chip").forEach((b) => b.classList.toggle("active", b.dataset.id === id));
+    stage.querySelector(".hp-cam-pad")?.remove();
+    controls = camControlEls(ctx, id);
+    if (controls.pad) stage.append(controls.pad);
+    ctlBox.replaceChildren(...(controls.chips ? [controls.chips] : []));
   };
 
   const cams = visible();
@@ -381,6 +455,7 @@ export function openCamera(ctx, entityId) {
 
   sheet.updaters.push((hs) => {
     player?.update(hs);
+    controls.update(hs);
   });
   const close = sheet.close;
   sheet.close = once(() => {

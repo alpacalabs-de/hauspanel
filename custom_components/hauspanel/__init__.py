@@ -7,6 +7,7 @@ import hashlib
 import inspect
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -17,7 +18,7 @@ from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
     async_dispatcher_send,
@@ -121,6 +122,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     websocket_api.async_register_command(hass, ws_settings_personal)
     websocket_api.async_register_command(hass, ws_settings_subscribe)
     websocket_api.async_register_command(hass, ws_version)
+    websocket_api.async_register_command(hass, ws_registers)
     timers.register(hass)
     return True
 
@@ -231,6 +233,32 @@ async def ws_version(
     """The version Home Assistant runs and the one installed, so the panel can say when a restart or reload is due."""
     installed = await hass.async_add_executor_job(_installed_version)
     connection.send_result(msg["id"], {"running": VERSION, "installed": installed or VERSION})
+
+
+# Integrations whose entities are only told apart by the register number at the end of their unique_id.
+REGISTER_PLATFORMS = ("nibe_heatpump",)
+_REGISTER = re.compile(r"-(\d+)$")
+
+
+def register_numbers(entries) -> dict[str, int]:
+    """{entity_id: register} for the entities of REGISTER_PLATFORMS whose unique_id ends in -<number>."""
+    out: dict[str, int] = {}
+    for entry in entries:
+        if entry.platform not in REGISTER_PLATFORMS:
+            continue
+        match = _REGISTER.search(entry.unique_id or "")
+        if match:
+            out[entry.entity_id] = int(match.group(1))
+    return out
+
+
+@websocket_api.websocket_command({vol.Required("type"): "hauspanel/registers"})
+@callback
+def ws_registers(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    """Register numbers of heat pump entities (Nibe), which the frontend can't see in its entity list."""
+    connection.send_result(msg["id"], register_numbers(er.async_get(hass).entities.values()))
 
 
 def _settings(hass: HomeAssistant) -> PanelSettings | None:

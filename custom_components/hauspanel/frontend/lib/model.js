@@ -188,6 +188,39 @@ export function visiblePersons(hass, max = 5) {
     .slice(0, max);
 }
 
+/** A thermostat's own reading, or null without one. */
+const thermostatTemp = (hass, id) => {
+  const v = hass.states[id]?.attributes?.current_temperature;
+  return v == null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v);
+};
+/** A reading that can stand for a room: a sauna or a hot water tank (50° and more) can't. */
+export const plausibleTemp = (v) => v != null && v > -20 && v < 50;
+/** Whether a thermostat reads something no room ever is (a sauna). One without a reading is not. */
+export const tooHot = (hass, id) => { const v = thermostatTemp(hass, id); return v != null && !plausibleTemp(v); };
+
+/**
+ * The thermostat that stands for a room without a temperature sensor (#56): the one picked in the room
+ * popup under Customise, else the first with a reading that fits a room. Returns null without one.
+ */
+export function roomClimate(hass, climates, pick) {
+  if (pick && climates.includes(pick)) return pick;
+  return climates.find((id) => plausibleTemp(thermostatTemp(hass, id))) || null;
+}
+/** The room's temperature from that thermostat, only when it fits a room. */
+export function roomClimateTemp(hass, climates, pick) {
+  const v = thermostatTemp(hass, roomClimate(hass, climates, pick));
+  return plausibleTemp(v) ? v : null;
+}
+
+/**
+ * The area's picture for a room card (A90): an uploaded picture comes in 512 px, not the original (phones,
+ * wall tablets); any other address as it is. Null without a picture.
+ */
+export function cardPicture(url) {
+  if (!url || typeof url !== "string") return null;
+  return url.replace(/^(\/api\/image\/serve\/[^/]+)\/original$/, "$1/512x512");
+}
+
 export function buildModel(hass, hide) {
   const hidden = hideMatcher(hass, hide);
   const areas = new Map();
@@ -197,6 +230,7 @@ export function buildModel(hass, hide) {
       id: a.area_id,
       name: a.name,
       icon: a.icon || "mdi:texture-box",
+      picture: a.picture || null,
       floor: a.floor_id ? floors[a.floor_id] : undefined,
       tiles: [],
       scenes: [],

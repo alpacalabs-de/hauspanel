@@ -5,7 +5,7 @@ import { h, icon, formatTime } from "./util.js";
 import { openMoreInfo, roundBtn } from "./domains.js";
 import { openSheet } from "./dialogs.js";
 import { watts, formatWatts } from "./usage.js";
-import { carDevices, carName, carSlots } from "./car.js";
+import { carDevices, carName, carSlots, cableIn } from "./car.js";
 import { t } from "./i18n.js";
 import { svgEl, num, live, slotsOf, stat, hint, btn, twoTap, fmt, chargeLeftMin } from "./popkit.js";
 import { solarRates } from "./energy.js";
@@ -58,8 +58,26 @@ const EVCC_SLOTS = [
   ["vname", /^select\..*_vehicle_name$/],
   ["usemode", /^select\..*_mode$/],
 ];
+// A Fronius Wattpilot over mk-maddin/wattpilot-HA (domain "wattpilot", checked against v0.4.1): its charging
+// power is the usual "_charging_power", the charge since plugging in is "Connection Charged" and the meter
+// "Totally Charged" (both Wh). The entity ids are the charger's name plus these names; the plug state
+// sensor carConnected has no name of its own, so its id ends in "_carconnected" (no car, charging,
+// ready, complete), the car state in "_carstate" (Idle, Charging, Wait Car, Complete …). Charging Mode
+// (Default, Eco, Next Trip) is the charge mode, Max Charging Current the current per phase (6 to 16 or
+// 32 A), and Start/Stop Charging press its force state (the "…_force" start is left out on purpose).
+const WATTPILOT = "wattpilot";
+const WATTPILOT_SLOTS = [
+  ["session", /^sensor\..*_connection_charged$/],
+  ["total", /^sensor\..*_totally_charged$/],
+  ["carconn", /^sensor\..*_carconnected$/],
+  ["carstate", /^sensor\..*_carstate$/],
+  ["usemode", /^select\..*_charging_mode$/],
+  ["amps", /^number\..*_max_charging_current$/],
+  ["startbtn", /^button\..*_start_charging$/],
+  ["stopbtn", /^button\..*_stop_charging$/],
+];
 /** Extra names an integration brings along, tried before the usual ones. */
-const EXTRA_SLOTS = { [SOLAX]: SOLAX_SLOTS, [EVCC]: EVCC_SLOTS };
+const EXTRA_SLOTS = { [SOLAX]: SOLAX_SLOTS, [EVCC]: EVCC_SLOTS, [WATTPILOT]: WATTPILOT_SLOTS };
 // What makes a charging power sensor, per integration.
 const POWER_RE = { [SOLAX]: /^sensor\.(.*)_charge_power_total$/, [EVCC]: /^sensor\.(.*)_charge_power$/ };
 
@@ -69,6 +87,38 @@ export function runModeState(state) {
   if (v === "charging") return "charging";
   if (v === "available") return "ready";
   return PLUGGED_MODES.has(v) ? "plugged" : null;
+}
+
+/**
+ * What a Wattpilot says about the car: "charging", "plugged", "ready" (no car) or null (no data). From
+ * carConnected (no car, charging, ready, complete), else from the car state (Idle, Charging, Wait Car,
+ * Complete; Unknown and Error say nothing about a car).
+ */
+export function wattpilotState(conn, car) {
+  const v = String(conn ?? "").trim().toLowerCase().replace(/[_-]+/g, " ");
+  if (v === "charging") return "charging";
+  if (v === "ready" || v === "complete") return "plugged";
+  if (v === "no car") return "ready";
+  const c = String(car ?? "").trim().toLowerCase().replace(/[_-]+/g, " ");
+  if (c === "charging") return "charging";
+  if (c === "wait car" || c === "complete") return "plugged";
+  if (c === "idle") return "ready";
+  return null;
+}
+
+/** What the charger itself says (SolaX Run Mode, Wattpilot plug state): "charging", "plugged", "ready" or null. */
+export function chargerState(hass, s) {
+  return runModeState(hass.states[s.runmode]?.state) || wattpilotState(hass.states[s.carconn]?.state, hass.states[s.carstate]?.state);
+}
+
+/**
+ * The wallbox's own start and stop buttons (Wattpilot), only when it has both: which one a tap presses,
+ * by what it does now. null without them.
+ */
+export function startStop(hass, s) {
+  if (!s.startbtn || !s.stopbtn) return null;
+  const stop = chargerState(hass, s) === "charging";
+  return { stop, id: stop ? s.stopbtn : s.startbtn };
 }
 
 /**
@@ -126,6 +176,16 @@ export function evccVehicle(hass, id) {
   if (!v || ["null", "none", "unavailable", "unknown"].includes(v.toLowerCase())) return null;
   const title = String(st.attributes?.vehicle?.name || "").trim();
   return title || hass.formatEntityState?.(st) || v;
+}
+
+/**
+ * Is a car plugged in at this wallbox: the charger says so, or the car's charging state or its own plug
+ * sensor does (`c` from carRing).
+ */
+export function ringPlugged(hs, s, c) {
+  const rm = chargerState(hs, s);
+  const cs = hs.states[c.cstate]?.state || "";
+  return hs.states[s.plug]?.state === "on" || rm === "plugged" || /connect|plug/i.test(cs) && !/connect_cable/i.test(cs) || cableIn(hs, c.ccable) === true;
 }
 
 /** What the ring needs, under the names used here. */
@@ -233,13 +293,21 @@ const kw = (hass, id) => {
   return u === "W" ? v / 1000 : v;
 };
 
+/** Energy in kWh, also from a sensor that counts in Wh (the Wattpilot does). */
+const kwhOf = (hass, id) => {
+  const v = num(hass, id);
+  if (v == null) return null;
+  const u = hass.states[id].attributes.unit_of_measurement;
+  return u === "Wh" ? v / 1000 : u === "MWh" ? v * 1000 : v;
+};
+
 export function wallboxText(hass, dev) {
   const s = wbSlots(hass, dev);
   const p = kw(hass, s.power);
-  const rm = runModeState(hass.states[s.runmode]?.state);
+  const rm = chargerState(hass, s);
   if (hass.states[s.charging]?.state === "on" || rm === "charging" || p > 0.1) return p != null ? `${t("car_charging")} · ${fmt(hass, p, 1)} kW` : t("car_charging");
   if (hass.states[s.plug]?.state === "on" || rm === "plugged") return t("car_plugged");
-  if (!live(hass, s.power) && !live(hass, s.session) && !live(hass, s.runmode)) return t("wb_no_data");
+  if (!live(hass, s.power) && !live(hass, s.session) && !live(hass, s.runmode) && !live(hass, s.carconn)) return t("wb_no_data");
   return t("wb_ready");
 }
 
@@ -302,42 +370,18 @@ export function openWallbox(ctx, dev) {
     modeLabel.hidden = modeBox.hidden;
   };
 
-  // The charge limit for the car at this charge point (evcc). One tap per step is enough here:
-  // a limit a few per cent off does no harm, and the taps are gathered before anything goes out.
-  const limitLabel = h("div", { class: "hp-group-label" }, t("wb_limit"));
-  const limitVal = h("b");
-  let want = null; // picked here, not confirmed by the charger yet
-  let sendTimer = null;
-  let letGo = null;
-  const paintLimit = (hs) => {
-    const st = hs.states[s.vlimit];
-    const dead = !st || ["unavailable", "unknown"].includes(st.state);
-    const real = num(hs, s.vlimit);
-    if (want != null && !sendTimer && real === want) { want = null; clearTimeout(letGo); }
-    const v = want ?? real;
-    limitVal.textContent = v == null ? "–" : `${fmt(hs, v)} ${st?.attributes?.unit_of_measurement || "%"}`;
-    for (const b of [minusB, plusB]) b.disabled = dead;
-  };
-  const bumpLimit = (dir) => {
-    const next = limitStep(ctx.hass, s.vlimit, dir, want);
-    if (next == null) return; // at the end of its range, or not reachable
-    want = next;
-    paintLimit(ctx.hass);
-    clearTimeout(sendTimer);
-    sendTimer = setTimeout(() => {
-      sendTimer = null;
-      ctx.hass.callService("number", "set_value", { entity_id: s.vlimit, value: want });
-      // Let go of the local value once the charger has answered, after ten seconds at the latest.
-      clearTimeout(letGo);
-      letGo = setTimeout(() => { want = null; paintLimit(ctx.hass); }, 10000);
-    }, 700);
-  };
-  const minusB = roundBtn("mdi:minus", "−", () => bumpLimit(-1));
-  const plusB = roundBtn("mdi:plus", "+", () => bumpLimit(1));
-  const limitRow = h("div", { class: "hp-wb-limit" }, minusB, limitVal, plusB);
+  // The charge limit for the car at this charge point (evcc), the charging current (Wattpilot). One tap
+  // per step is enough here: a limit a few per cent or an ampere off does no harm, and the taps are
+  // gathered before anything goes out.
+  const limit = s.vlimit ? stepRow(ctx, s.vlimit, t("wb_limit"), "%") : null;
+  const amps = s.amps ? stepRow(ctx, s.amps, t("wb_current"), "A") : null;
 
   const sheet = openSheet(ctx, { title: t("wb_title"), subtitle: area, cls: "appliance wallbox" });
-  const chargeB = c.sw ? twoTap(btn("mdi:power", t("wb_start"), "primary"), () => {
+  // Start and stop: the wallbox's own buttons (Wattpilot) when it has both, else the car's charging switch.
+  const own = !!startStop(hass, s);
+  const chargeB = own || c.sw ? twoTap(btn("mdi:power", t("wb_start"), "primary"), () => {
+    const ss = startStop(ctx.hass, s);
+    if (ss) return ctx.hass.callService("button", "press", { entity_id: ss.id });
     const on = ctx.hass.states[c.sw]?.state === "on";
     ctx.hass.callService("switch", on ? "turn_off" : "turn_on", { entity_id: c.sw });
   }) : null;
@@ -345,15 +389,16 @@ export function openWallbox(ctx, dev) {
   more.addEventListener("click", () => { sheet.close(); openMoreInfo(ctx.root, s.power || s.session); });
   sheet.body.append(stage, h("div", { class: "hp-wb-head" }, status, line), stats, hints,
     ...(s.usemode ? [modeLabel, modeBox] : []),
-    ...(s.vlimit ? [limitLabel, limitRow] : []),
+    ...(limit ? [limit.label, limit.row] : []),
+    ...(amps ? [amps.label, amps.row] : []),
     h("div", { class: "hp-sheet-actions hp-app-foot" }, ...(chargeB ? [chargeB] : []), more));
 
   const update = (hs) => {
     const p = kw(hs, s.power) ?? kw(hs, c.cpower);
-    const rm = runModeState(hs.states[s.runmode]?.state);
+    const rm = chargerState(hs, s);
     const charging = hs.states[s.charging]?.state === "on" || rm === "charging" || p > 0.1 || /^charging$/i.test(hs.states[c.cstate]?.state || "") || hs.states[c.ccharging]?.state === "on";
-    const plugged = hs.states[s.plug]?.state === "on" || rm === "plugged" || /connect|plug/i.test(hs.states[c.cstate]?.state || "") && !/connect_cable/i.test(hs.states[c.cstate]?.state || "") || hs.states[c.ccable]?.state === "on";
-    const offline = !live(hs, s.power) && !live(hs, s.session) && !live(hs, s.plug) && !live(hs, s.runmode);
+    const plugged = ringPlugged(hs, s, c);
+    const offline = !live(hs, s.power) && !live(hs, s.session) && !live(hs, s.plug) && !live(hs, s.runmode) && !live(hs, s.carconn);
     // Sun that could pay for the charge: all inverters together.
     const sun = sunRates.reduce((a, id) => a + Math.max(0, watts(hs, id) ?? 0), 0) / 1000;
     const green = charging && p > 0 && sun >= p * 0.8;
@@ -370,7 +415,7 @@ export function openWallbox(ctx, dev) {
     status.dataset.phase = charging ? "run" : offline ? "fail" : "";
     line.textContent = charging ? (green ? t("wb_with_sun") : t("wb_from_grid")) : plugged ? t("wb_waiting") : t("car_not_plugged");
     sPow.set(p != null ? `${fmt(hs, p, 1)} kW` : "–");
-    const e = num(hs, s.session);
+    const e = kwhOf(hs, s.session);
     const price = Number(hs.states[priceId]?.state);
     sSess.set(e != null ? `${fmt(hs, e, 1)} kWh${Number.isFinite(price) ? ` · ${fmt(hs, e * price, 2)} €` : ""}` : "–");
     const er = noCar ? null : num(hs, c.erange);
@@ -385,13 +430,54 @@ export function openWallbox(ctx, dev) {
     hints.replaceChildren(...list);
     hints.hidden = !list.length;
     if (s.usemode) paintModes(hs);
-    if (s.vlimit) paintLimit(hs);
+    limit?.paint(hs);
+    amps?.paint(hs);
     if (chargeB) {
-      const on = hs.states[c.sw]?.state === "on";
+      const ss = own ? startStop(hs, s) : null;
+      const on = ss ? ss.stop : hs.states[c.sw]?.state === "on";
       chargeB.querySelector("span").textContent = on ? t("wb_stop") : t("wb_start");
       chargeB.classList.toggle("primary", !on);
     }
   };
   update(hass);
   sheet.updaters.push(update);
+}
+
+/**
+ * A number of the charger with minus and plus (evcc's charge limit, the Wattpilot's charging current):
+ * { label, row, paint(hass) }. Taps are gathered for a moment before the value goes out, and the value
+ * picked here shows until the charger has answered (ten seconds at the latest).
+ */
+function stepRow(ctx, id, text, unit) {
+  const label = h("div", { class: "hp-group-label" }, text);
+  const val = h("b");
+  let want = null; // picked here, not confirmed by the charger yet
+  let sendTimer = null;
+  let letGo = null;
+  const paint = (hs) => {
+    const st = hs.states[id];
+    const dead = !st || ["unavailable", "unknown"].includes(st.state);
+    const real = num(hs, id);
+    if (want != null && !sendTimer && real === want) { want = null; clearTimeout(letGo); }
+    const v = want ?? real;
+    val.textContent = v == null ? "–" : `${fmt(hs, v)} ${st?.attributes?.unit_of_measurement || unit}`;
+    for (const b of [minusB, plusB]) b.disabled = dead;
+  };
+  const bump = (dir) => {
+    const next = limitStep(ctx.hass, id, dir, want);
+    if (next == null) return; // at the end of its range, or not reachable
+    want = next;
+    paint(ctx.hass);
+    clearTimeout(sendTimer);
+    sendTimer = setTimeout(() => {
+      sendTimer = null;
+      ctx.hass.callService("number", "set_value", { entity_id: id, value: want });
+      clearTimeout(letGo);
+      letGo = setTimeout(() => { want = null; paint(ctx.hass); }, 10000);
+    }, 700);
+  };
+  const minusB = roundBtn("mdi:minus", "−", () => bump(-1));
+  const plusB = roundBtn("mdi:plus", "+", () => bump(1));
+  const row = h("div", { class: "hp-wb-limit" }, minusB, val, plusB);
+  return { label, row, paint };
 }

@@ -195,3 +195,35 @@ export function thresholdRow(ctx, id, onChange) {
   show();
   return h("div", { class: "hp-power-from" }, icon("mdi:flash-outline"), h("span", {}, t("power_on_from")), minus, val, plus);
 }
+
+// ---- power per room (#50): a power sensor picked by hand for a room, shown at the top of its popup
+
+/** The power sensor picked for a room, or null (none picked, or it is gone). */
+export function roomPowerOf(hass, roomPower, areaId) {
+  const id = roomPower?.[areaId];
+  return id && isPowerSensor(hass, id) ? id : null;
+}
+
+/**
+ * Power sensors to pick for a room: [{ id, here }], this room's own first (its own area or its device's),
+ * then every other one, each by name. Hidden and disabled ones stay out; one sensor may serve many rooms.
+ */
+export function roomPowerCandidates(hass, areaId) {
+  const out = [];
+  for (const [id, st] of Object.entries(hass.states)) {
+    if (!isPowerSensor(hass, id)) continue;
+    const e = hass.entities?.[id];
+    if (e?.hidden || e?.disabled_by) continue;
+    const area = e?.area_id || (e?.device_id && hass.devices?.[e.device_id]?.area_id) || null;
+    out.push({ id, here: !!areaId && area === areaId, name: String(st.attributes.friendly_name || id) });
+  }
+  out.sort((a, b) => Number(b.here) - Number(a.here) || a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
+  return out.map(({ id, here }) => ({ id, here }));
+}
+
+/** What the room popup shows: { value: "1.2 kW", sub: "Power now · Today 3.4 kWh" } (today only with a number). */
+export function roomPowerText(hass, id, kwh) {
+  const w = watts(hass, id);
+  const today = kwh != null ? `${t("today")} ${formatNumber(hass, kwh, kwh < 10 ? 1 : 0)} kWh` : null;
+  return { value: formatWatts(hass, w), sub: [t("power_now"), today].filter(Boolean).join(" · ") };
+}

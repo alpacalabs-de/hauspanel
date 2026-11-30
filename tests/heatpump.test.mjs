@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIB, fakeHass } from "./fake.mjs";
 
-const { heatPumps, heatPumpOf, hpSlots, heatPumpText, activityState, chargeSwitch, runningParts } = await import(LIB + "heatpump.js");
+const { heatPumps, heatPumpOf, hpSlots, heatPumpText, activityState, chargeSwitch, runningParts, circuitSpread, setRegisters, hpState, partOn, boostCall } = await import(LIB + "heatpump.js");
 const { t } = await import(LIB + "i18n.js");
 
 const deg = (v) => ({ state: String(v), attributes: { unit_of_measurement: "°C", device_class: "temperature" } });
@@ -235,4 +235,176 @@ test("a device is listed once, even with a water heater and EMS-ESP names", () =
   hass.entities["water_heater.boiler_dhw"] = { entity_id: "water_heater.boiler_dhw", device_id: "boiler", platform: "mqtt" };
   hass.states["water_heater.boiler_dhw"] = { entity_id: "water_heater.boiler_dhw", state: "eco", attributes: {} };
   assert.deepEqual(heatPumps(hass), [{ dev: "boiler", wh: "water_heater.boiler_dhw", climate: null }]);
+});
+
+/** A heat pump that also reports the heating circuit behind its tank (#55). */
+const withCircuit = (ids, platform = "modbus") => {
+  const states = Object.fromEntries(ids.map((id, i) => [id, id.startsWith("water_heater.") ? "heat_pump" : deg(30 + i)]));
+  return fakeHass({
+    devices: { hp: { name: "Heat pump" } },
+    entities: Object.fromEntries(ids.map((id) => [id, { device_id: "hp", platform }])),
+    states,
+  });
+};
+
+test("heating circuit: flow and return are found, and not taken for the heat pump's own", () => {
+  const en = hpSlots(withCircuit(["water_heater.hp", "sensor.hp_flow_temperature", "sensor.hp_return_temperature", "sensor.hp_heating_flow_temperature", "sensor.hp_heating_return_temperature"]), "hp");
+  assert.equal(en.flow, "sensor.hp_flow_temperature");
+  assert.equal(en.ret, "sensor.hp_return_temperature");
+  assert.equal(en.hcFlow, "sensor.hp_heating_flow_temperature");
+  assert.equal(en.hcReturn, "sensor.hp_heating_return_temperature");
+  // Only the circuit's sensors: the heat pump's own flow and return stay empty, whatever comes first.
+  const only = hpSlots(withCircuit(["sensor.hp_heating_flow_temperature", "sensor.hp_heating_return_temperature"]), "hp");
+  assert.deepEqual(only, { hcFlow: "sensor.hp_heating_flow_temperature", hcReturn: "sensor.hp_heating_return_temperature" });
+  // German names, with and without "temperatur", and the S1 supply of some controllers.
+  const de = hpSlots(withCircuit(["sensor.wp_vorlauftemperatur", "sensor.wp_rucklauftemperatur", "sensor.wp_heizkreis_vorlauftemperatur", "sensor.wp_heizkreis_rucklauf"]), "hp");
+  assert.equal(de.flow, "sensor.wp_vorlauftemperatur");
+  assert.equal(de.ret, "sensor.wp_rucklauftemperatur");
+  assert.equal(de.hcFlow, "sensor.wp_heizkreis_vorlauftemperatur");
+  assert.equal(de.hcReturn, "sensor.wp_heizkreis_rucklauf");
+  assert.equal(hpSlots(withCircuit(["sensor.wp_heizkreis_vorlauf"]), "hp").hcFlow, "sensor.wp_heizkreis_vorlauf");
+  assert.equal(hpSlots(withCircuit(["sensor.ctrl_supply_temp_s1"]), "hp").hcFlow, "sensor.ctrl_supply_temp_s1");
+});
+
+test("heating circuit: no circuit sensors, nothing changes", () => {
+  const s = hpSlots(classic(), "hp");
+  assert.equal(s.hcFlow, undefined);
+  assert.equal(s.hcReturn, undefined);
+  assert.equal(s.flow, "sensor.wp_vorlauftemperatur");
+  // EMS-ESP keeps its own names.
+  const e = hpSlots(ems(), "boiler");
+  assert.equal(e.flow, "sensor.boiler_curflowtemp");
+  assert.equal(e.ret, "sensor.boiler_rettemp");
+  assert.equal(e.hcFlow, undefined);
+});
+
+test("heating circuit: a water heater whose device only reports the circuit's flow is still a heat pump", () => {
+  const hass = withCircuit(["water_heater.hp", "sensor.hp_heating_flow_temperature"]);
+  assert.deepEqual(heatPumps(hass), [{ dev: "hp", wh: "water_heater.hp", climate: null }]);
+});
+
+test("heating circuit: the spread is flow minus return", () => {
+  const hass = withCircuit(["sensor.hp_heating_flow_temperature", "sensor.hp_heating_return_temperature"]);
+  hass.states["sensor.hp_heating_flow_temperature"] = { state: "35.4", attributes: {} };
+  hass.states["sensor.hp_heating_return_temperature"] = { state: "29.9", attributes: {} };
+  const s = hpSlots(hass, "hp");
+  assert.equal(circuitSpread(hass, s), 5.5);
+  hass.states["sensor.hp_heating_return_temperature"] = { state: "unavailable", attributes: {} };
+  assert.equal(circuitSpread(hass, s), null);
+  assert.equal(circuitSpread(hass, {}), null);
+});
+
+/** A Nibe VVM320 (F series with EB101) as nibe_heatpump builds it: entity ids from the coil names, register at the end. */
+const NIBE_IDS = {
+  "sensor.bt1_outdoor_temperature_40004": deg(3),
+  "sensor.bt2_supply_temp_s1_40008": deg(33.5),
+  "sensor.bt3_return_temp_40012": deg(28),
+  "sensor.bt7_hw_top_40013": deg(49),
+  "sensor.eb101_bt12_condenser_out_44058": deg(41),
+  "sensor.eb101_bt3_return_temp_44055": deg(35),
+  "sensor.fan_speed_41002": { state: "60", attributes: { unit_of_measurement: "%" } },
+  "sensor.prio_43086": "Heat",
+  "sensor.int_el_add_power_43084": { state: "0", attributes: { unit_of_measurement: "kW" } },
+};
+const nibe = ({ platform = "nibe_heatpump", prio = "Heat", rod = "0", wh = true, ids = NIBE_IDS } = {}) => {
+  const states = { ...ids };
+  if (wh) states["water_heater.hot_water"] = { state: "heat_pump", attributes: { operation_list: ["high_demand", "heat_pump"] } };
+  const hass = fakeHass({
+    devices: { vvm: { name: "VVM320" } },
+    entities: Object.fromEntries(Object.keys(states).map((id) => [id, { device_id: "vvm", platform, entity_category: id.startsWith("sensor.") ? "diagnostic" : null }])),
+    states,
+  });
+  const prioId = Object.keys(ids).find((id) => /43086$/.test(id)) || "sensor.prio_43086";
+  const rodId = Object.keys(ids).find((id) => /43084$/.test(id)) || "sensor.int_el_add_power_43084";
+  if (hass.states[prioId]) hass.states[prioId].state = prio;
+  if (hass.states[rodId]) hass.states[rodId].state = rod;
+  return hass;
+};
+
+test("Nibe: the heat pump is found by its register numbers", () => {
+  setRegisters({});
+  const hass = nibe();
+  assert.deepEqual(heatPumps(hass), [{ dev: "vvm", wh: "water_heater.hot_water", climate: null }]);
+  assert.deepEqual(hpSlots(hass, "vvm"), {
+    outside: "sensor.bt1_outdoor_temperature_40004",
+    hcFlow: "sensor.bt2_supply_temp_s1_40008",
+    hcReturn: "sensor.bt3_return_temp_40012",
+    tank: "sensor.bt7_hw_top_40013",
+    flow: "sensor.eb101_bt12_condenser_out_44058",
+    ret: "sensor.eb101_bt3_return_temp_44055",
+    fan: "sensor.fan_speed_41002",
+    prio: "sensor.prio_43086",
+    rod: "sensor.int_el_add_power_43084",
+  });
+  // Without its water heater the registers are enough.
+  assert.deepEqual(heatPumps(nibe({ wh: false })), [{ dev: "vvm", wh: null, climate: null }]);
+});
+
+test("Nibe: renamed entities are found through the backend's register numbers", () => {
+  const ids = { "sensor.aussen": deg(3), "sensor.speicher": deg(49), "sensor.vorlauf_wp": deg(41), "sensor.prioritat": "Heat" };
+  setRegisters({ "sensor.aussen": 40004, "sensor.speicher": 40013, "sensor.vorlauf_wp": 44058, "sensor.prioritat": 43086 });
+  try {
+    const hass = nibe({ ids });
+    assert.deepEqual(hpSlots(hass, "vvm"), { outside: "sensor.aussen", tank: "sensor.speicher", flow: "sensor.vorlauf_wp", prio: "sensor.prioritat" });
+    assert.equal(heatPumps(hass).length, 1);
+  } finally { setRegisters({}); }
+});
+
+test("Nibe: the priority drives valve and pump, the rod's power the rod", () => {
+  const parts = (hass) => { const s = hpSlots(hass, "vvm"); return runningParts(hass, s, [], hpState(hass, s, []).running).map(([, l]) => l); };
+  const heat = nibe({ prio: "Heat" });
+  assert.deepEqual(hpState(heat, hpSlots(heat, "vvm"), []), { act: null, running: true, hot: false });
+  assert.deepEqual(parts(heat), [t("hp_pump_n", { n: 1 })]);
+  for (const prio of ["Hot Water", "HOT WATER", "hot_water"]) {
+    const hw = nibe({ prio });
+    assert.deepEqual(hpState(hw, hpSlots(hw, "vvm"), []), { act: null, running: true, hot: true }, prio);
+  }
+  assert.deepEqual(parts(nibe({ prio: "Hot Water" })), [t("hp_pump_n", { n: 1 }), t("hp_valve")]);
+  for (const prio of ["Off", "OFF", "unavailable"]) {
+    const off = nibe({ prio });
+    assert.deepEqual(hpState(off, hpSlots(off, "vvm"), []), { act: null, running: false, hot: false }, prio);
+    assert.deepEqual(parts(off), [], prio);
+  }
+  const rod = nibe({ rod: "2.5" });
+  assert.equal(partOn(rod, hpSlots(rod, "vvm"), "rod"), true);
+  assert.deepEqual(parts(rod), [t("hp_pump_n", { n: 1 }), t("hp_rod")]);
+  assert.equal(heatPumpText(nibe({ prio: "Hot Water" }), heatPumps(nibe())[0]), `${t("hp_hot_water")} · 49° ${t("hp_tank_short")}`);
+  assert.equal(heatPumpText(nibe({ prio: "Off" }), heatPumps(nibe())[0]), `${t("hp_idle")} · 49° ${t("hp_tank_short")}`);
+});
+
+test("Nibe: the same register endings from another integration are nothing", () => {
+  setRegisters({});
+  const hass = nibe({ platform: "modbus" });
+  assert.deepEqual(heatPumps(hass), []);
+  assert.deepEqual(hpSlots(hass, "vvm"), {});
+  // Register numbers the backend sent for another platform's entity change nothing either.
+  setRegisters({ "sensor.bt7_hw_top_40013": 40013 });
+  try { assert.deepEqual(hpSlots(nibe({ platform: "modbus" }), "vvm"), {}); } finally { setRegisters({}); }
+});
+
+test("Nibe: EMS-ESP and the other heat pumps are untouched", () => {
+  setRegisters({});
+  assert.deepEqual(heatPumps(ems({ activity: "heating" })), [{ dev: "boiler", wh: null, climate: null }]);
+  const c = classic({ pump: "on", valve: "on" });
+  const s = hpSlots(c, "hp");
+  assert.equal(s.prio, undefined);
+  assert.deepEqual(hpState(c, s, ["binary_sensor.wp_wasserpumpe_1"]), { act: null, running: true, hot: true });
+  assert.equal(partOn(c, s, "valve3"), true);
+});
+
+test("hot water button: starting takes two taps, back to auto one, both ways (#28)", () => {
+  // EMS-ESP: the charge switch.
+  const off = charged();
+  assert.deepEqual(boostCall(off, { dev: "boiler", wh: null }, "switch.thermostat_wwcharge"),
+    { start: true, call: ["switch", "turn_on", { entity_id: "switch.thermostat_wwcharge" }] });
+  off.states["switch.thermostat_wwcharge"].state = "on";
+  assert.deepEqual(boostCall(off, { dev: "boiler", wh: null }, "switch.thermostat_wwcharge"),
+    { start: false, call: ["switch", "turn_off", { entity_id: "switch.thermostat_wwcharge" }] });
+  // A water heater: force_hot_water and back to auto.
+  const wh = classic();
+  wh.states["water_heater.wp"].attributes = { operation_list: ["auto", "force_hot_water"], operation_mode: "auto" };
+  const p = heatPumps(wh)[0];
+  assert.deepEqual(boostCall(wh, p, null), { start: true, call: ["water_heater", "set_operation_mode", { entity_id: "water_heater.wp", operation_mode: "force_hot_water" }] });
+  wh.states["water_heater.wp"].attributes.operation_mode = "force_hot_water";
+  assert.deepEqual(boostCall(wh, p, null), { start: false, call: ["water_heater", "set_operation_mode", { entity_id: "water_heater.wp", operation_mode: "auto" }] });
 });

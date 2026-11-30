@@ -456,3 +456,93 @@ test("without evcc the first car fills the ring, as before", () => {
   assert.equal(sc.dev, null);
   assert.equal(sc.battery, undefined);
 });
+
+// #49: a Fronius Wattpilot over mk-maddin/wattpilot-HA: the charge since plugging in and the meter
+// count in Wh and are named differently, the plug state is its carConnected sensor, and it brings a
+// charge mode, a charging current and start/stop buttons.
+const { wattpilotState, chargerState, startStop } = await import(LIB + "wallbox.js");
+const wh = (v) => ({ state: String(v), attributes: { unit_of_measurement: "Wh", device_class: "energy" } });
+
+const wattpilot = ({ platform = "wattpilot", power = 0, conn = "no car", car = "Idle", buttons = ["start", "stop", "force"], amps = 16 } = {}) => {
+  const p = "wattpilot";
+  const states = {
+    [`sensor.${p}_charging_power`]: w(power),
+    [`sensor.${p}_connection_charged`]: wh(5230),
+    [`sensor.${p}_totally_charged`]: wh(1234500),
+    [`sensor.${p}_carconnected`]: conn,
+    [`sensor.${p}_carstate`]: car,
+    [`select.${p}_charging_mode`]: { state: "Eco", attributes: { options: ["Default", "Eco", "Next Trip"] } },
+    [`number.${p}_max_charging_current`]: { state: String(amps), attributes: { min: 6, max: 16, step: 1, unit_of_measurement: "A" } },
+  };
+  if (buttons.includes("start")) states[`button.${p}_start_charging`] = "unknown";
+  if (buttons.includes("stop")) states[`button.${p}_stop_charging`] = "unknown";
+  if (buttons.includes("force")) states[`button.${p}_start_charging_force`] = "unknown";
+  const entities = Object.fromEntries(Object.keys(states).map((id) => [id, { device_id: "wp", platform }]));
+  return fakeHass({ devices: { wp: { id: "wp", name: "Wattpilot" } }, entities, states });
+};
+
+test("a Wattpilot is found and its entities land in the right slots, the forced start left out", () => {
+  const hass = wattpilot();
+  assert.deepEqual(wallboxes(hass), ["wp"]);
+  assert.deepEqual(wbSlots(hass, "wp"), {
+    power: "sensor.wattpilot_charging_power",
+    session: "sensor.wattpilot_connection_charged",
+    total: "sensor.wattpilot_totally_charged",
+    carconn: "sensor.wattpilot_carconnected",
+    carstate: "sensor.wattpilot_carstate",
+    usemode: "select.wattpilot_charging_mode",
+    amps: "number.wattpilot_max_charging_current",
+    startbtn: "button.wattpilot_start_charging",
+    stopbtn: "button.wattpilot_stop_charging",
+  });
+  assert.deepEqual(useModes(hass, "select.wattpilot_charging_mode").map((o) => [o.value, o.active]), [["Default", false], ["Eco", true], ["Next Trip", false]]);
+});
+
+test("the same Wattpilot names from another integration are not a wallbox", () => {
+  const hass = wattpilot({ platform: "something_else" });
+  assert.deepEqual(wallboxes(hass), []);
+  const s = wbSlots(hass, "wp");
+  for (const k of ["session", "total", "carconn", "usemode", "amps", "startbtn", "stopbtn"]) assert.equal(s[k], undefined, k);
+});
+
+test("the Wattpilot's plug state: charging, plugged in, no car, no data", () => {
+  assert.equal(wattpilotState("charging"), "charging");
+  assert.equal(wattpilotState("ready"), "plugged");
+  assert.equal(wattpilotState("complete"), "plugged");
+  assert.equal(wattpilotState("no car"), "ready");
+  assert.equal(wattpilotState("No Car"), "ready", "case does not matter");
+  assert.equal(wattpilotState("unavailable"), null);
+  assert.equal(wattpilotState(undefined), null);
+  // Without carConnected, the car state.
+  assert.equal(wattpilotState("unknown", "Charging"), "charging");
+  assert.equal(wattpilotState(undefined, "Wait Car"), "plugged");
+  assert.equal(wattpilotState(undefined, "Complete"), "plugged");
+  assert.equal(wattpilotState(undefined, "Idle"), "ready");
+  assert.equal(wattpilotState(undefined, "Error"), null);
+  // On the tile.
+  assert.equal(wallboxText(wattpilot({ conn: "ready", car: "Wait Car" }), "wp"), t("car_plugged"));
+  assert.equal(wallboxText(wattpilot({ conn: "charging", power: 7400 }), "wp"), `${t("car_charging")} · 7.4 kW`);
+  assert.equal(wallboxText(wattpilot(), "wp"), t("wb_ready"));
+  assert.equal(chargerState(wattpilot({ conn: "complete" }), wbSlots(wattpilot(), "wp")), "plugged");
+});
+
+test("Wattpilot start and stop: only with both buttons, the one that fits what it does now", () => {
+  const idle = wattpilot({ conn: "ready" });
+  assert.deepEqual(startStop(idle, wbSlots(idle, "wp")), { stop: false, id: "button.wattpilot_start_charging" });
+  const busy = wattpilot({ conn: "charging" });
+  assert.deepEqual(startStop(busy, wbSlots(busy, "wp")), { stop: true, id: "button.wattpilot_stop_charging" });
+  for (const buttons of [["start", "force"], ["stop"], []]) {
+    const hass = wattpilot({ buttons });
+    assert.equal(startStop(hass, wbSlots(hass, "wp")), null, buttons.join("+") || "none");
+  }
+  // Other wallboxes have no buttons of their own.
+  assert.equal(startStop(evcc({}), wbSlots(evcc({}), "lp1")), null);
+});
+
+test("minus and plus walk the Wattpilot's charging current between 6 and 16 A", () => {
+  const id = "number.wattpilot_max_charging_current";
+  assert.equal(limitStep(wattpilot({ amps: 16 }), id, 1), null);
+  assert.equal(limitStep(wattpilot({ amps: 16 }), id, -1), 15);
+  assert.equal(limitStep(wattpilot({ amps: 6 }), id, -1), null);
+  assert.equal(limitStep(wattpilot({ amps: 6 }), id, 1), 7);
+});

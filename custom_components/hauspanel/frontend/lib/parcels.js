@@ -24,6 +24,43 @@ export function parcelSensors(hass, kind = "incoming") {
   return agg.length ? agg : ids;
 }
 
+// Paket Tracker (parcel_tracker): one sensor per parcel instead of a list, the status is the state.
+const TRACKER = "parcel_tracker";
+const TRACKER_STATUS = { pre_transit: "registered", in_transit: "in_transit", at_delivery_depot: "in_transit", out_for_delivery: "out_for_delivery",
+  awaiting_pickup: "at_pickup_point", delivered: "delivered", exception: "problem", unknown: "unknown" };
+
+/** The parcel sensors of Paket Tracker, by platform and the integration's own key (its summary sensors have other keys). */
+export const trackerSensors = (hass) => Object.keys(hass.states).filter((id) => id.startsWith("sensor.")
+  && hass.entities?.[id]?.platform === TRACKER && hass.entities[id].translation_key === "parcel");
+
+// "2026-12-01" is a day, not midnight in UTC: read it as the start of that day here.
+const day = (v) => {
+  if (typeof v !== "string" || !v) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]).toISOString() : v;
+};
+
+/** One Paket Tracker sensor as a parcel like the list integrations give, or null for sent, cancelled and vanished ones. */
+export function trackerParcel(st) {
+  const a = st?.attributes || {};
+  const status = TRACKER_STATUS[st?.state];
+  if (!status || a.outgoing === true) return null;
+  return {
+    carrier: a.carrier_name || a.carrier || null,
+    barcode: a.number || null,
+    sender: a.name || null,
+    status,
+    delivered: status === "delivered",
+    planned_from: a.eta_from || day(a.eta_date),
+    planned_to: a.eta_to || day(a.eta_latest || a.eta_date),
+    delivered_at: status === "delivered" ? a.delivered_at || st.last_changed || null : null,
+    url: a.tracking_url || null,
+    owner: a.owner ?? null,
+  };
+}
+
+const trackerParcels = (hass) => trackerSensors(hass).map((id) => trackerParcel(hass.states[id])).filter(Boolean);
+
 const when = (p) => Date.parse(p.planned_from || p.planned_to || "") || Infinity;
 const keyOf = (p) => `${p.carrier || ""}|${p.barcode || JSON.stringify(p)}`;
 
@@ -31,8 +68,9 @@ const keyOf = (p) => `${p.carrier || ""}|${p.barcode || JSON.stringify(p)}`;
 export function incomingParcels(hass) {
   const seen = new Set();
   const out = [];
-  for (const id of parcelSensors(hass)) {
-    for (const p of hass.states[id].attributes.parcels || []) {
+  const lists = [...parcelSensors(hass).map((id) => hass.states[id].attributes.parcels || []), trackerParcels(hass)];
+  for (const list of lists) {
+    for (const p of list) {
       if (!p || typeof p !== "object" || p.delivered || p.status === "delivered") continue;
       const key = keyOf(p);
       if (seen.has(key)) continue;
@@ -47,8 +85,9 @@ export function incomingParcels(hass) {
 export function deliveredParcels(hass, now = Date.now()) {
   const seen = new Set();
   const out = [];
-  for (const id of parcelSensors(hass, "delivered")) {
-    for (const p of hass.states[id].attributes.parcels || []) {
+  const lists = [...parcelSensors(hass, "delivered").map((id) => hass.states[id].attributes.parcels || []), trackerParcels(hass).filter((p) => p.delivered)];
+  for (const list of lists) {
+    for (const p of list) {
       if (!p || typeof p !== "object") continue;
       const at = Date.parse(p.delivered_at || p.planned_to || p.planned_from || "");
       if (Number.isFinite(at) && now - at > 2 * 86400e3) continue;
@@ -62,7 +101,22 @@ export function deliveredParcels(hass, now = Date.now()) {
 }
 
 /** Whether any parcel integration is there at all. */
-export const hasParcels = (hass) => parcelSensors(hass).length > 0 || parcelSensors(hass, "delivered").length > 0;
+export const hasParcels = (hass) => parcelSensors(hass).length > 0 || parcelSensors(hass, "delivered").length > 0
+  || Object.values(hass.entities || {}).some((e) => e?.platform === TRACKER);
+
+/** Whether "Only mine" makes sense: some parcel says whom it belongs to (Paket Tracker does). */
+export const parcelsHaveOwners = (hass) => trackerSensors(hass).some((id) => "owner" in (hass.states[id].attributes || {}));
+
+/** "Only mine": the parcels of the signed-in user's person plus the ones for everybody; all of them when no person is linked to the user. */
+export function onlyMine(hass, parcels) {
+  const uid = hass.user?.id;
+  const me = uid && Object.keys(hass.states).filter((id) => id.startsWith("person.") && hass.states[id].attributes?.user_id === uid);
+  if (!me?.length) return parcels;
+  return parcels.filter((p) => !p.owner || me.includes(p.owner));
+}
+
+/** The parcels to show for this user: all of them, or only theirs when they chose so. */
+export const shownParcels = (ctx, list) => (ctx.prefs?.parcelsMine ? onlyMine(ctx.hass, list) : list);
 
 /** The chip's line: the next parcel when only one comes, else how many; delivered ones when nothing comes. */
 export function parcelChipText(hass, incoming, delivered, now = new Date()) {
@@ -116,8 +170,8 @@ export function openParcels(ctx) {
   const sheet = openSheet(ctx, { title: t("parcels"), cls: "qsheet parcels" });
   const draw = () => {
     const hass = ctx.hass;
-    const coming = incomingParcels(hass);
-    const done = deliveredParcels(hass);
+    const coming = shownParcels(ctx, incomingParcels(hass));
+    const done = shownParcels(ctx, deliveredParcels(hass));
     sheet.body.replaceChildren(
       coming.length ? h("div", { class: "hp-qlist" }, ...coming.map((p) => parcelRow(hass, p))) : h("div", { class: "hp-qempty" }, t("parcels_none")),
       // replaceChildren turns null into the text "null", so the delivered part is only spread in when there is one

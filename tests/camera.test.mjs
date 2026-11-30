@@ -126,3 +126,45 @@ test("the MJPEG fallback only reconnects with a token that cannot count as a fai
   assert.doesNotMatch(block, /attributes\.access_token\}/, "never puts the raw token into the address");
   assert.match(block, /2 \*\* fails/, "the same token again waits longer each time");
 });
+
+// A88 (#59): pan/tilt, floodlight and siren of the camera's own device in the camera popup.
+const { camControls } = await import(LIB + "camera.js");
+const { fakeHass } = await import("./fake.mjs");
+
+test("camera controls: move buttons, light and siren of the same device, no switches", () => {
+  const on = (dev, extra = {}) => ({ device_id: dev, ...extra });
+  const hass = fakeHass({
+    states: {
+      "camera.yard": "idle", "button.yard_move_up": "unknown", "button.yard_move_down": "unknown", "button.yard_move_left": "unknown",
+      "button.yard_move_right": "unknown", "button.yard_reboot": "unknown", "button.yard_calibrate": "unknown", "light.yard_floodlight": "off",
+      "siren.yard_siren": "off", "switch.yard_privacy": "off", "switch.yard_motion_detection": "on",
+      "button.door_move_up": "unknown", "light.porch": "on",
+    },
+    entities: {
+      "camera.yard": on("cam1"), "button.yard_move_up": on("cam1"), "button.yard_move_down": on("cam1"), "button.yard_move_left": on("cam1"),
+      "button.yard_move_right": on("cam1"), "button.yard_reboot": on("cam1", { entity_category: "config" }), "button.yard_calibrate": on("cam1"),
+      "light.yard_floodlight": on("cam1", { hidden_by: "user" }), "siren.yard_siren": on("cam1"),
+      "switch.yard_privacy": on("cam1", { entity_category: "config" }), "switch.yard_motion_detection": on("cam1"),
+      "button.door_move_up": on("cam2"), "light.porch": on("other"),
+    },
+  });
+  assert.deepEqual(camControls(hass, "camera.yard"), {
+    move: { up: "button.yard_move_up", down: "button.yard_move_down", left: "button.yard_move_left", right: "button.yard_move_right" },
+    lights: ["light.yard_floodlight"], sirens: ["siren.yard_siren"],
+  });
+});
+
+test("camera controls: TP-Link's pan/tilt by translation key, nothing without a device or controls", () => {
+  const hass = fakeHass({
+    states: { "camera.c": "idle", "button.c_pan_left": "unknown", "button.schwenk_rechts": "unknown", "button.c_tilt_up": "unknown", "camera.plain": "idle", "camera.loose": "idle" },
+    entities: {
+      "camera.c": { device_id: "d" }, "button.c_pan_left": { device_id: "d", translation_key: "pan_left" },
+      "button.schwenk_rechts": { device_id: "d", translation_key: "pan_right" }, "button.c_tilt_up": { device_id: "d" },
+      "camera.plain": { device_id: "p" }, "camera.loose": {},
+    },
+  });
+  assert.deepEqual(camControls(hass, "camera.c"), { move: { left: "button.c_pan_left", right: "button.schwenk_rechts", up: "button.c_tilt_up" }, lights: [], sirens: [] });
+  assert.equal(camControls(hass, "camera.plain"), null, "a camera device without controls");
+  assert.equal(camControls(hass, "camera.loose"), null, "a camera without a device");
+  assert.equal(camControls(hass, "camera.gone"), null);
+});

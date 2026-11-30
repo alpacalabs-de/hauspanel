@@ -1,20 +1,49 @@
 // Waste collection: the next pickups from a waste calendar (Waste Collection Schedule, an ICS calendar
 // named Abfall/Müll/Waste …) or sensors that count the days. A chip on Home the day before and on the day,
 // a popup with the next two weeks.
-import { h, icon, startOfDay, addDays } from "./util.js";
+import { h, icon, startOfDay, addDays, entityName } from "./util.js";
+import { hideMatcher } from "./model.js";
 import { openSheet } from "./dialogs.js";
 import { t } from "./i18n.js";
 
 const WASTE = /abfall|m(ü|ue)ll|waste|trash|garbage|recycl|tonne|\bbin\b|bins|afval|d(é|e)chet|poubelle|basura|residuos|rifiuti|odpad|sopor|avfall/i;
 
-/** The calendars and day-count sensors that tell about pickups. */
-export function wasteSources(hass) {
+/**
+ * The calendars and day-count sensors that tell about pickups. `hide` are HausPanel's hide rules
+ * (Settings → Hide): what they hide, or what is hidden in Home Assistant, doesn't count.
+ */
+export function wasteSources(hass, hide) {
   const name = (id) => `${id} ${hass.states[id]?.attributes.friendly_name || ""}`;
   const plat = (id) => hass.entities?.[id]?.platform;
-  const calendars = Object.keys(hass.states).filter((id) => id.startsWith("calendar.") && (plat(id) === "waste_collection_schedule" || WASTE.test(name(id))));
+  const hidden = hideMatcher(hass, hide);
+  const shown = (id) => !hass.entities?.[id]?.hidden && !hidden(id);
+  const calendars = Object.keys(hass.states).filter((id) => id.startsWith("calendar.") && (plat(id) === "waste_collection_schedule" || WASTE.test(name(id))) && shown(id));
   const sensors = Object.keys(hass.states).filter((id) => id.startsWith("sensor.") && hass.states[id].attributes.daysTo != null
-    && (plat(id) === "waste_collection_schedule" || WASTE.test(name(id))));
+    && (plat(id) === "waste_collection_schedule" || WASTE.test(name(id))) && shown(id));
   return { calendars, sensors };
+}
+
+// Words in front of a sensor's name that only say "waste" ("Waste Collection Schedule Biomüll", "Müll Papier").
+const FILLER_WORDS = "(waste )?collection schedule|abfall(kalender)?|m(ü|ue)ll(abfuhr)?|waste|trash|garbage|afval";
+const FILLER = new RegExp(`^(${FILLER_WORDS})\\b[\\s:·-]+`, "i");
+const ONLY_FILLER = new RegExp(`^(${FILLER_WORDS})$`, "i");
+
+/** What a day-count sensor is about: its name without the device name and without filler words in front. */
+export function sensorWhat(hass, id) {
+  const name = entityName(hass, id) || "";
+  const rest = name.replace(FILLER, "").trim();
+  return rest && !ONLY_FILLER.test(rest) ? rest.charAt(0).toUpperCase() + rest.slice(1) : name;
+}
+
+/** A sensor's kinds for its next pickup: `types` (only for the format "generic") narrowed down by `upcoming`. */
+function sensorTypes(hass, id, nextDay) {
+  const a = hass.states[id].attributes;
+  if (!Array.isArray(a.types) || !a.types.length) return [sensorWhat(hass, id)];
+  if (Array.isArray(a.upcoming)) {
+    const that = a.upcoming.filter((c) => c?.date === dayKey(nextDay) && c.type).map((c) => c.type);
+    if (that.length) return [...new Set(that)];
+  }
+  return a.types;
 }
 
 /** Colour and icon by kind of bin, from the words in the event (German and English, a few others). */
@@ -47,8 +76,8 @@ function eventDay(ev) {
  * Pickups in the next `days` days: [{ day: Date, key: "YYYY-MM-DD", what: "Gelbe Tonne", kind, color }], by day.
  * `fetchEvents(calendarId, start, end)` is the calendar API (Home Assistant's REST call in the panel).
  */
-export async function loadPickups(hass, fetchEvents, { days = 14, now = new Date() } = {}) {
-  const { calendars, sensors } = wasteSources(hass);
+export async function loadPickups(hass, fetchEvents, { days = 14, now = new Date(), hide } = {}) {
+  const { calendars, sensors } = wasteSources(hass, hide);
   const start = startOfDay(now);
   const end = addDays(start, days);
   const out = [];
@@ -71,13 +100,14 @@ export async function loadPickups(hass, fetchEvents, { days = 14, now = new Date
     const a = hass.states[id].attributes;
     const n = Number(a.daysTo);
     if (!Number.isFinite(n)) continue;
-    const types = Array.isArray(a.types) && a.types.length ? a.types : [a.friendly_name?.replace(WASTE, "").trim() || a.friendly_name];
-    for (const what of types) add(addDays(start, n), what);
+    const day = addDays(start, n);
+    for (const what of sensorTypes(hass, id, day)) add(day, what);
   }
-  // Two calendars for the same town often say the same thing a little differently ("Biotonne" and
-  // "Biotonne in Townname"): on one day, an entry that starts with another one is that one.
-  const lower = (p) => p.what.toLowerCase();
-  const kept = out.filter((p) => !out.some((o) => o !== p && o.key === p.key && lower(o).length < lower(p).length && lower(p).startsWith(lower(o))));
+  // The same pickup often comes twice, a little differently: from two calendars for the same town
+  // ("Biotonne" and "Biotonne in Townname"), or from a sensor and the calendar ("Collection Schedule
+  // Biomüll" and "Biomüll"). On one day, an entry that contains another one as whole words is that one.
+  const words = (p) => ` ${p.what.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(" ")} `;
+  const kept = out.filter((p) => !out.some((o) => o !== p && o.key === p.key && words(o).length < words(p).length && words(p).includes(words(o))));
   return kept.sort((x, y) => x.day - y.day || x.what.localeCompare(y.what));
 }
 

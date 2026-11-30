@@ -69,7 +69,7 @@ function areaOf(hass, id) {
 }
 
 /**
- * What an appliance tells, slot by slot: [slot, domains in order, entity id pattern, translation_keys].
+ * What an appliance tells, slot by slot: [slot, domains in order, entity id pattern, translation_keys, only this platform].
  * WashData (zustand, fortschritt, verbleibende_zeit), Home Connect (betriebszustand, programm_fortschritt,
  * programm_endzeit) and Home Connect NG (operation_state, aktives_programm, remaining_programme_time,
  * fertig_um, binary_sensor door_state). A slot only takes its own domains, so a door's or a power
@@ -90,6 +90,14 @@ export const APPLIANCE_SLOTS = [
   ["salt", null, /_(salz_fast_leer|salt_nearly_empty)$/, []],
   ["rinse", null, /_(klarspuler_fast_leer|rinse_aid_nearly_empty)$/, []],
   ["door", ["binary_sensor", "sensor"], /_(tur|door|door_state)$/, []],
+  // Delayed start, only from Home Connect NG (#41): the clock that puts the start off (dishwasher) or sets
+  // when it is done (washer), the start button, the remote start switch and the program's whole length.
+  // These entities are named from the appliance's English keys, the button by its translation_key too.
+  ["startin", ["time"], /_start_in_relative$/, [], "homeconnect"],
+  ["finishin", ["time"], /_finish_in_relative$/, [], "homeconnect"],
+  ["startbtn", ["button"], /_(programm_starten|start_programm?e?)$/, ["start_program"], "homeconnect"],
+  ["remote", ["binary_sensor"], /_remote_control_start_allowed$/, [], "homeconnect"],
+  ["progtime", ["sensor"], /_estimated_total_programm?e?_time$/, [], "homeconnect"],
 ];
 // A door, a power switch, the link or a 3D printer's print status is no operating state; a quiet mode's countdown is no time left.
 const NOT_SLOT = { state: /_(door|tur|power|connection)_state$|_(druckstatus|print_status)$/, remaining: /silence/ };
@@ -107,10 +115,11 @@ export function applianceSlots(hass, devs, keep = () => true, idx) {
   const out = {};
   const ents = (idx ? devs.flatMap((d) => devEntities(hass, d, idx)) : Object.values(hass.entities || {}).filter((e) => devs.includes(e.device_id)))
     .filter((e) => !e.disabled_by && keep(e));
-  for (const [slot, domains, re, keys] of APPLIANCE_SLOTS) {
+  for (const [slot, domains, re, keys, platform] of APPLIANCE_SLOTS) {
     let best = null;
     let rank = null;
     for (const e of ents) {
+      if (platform && e.platform !== platform) continue;
       const id = e.entity_id;
       const dom = id.slice(0, id.indexOf("."));
       const di = domains ? domains.indexOf(dom) : 0;

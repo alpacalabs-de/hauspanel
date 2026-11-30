@@ -34,3 +34,46 @@ test("room popup thermostats: several air conditioners are named, none alone fal
   assert.deepEqual(climateTiles(hass, ["climate.ac"]), { ring: "climate.ac", tiles: [] });
   assert.deepEqual(climateTiles(hass, []), { ring: undefined, tiles: [] });
 });
+
+/** A bathroom with a sauna listed first and the heating second, no temperature sensor (#56). */
+const bath = () => ({
+  states: {
+    "climate.sauna": { state: "heat", attributes: { hvac_modes: ["off", "heat"], current_temperature: 85 } },
+    "climate.bath_heating": { state: "heat", attributes: { hvac_modes: ["off", "heat"], current_temperature: 21 } },
+    "climate.ac": { state: "cool", attributes: { hvac_modes: ["off", "cool", "heat"], current_temperature: 23 } },
+    "sensor.bath_temperature": { state: "22.5", attributes: { device_class: "temperature" } },
+  },
+});
+
+test("room popup ring: a sauna over 50 degrees doesn't get it, the picked thermostat does (#56)", () => {
+  assert.equal(climateTiles(bath(), ["climate.sauna", "climate.bath_heating"]).ring, "climate.bath_heating");
+  // An air conditioner that reads like a room beats a sauna.
+  assert.equal(climateTiles(bath(), ["climate.sauna", "climate.ac"]).ring, "climate.ac");
+  // Picked under Customise: that one, even the sauna; a pick from another room changes nothing.
+  assert.equal(climateTiles(bath(), ["climate.sauna", "climate.bath_heating"], "climate.sauna").ring, "climate.sauna");
+  assert.equal(climateTiles(bath(), ["climate.sauna", "climate.bath_heating"], "climate.elsewhere").ring, "climate.bath_heating");
+  // Only the sauna: it keeps the ring, as before.
+  assert.deepEqual(climateTiles(bath(), ["climate.sauna"]), { ring: "climate.sauna", tiles: [] });
+});
+
+test("room temperature: sauna first and heating second gives the heating, a pick and a sensor win (#56)", async () => {
+  const { roomClimate, roomClimateTemp } = await import(LIB + "model.js");
+  const { roomTempNum } = await import(LIB + "layouts.js");
+  const hass = bath();
+  const area = { id: "bath", tiles: ["climate.sauna", "climate.bath_heating"] };
+  assert.equal(roomTempNum(hass, area), 21);
+  assert.equal(roomClimate(hass, area.tiles), "climate.bath_heating");
+  // The picked thermostat stands in, but still only with a reading that fits a room.
+  assert.equal(roomClimate(hass, area.tiles, "climate.sauna"), "climate.sauna");
+  assert.equal(roomTempNum(hass, area, "climate.sauna"), null);
+  const two = { id: "bath", tiles: ["climate.bath_heating", "climate.ac"] };
+  assert.equal(roomTempNum(hass, two), 21);
+  assert.equal(roomTempNum(hass, two, "climate.ac"), 23);
+  // The room's own sensor wins over everything.
+  assert.equal(roomTempNum(hass, { ...two, temperature: "sensor.bath_temperature" }, "climate.ac"), 22.5);
+  // Only a sauna: no room temperature at all.
+  assert.equal(roomClimateTemp(hass, ["climate.sauna"]), null);
+  // A thermostat without a reading is skipped.
+  hass.states["climate.bath_heating"].attributes.current_temperature = null;
+  assert.equal(roomTempNum(hass, area), null);
+});

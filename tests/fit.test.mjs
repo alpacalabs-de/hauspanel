@@ -34,3 +34,34 @@ test("nothing to place", () => {
   assert.equal(planRoomsFit([], 800, 600), null);
   assert.equal(planRoomsFit([3], 0, 600), null);
 });
+
+// Fixed number of columns per screen (A89): "Fill screen" only works out the height for that many columns.
+const { planTiles, fixedCols } = await import(`${LIB}/fit.js`);
+const cards = (n, extra = []) => [...Array.from({ length: n }, () => ({ w: 1, h: 1 })), ...extra];
+
+test("fixed columns: exactly that many, cards as tall as fit", () => {
+  const p = planTiles(cards(6), 1200, 600, { gap: 12, cols: 2 });
+  assert.equal(p.c, 2);
+  assert.equal(p.scroll, false);
+  assert.ok(Math.abs(p.h - (600 - 24) / 3) < 0.01, `h ${p.h}`);
+  // Auto picks more columns for the same six cards.
+  assert.ok(planTiles(cards(6), 1200, 600, { gap: 12 }).c > 2);
+});
+
+test("fixed columns: wide cards and separators still fit", () => {
+  const items = cards(4, [{ w: 2, h: 2 }, { w: 1, h: 1, full: true }, { w: 2, h: 1 }]);
+  const p = planTiles(items, 900, 700, { gap: 12, cols: 2 });
+  assert.equal(p.c, 2);
+  assert.equal(p.scroll, false);
+  // 2×2 card (2 rows), separator (1), wide card (1), four cards (2) = 6 rows
+  assert.ok(Math.abs(p.h - Math.min(240, (700 - 60) / 6)) < 0.01, `h ${p.h}`);
+});
+
+test("fixed columns: too many cards scroll at the lowest height instead of adding columns", () => {
+  const p = planTiles(cards(40), 1200, 500, { gap: 12, cols: 3 });
+  assert.deepEqual([p.c, p.h, p.scroll], [3, 80, true]);
+});
+
+test("column setting: 2 to 6, anything else is auto", () => {
+  assert.deepEqual(["2", 3, "6", "auto", undefined, "7", "1", "x"].map(fixedCols), [2, 3, 6, 0, 0, 0, 0, 0]);
+});

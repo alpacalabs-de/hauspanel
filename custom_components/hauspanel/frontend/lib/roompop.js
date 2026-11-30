@@ -1,7 +1,7 @@
 // Room popup: a glowing card with the temperature ring on top, big control tiles (light, shades, music, switches),
 // the room's own devices, scenes, and closed sections with every lamp, shade, switch and player.
 import { h, icon, domainOf, slider, toggleSwitch, lightColor, entityName } from "./util.js";
-import { isOn, roomPresence, dedupeGroups, countedLights, trackedOf } from "./model.js";
+import { isOn, roomPresence, dedupeGroups, countedLights, trackedOf, tooHot } from "./model.js";
 import { entityIcon, tapAction, isShade } from "./domains.js";
 import { openSheet } from "./dialogs.js";
 import { openThermostat } from "./climate.js";
@@ -12,6 +12,8 @@ import { deviceKeyTile, deviceKeyInfo, roomItems, machineParts } from "./layouts
 import { createTile, editToggle, editChip } from "./tile.js";
 import { withTimer, groupTimerText } from "./timers.js";
 import { switchLights } from "./switching.js";
+import { roomPowerOf, roomPowerCandidates, roomPowerText, todayKwh, powerDeviceOf } from "./powerdevice.js";
+import { meterSensors } from "./usage.js";
 
 /** Which sections were opened, per room, while the panel is open. */
 const OPEN = new Map();
@@ -37,11 +39,13 @@ const dimmable = (st) => (st?.attributes.supported_color_modes || []).some((m) =
 const heatOnly = (hass, id) => !(hass.states[id]?.attributes.hvac_modes || []).some((m) => ["cool", "heat_cool", "dry", "fan_only"].includes(m));
 
 /**
- * The room's thermostats: one goes into the ring (heating first), each other one gets a tile.
+ * The room's thermostats: one goes into the ring (the one picked under Customise, else heating first,
+ * but not one that reads like a sauna), each other one gets a tile.
  * A heating thermostat or one of several gets its own name; a single air conditioner is "Air conditioning".
  */
-export function climateTiles(hass, climates) {
-  const ring = climates.find((id) => heatOnly(hass, id)) || climates[0];
+export function climateTiles(hass, climates, pick) {
+  const ring = (pick && climates.includes(pick) ? pick : null) || climates.find((id) => heatOnly(hass, id) && !tooHot(hass, id))
+    || climates.find((id) => !tooHot(hass, id)) || climates.find((id) => heatOnly(hass, id)) || climates[0];
   const rest = climates.filter((id) => id !== ring);
   return { ring, tiles: rest.map((id) => ({ id, heat: heatOnly(hass, id), named: rest.length > 1 || heatOnly(hass, id) })) };
 }
@@ -68,7 +72,7 @@ export function openRoomPopup(ctx, areaId) {
   const covers = tiles.filter((id) => domainOf(id) === "cover" && !isShade(hass, id));
   // Heating goes into the ring; every other thermostat or air conditioner gets its own tile.
   const climates = tiles.filter((id) => domainOf(id) === "climate");
-  const { ring: climate, tiles: acs } = climateTiles(hass, climates);
+  const { ring: climate, tiles: acs } = climateTiles(hass, climates, ctx.settings.s.roomClimate?.[areaId]);
   const players = tiles.filter((id) => domainOf(id) === "media_player");
   const switches = once.filter((id) => ["switch", "fan", "input_boolean"].includes(domainOf(id)) && !ctx.settings.s.meters?.[id]);
   const locks = tiles.filter((id) => domainOf(id) === "lock");
@@ -113,9 +117,15 @@ export function openRoomPopup(ctx, areaId) {
   if (climate) dial.addEventListener("click", () => openThermostat(ctx, climate));
   const hum = h("b");
   const humBox = h("div", { class: "hp-rp-fact" }, icon("mdi:water-percent"), h("div", {}, hum, h("small", {}, t("th_humidity"))));
+  // Power for the whole room, picked by hand under Customise (#50): now, and today's use from the meter's energy sensor.
+  const powerId = roomPowerOf(hass, ctx.settings.s.roomPower, areaId);
+  const pw = h("b");
+  const psub = h("small");
+  const powerBox = powerId ? h("div", { class: "hp-rp-fact" }, icon("mdi:flash"), h("div", {}, pw, psub)) : null;
+  const powerEnergy = powerId ? meterSensors(hass, powerId).energy : null;
   const state = h("div", { class: "hp-rp-fact state" });
   const pills = h("div", { class: "hp-rp-facts" });
-  const hero = h("div", { class: `hp-rp-hero2 ${climate ? "" : "noring"}` }, h("i", { class: "glow" }), dial, h("div", { class: "side" }, state, humBox, pills));
+  const hero = h("div", { class: `hp-rp-hero2 ${climate ? "" : "noring"}` }, h("i", { class: "glow" }), dial, h("div", { class: "side" }, state, humBox, powerBox, pills));
   const minT = climate ? hass.states[climate]?.attributes.min_temp ?? 5 : 15;
   const maxT = climate ? hass.states[climate]?.attributes.max_temp ?? 30 : 28;
   const lo = Math.max(minT, 14);
@@ -186,6 +196,14 @@ export function openRoomPopup(ctx, areaId) {
   const devGrid = h("div", { class: "hp-rp-devgrid" });
   for (const key of specials) {
     const el = deviceKeyTile(ctx, key, { container: `room:${areaId}`, variant: "tile" });
+    devGrid.append(el);
+    updaters.push((hs) => el.update?.(hs));
+  }
+  // Power sensors shown as a device (#44) stand with the devices, as the same tile as on the room page:
+  // "On · 2 kW · for 35 min", off after the pause on its own, a tap opens the device popup.
+  const powerDevs = tiles.filter((id) => powerDeviceOf(ctx, id));
+  for (const id of powerDevs) {
+    const el = createTile(ctx, id, { size: 1, areaName: area.name, variant: "tile", container: `room:${areaId}` });
     devGrid.append(el);
     updaters.push((hs) => el.update?.(hs));
   }
@@ -338,7 +356,7 @@ export function openRoomPopup(ctx, areaId) {
   }
 
   // ---- everything else the room page shows (vacuum, valves, locks, sensors …) as its normal tiles
-  const known = new Set([...lights, ...shades, ...covers, ...switches, ...locks, ...players, ...(climate ? [climate] : [])]);
+  const known = new Set([...lights, ...shades, ...covers, ...switches, ...locks, ...players, ...powerDevs, ...(climate ? [climate] : [])]);
   // The room's own temperature is already the big number on top.
   const rest = tiles.filter((id) => !known.has(id) && domainOf(id) !== "climate" && id !== area.temperature);
   if (rest.length) {
@@ -520,7 +538,7 @@ export function openRoomPopup(ctx, areaId) {
   // Sections that have a tile lose their own header: the tile's ⋯ opens them.
   const tiled = new Set([...ctlGrid.children].map((el) => el.dataset.sec));
   for (const sec of sections) if (tiled.has(sec.key)) sec.el.classList.add("headless");
-  if (specials.length) ctlGrid.after(devGrid);
+  if (devGrid.childElementCount) ctlGrid.after(devGrid);
   if (scenes.length) body.append(h("div", { class: "hp-rp-scenes" }, ...scenes));
   // the detail sections go below the tiles and devices, closed
   for (const sec of sections) body.append(sec.el);
@@ -548,9 +566,16 @@ export function openRoomPopup(ctx, areaId) {
   const update = (hs) => {
     const tv = num(hs, area.temperature) ?? (climate ? hs.states[climate]?.attributes.current_temperature : null);
     temp.textContent = tv != null ? `${fmt(hs, tv, 1)}°` : "–";
+    // No temperature and no heating (a room shown for its power or humidity): no empty dial.
+    dial.hidden = tv == null && !climate;
     const hv = num(hs, humidity);
     hum.textContent = hv != null ? `${Math.round(hv)} %` : "";
     humBox.hidden = hv == null;
+    if (powerBox) {
+      const p = roomPowerText(hs, powerId, todayKwh(hs, powerEnergy, () => update(ctx.hass)));
+      if (pw.textContent !== p.value) pw.textContent = p.value;
+      if (psub.textContent !== p.sub) psub.textContent = p.sub;
+    }
     const lit = lights.filter((id) => isOn(hs.states[id]));
     hero.style.setProperty("--glow", lit.length ? lightColor(hs.states[lit[0]]) || "#ffc46e" : "rgba(120,140,220,.5)");
     const openWin = windows.filter((id) => hs.states[id]?.state === "on").length;
@@ -558,7 +583,7 @@ export function openRoomPopup(ctx, areaId) {
       h("div", {}, h("b", {}, openWin ? t("th_n_open", { n: openWin }) : t("rp_windows_closed")), h("small", {}, t("th_windows"))))] : []),
       ...(motionFact(hs) ? [motionFact(hs)] : []));
     // A room without temperature, humidity or heating (a utility room) skips the top card.
-    hero.hidden = tv == null && hv == null && !climate && !pills.childElementCount;
+    hero.hidden = tv == null && hv == null && !climate && !pills.childElementCount && !powerBox;
     updaters.forEach((u) => u(hs));
   };
   update(hass);
@@ -629,10 +654,108 @@ function openRoomEdit(ctx, areaId, cats, onDone) {
       }))));
   };
   drawOpen();
+  // Power at the top of the popup: one power sensor for the whole room, picked by hand (#50).
+  const powerBox = h("div", { class: "hp-qlist" });
+  const drawPower = () => {
+    const id = roomPowerOf(ctx.hass, ctx.settings.s.roomPower, areaId);
+    const st = id && ctx.hass.states[id];
+    const off = id ? h("button", { class: "hp-round small", "aria-label": t("remove") }, icon("mdi:close")) : null;
+    off?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      changed = true;
+      setRoomPower(ctx, areaId, null);
+      setTimeout(drawPower, 50);
+    });
+    // The whole row picks (or changes) the sensor; the cross takes it away again.
+    const row = h("div", { class: "hp-qrow", role: "button", "aria-label": t(id ? "rp_power_change" : "rp_power_pick") }, h("span", { class: "hp-qrow-ic" }, icon("mdi:flash")),
+      h("div", { class: "hp-qrow-text" }, h("b", {}, st ? st.attributes.friendly_name || entityName(ctx.hass, id) : t("rp_power_none")),
+        h("small", {}, st ? ctx.hass.formatEntityState?.(st) || st.state : t("rp_power_pick"))),
+      off, icon("mdi:chevron-right"));
+    row.addEventListener("click", () => roomPowerDialog(ctx, areaId, () => { changed = true; setTimeout(drawPower, 50); }));
+    powerBox.replaceChildren(row);
+  };
+  drawPower();
+  // Which thermostat stands in the ring (and for the room's temperature without a sensor), when there are several (#56).
+  const climates = ctx.settings.arrange(C, roomItems(ctx, area), (k) => !!hass.states[k] || SPECIAL.test(k)).items.filter((k) => domainOf(k) === "climate" && hass.states[k]);
+  const climBox = h("div", { class: "hp-qlist" });
+  const drawClimate = () => {
+    const cur = ctx.settings.s.roomClimate?.[areaId];
+    const pick = climates.includes(cur) ? cur : null;
+    const auto = climateTiles(ctx.hass, climates).ring;
+    const row = (id) => {
+      const st = id && ctx.hass.states[id];
+      const r = h("div", { class: "hp-qrow", role: "button", "aria-pressed": String(pick === id) }, h("span", { class: "hp-qrow-ic" }, icon(id ? entityIcon(ctx.hass, st) : "mdi:auto-fix")),
+        h("div", { class: "hp-qrow-text" }, h("b", {}, id ? entityName(ctx.hass, id, area.name) : t("automatic")),
+          h("small", {}, id ? ctx.hass.formatEntityState?.(st) || st?.state || "" : entityName(ctx.hass, auto, area.name))),
+        pick === id ? icon("mdi:check") : null);
+      r.addEventListener("click", () => { changed = true; setRoomClimate(ctx, areaId, id); setTimeout(drawClimate, 50); });
+      return r;
+    };
+    climBox.replaceChildren(row(null), ...climates.map(row));
+  };
+  if (climates.length > 1) drawClimate();
   sheet.body.append(h("p", { class: "hp-muted small" }, t("rp_customise_hint")),
     ...(cats.length ? [h("div", { class: "hp-label hp-ov-label" }, t("rp_open_default")), openBox] : []),
+    h("div", { class: "hp-label hp-ov-label" }, t("rp_power")), h("p", { class: "hp-muted small" }, t("rp_power_hint")), powerBox,
+    ...(climates.length > 1 ? [h("div", { class: "hp-label hp-ov-label" }, t("room_climate")), h("p", { class: "hp-muted small" }, t("room_climate_hint")), climBox] : []),
     list, h("div", { class: "hp-sheet-actions hp-app-foot" }, add, done));
   draw();
   // Devices added through the add dialog show up here as soon as the settings change.
   sheet.updaters.push(() => { const sig = JSON.stringify(ctx.settings.cont(C)); if (sig !== sheet._sig) { sheet._sig = sig; draw(); } });
+}
+
+/** Keep (or with null drop, back to automatic) the thermostat in a room's ring in the house setting roomClimate. */
+function setRoomClimate(ctx, areaId, id) {
+  ctx.settings.update((x) => {
+    const all = { ...(x.roomClimate || {}) };
+    if (id) all[areaId] = id;
+    else delete all[areaId];
+    x.roomClimate = all;
+  });
+}
+
+/** Keep (or with null drop) a room's power sensor in the house setting roomPower. */
+function setRoomPower(ctx, areaId, id) {
+  ctx.settings.update((x) => {
+    const all = { ...(x.roomPower || {}) };
+    if (id) all[areaId] = id;
+    else delete all[areaId];
+    x.roomPower = all;
+  });
+}
+
+/** Pick the room's power sensor: the room's own first, then every other one, with a search. */
+function roomPowerDialog(ctx, areaId, done) {
+  const hass = ctx.hass;
+  const area = ctx.model.areaById.get(areaId);
+  const sheet = openSheet(ctx, { title: t("rp_power_pick"), subtitle: area?.name, cls: "small" });
+  const search = h("input", { class: "hp-input", type: "search", placeholder: t("search") });
+  const list = h("div", { class: "hp-add-list" });
+  const all = roomPowerCandidates(hass, areaId);
+  const cur = roomPowerOf(hass, ctx.settings.s.roomPower, areaId);
+  const render = () => {
+    const q = search.value.trim().toLowerCase();
+    const full = (id) => String(hass.states[id]?.attributes.friendly_name || entityName(hass, id));
+    const hits = all.filter((x) => !q || `${full(x.id)} ${x.id}`.toLowerCase().includes(q));
+    const rows = [];
+    let head = null;
+    for (const x of hits) {
+      const g = x.here ? area?.name || "" : t("other");
+      if (g !== head) { head = g; rows.push(h("div", { class: "hp-add-group" }, g)); }
+      const st = hass.states[x.id];
+      const row = h("button", { class: `hp-add-row ${x.id === cur ? "there" : ""}` }, h("div", { class: "hp-tile-icon" }, icon("mdi:flash")),
+        h("div", { class: "hp-add-text" }, h("div", {}, full(x.id)), h("small", {}, hass.formatEntityState?.(st) || st?.state || x.id)),
+        icon(x.id === cur ? "mdi:check" : "mdi:plus"));
+      row.addEventListener("click", () => {
+        setRoomPower(ctx, areaId, x.id);
+        sheet.close();
+        done?.();
+      });
+      rows.push(row);
+    }
+    list.replaceChildren(...(rows.length ? rows : [h("div", { class: "hp-empty" }, t("nothing_found"))]));
+  };
+  search.addEventListener("input", render);
+  render();
+  sheet.body.append(search, list);
 }

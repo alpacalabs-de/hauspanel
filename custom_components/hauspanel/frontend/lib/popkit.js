@@ -108,13 +108,14 @@ export function level(label, ic) {
   return el;
 }
 
-/** A button that asks once ("Tap again …") before it runs. */
-export function twoTap(btn, run, armedText = t("pk_tap_again")) {
+/** A button that asks once ("Tap again …") before it runs; with `needed` only while that says so, else one tap runs it. */
+export function twoTap(btn, run, armedText = t("pk_tap_again"), needed = () => true) {
   let timer = null;
   const label = () => btn.querySelector("span") || btn;
   btn.addEventListener("click", (e) => {
     e.stopPropagation();
     if (!btn.classList.contains("armed")) {
+      if (!needed()) { run(); return; }
       btn.dataset.text = label().textContent;
       btn.classList.add("armed");
       label().textContent = armedText;

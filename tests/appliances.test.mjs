@@ -397,3 +397,122 @@ test("a washer and a dishwasher with English '…_status' ids are still applianc
   assert.equal(appliancesIn(hass, "kitchen")[0].state, "sensor.dishwasher_operation_state");
   assert.deepEqual(runningAppliances(hass).map((a) => a.dev).sort(), ["dw", "wm"]);
 });
+
+// #41: delayed start from the popup (Home Connect NG). The dishwasher has a start-in clock, the washer a
+// finish-in clock; both are started with the start button once the clock is set.
+const { delayKind, delayStep, delayMax, delayPlan, delayedTimes, programMinutes, hms, hmsSeconds, DELAY_STEP } = await import(LIB + "appliance.js");
+
+/** The dishwasher from hcHouse plus the start-in clock, the start button and remote start. */
+function dwDelay(states = {}, platform = "homeconnect") {
+  const hass = hcHouse({
+    "time.spuler_start_in_relative": "00:00:00", "button.spuler_programm_starten": "unknown",
+    "binary_sensor.spuler_remote_control_start_allowed": "on", ...states,
+  });
+  for (const id of ["time.spuler_start_in_relative", "button.spuler_programm_starten", "binary_sensor.spuler_remote_control_start_allowed"]) {
+    hass.entities[id] = { entity_id: id, device_id: "dw", platform };
+  }
+  return hass;
+}
+
+/** A Home Connect washer: finish-in clock on the program's length while ready, remote start unavailable. */
+function washer(states = {}) {
+  const ids = ["sensor.wm_operation_state", "sensor.wm_programme_progress", "sensor.wm_remaining_programme_time",
+    "time.wm_finish_in_relative", "button.wm_start_programme", "binary_sensor.wm_remote_control_start_allowed", "sensor.wm_estimated_total_programme_time"];
+  return fakeHass({
+    areas: { bath: { area_id: "bath", name: "Bath" } },
+    devices: { wm: { id: "wm", area_id: "bath", name: "Waschmaschine" } },
+    entities: Object.fromEntries(ids.map((id) => [id, { device_id: "wm", platform: "homeconnect", ...(id.startsWith("button.") ? { translation_key: "start_program" } : {}) }])),
+    states: {
+      "sensor.wm_operation_state": { state: "Ready", attributes: { value: OP("Ready") } }, "sensor.wm_programme_progress": "0",
+      "sensor.wm_remaining_programme_time": "unknown", "time.wm_finish_in_relative": "03:46:00", "button.wm_start_programme": "unknown",
+      "binary_sensor.wm_remote_control_start_allowed": "unavailable",
+      "sensor.wm_estimated_total_programme_time": { state: "13560", attributes: { unit_of_measurement: "s" } },
+      ...states,
+    },
+  });
+}
+
+test("delayed start: the Home Connect slots are found, on another platform not", () => {
+  const s = sensorsOf(dwDelay(), "dw");
+  assert.equal(s.startin, "time.spuler_start_in_relative");
+  assert.equal(s.startbtn, "button.spuler_programm_starten");
+  assert.equal(s.remote, "binary_sensor.spuler_remote_control_start_allowed");
+  assert.equal(s.finishin, undefined);
+  const other = sensorsOf(dwDelay({}, "other"), "dw");
+  for (const k of ["startin", "startbtn", "remote"]) assert.equal(other[k], undefined, k);
+  assert.equal(delayKind(dwDelay({}, "other"), other), null);
+  const w = sensorsOf(washer(), "wm");
+  assert.equal(w.finishin, "time.wm_finish_in_relative");
+  assert.equal(w.startbtn, "button.wm_start_programme", "by its translation_key");
+  assert.equal(w.progtime, "sensor.wm_estimated_total_programme_time");
+});
+
+test("delayed start: only when ready, with a start button that is there and remote start not off", () => {
+  const kind = (st) => { const hass = dwDelay(st); return delayKind(hass, sensorsOf(hass, "dw")); };
+  assert.equal(kind(), "start");
+  assert.equal(kind({ "binary_sensor.spuler_remote_control_start_allowed": "off" }), null, "remote start off");
+  assert.equal(kind({ "binary_sensor.spuler_remote_control_start_allowed": "unavailable" }), "start", "remote start unavailable");
+  assert.equal(kind({ "button.spuler_programm_starten": "unavailable" }), null, "start button unavailable");
+  assert.equal(kind({ "sensor.spuler_operation_state": { state: "Run", attributes: { value: OP("Run") } } }), null, "running");
+  const hass = dwDelay();
+  const s = sensorsOf(hass, "dw");
+  delete s.remote;
+  assert.equal(delayKind(hass, s), "start", "no remote start sensor at all");
+  delete s.startbtn;
+  assert.equal(delayKind(hass, s), null, "no start button");
+  const w = washer();
+  assert.equal(delayKind(w, sensorsOf(w, "wm")), "finish", "washer: remote start unavailable, starts anyway");
+  const w2 = washer({ "binary_sensor.wm_remote_control_start_allowed": "off" });
+  assert.equal(delayKind(w2, sensorsOf(w2, "wm")), null);
+  const w3 = washer({ "button.wm_start_programme": "unavailable" });
+  assert.equal(delayKind(w3, sensorsOf(w3, "wm")), null);
+});
+
+test("delayed start: 30-minute steps up to a day, the finish clock never under the program", () => {
+  assert.equal(DELAY_STEP, 30);
+  assert.equal(delayStep(60, 1), 90);
+  assert.equal(delayStep(60, -1), 30);
+  assert.equal(delayStep(30, -1), 30, "not under one step");
+  assert.equal(delayStep(45, 1), 60, "back onto the steps");
+  assert.equal(delayStep(1440, 1), 1440, "a day at most");
+  assert.equal(delayMax("start", 146), 1440);
+  assert.equal(delayMax("finish", 226), 1200, "a day minus the program, in whole steps");
+  assert.equal(delayStep(1200, 1, 1200), 1200);
+  assert.equal(delayMax("finish", null), 0);
+  const now = Date.parse("2026-11-30T20:00:00Z");
+  const d = delayPlan("start", 90, 146, now);
+  assert.equal(d.value, "01:30:00");
+  assert.equal(d.startAt.toISOString(), "2026-11-30T21:30:00.000Z");
+  assert.equal(d.doneAt.toISOString(), "2026-11-30T23:56:00.000Z");
+  const f = delayPlan("finish", 60, 226, now);
+  assert.equal(f.value, "04:46:00", "program plus delay");
+  assert.equal(f.doneAt.toISOString(), "2026-12-01T00:46:00.000Z");
+  assert.equal(delayPlan("start", 1440, 100, now).value, "23:59:59", "the clock holds a second short of a day");
+  assert.equal(hms(3725), "01:02:05");
+  assert.equal(hmsSeconds("00:09:00"), 540);
+  assert.equal(hmsSeconds("unknown"), null);
+});
+
+test("delayed start: while it waits, when it starts and is done (last update plus clock)", () => {
+  const lu = "2026-11-28T23:52:24.000Z";
+  const hass = dwDelay({
+    "sensor.spuler_operation_state": { state: "Delayed start", attributes: { value: OP("DelayedStart") } },
+    "time.spuler_start_in_relative": { state: "00:09:00", last_updated: lu },
+  });
+  const s = sensorsOf(hass, "dw");
+  assert.equal(readAppliance(hass, s).phase, "later");
+  assert.equal(programMinutes(hass, s), 146, "the dishwasher's time left is the program while it waits");
+  const w = delayedTimes(hass, s);
+  assert.equal(w.startAt.toISOString(), "2026-11-29T00:01:24.000Z");
+  assert.equal(w.doneAt.toISOString(), "2026-11-29T02:27:24.000Z", "start plus the program, not fertig_um");
+  // The washer: clock = program plus wait; start = last update plus wait, done = last update plus clock.
+  const wm = washer({
+    "sensor.wm_operation_state": { state: "Delayed start", attributes: { value: OP("DelayedStart") } },
+    "time.wm_finish_in_relative": { state: "04:46:00", last_updated: lu }, "button.wm_start_programme": "unavailable",
+  });
+  const ws = delayedTimes(wm, sensorsOf(wm, "wm"));
+  assert.equal(ws.startAt.toISOString(), "2026-11-29T00:52:24.000Z");
+  assert.equal(ws.doneAt.toISOString(), "2026-11-29T04:38:24.000Z");
+  // No clock set: nothing to tell.
+  assert.deepEqual(delayedTimes(dwDelay(), sensorsOf(dwDelay(), "dw")), { startAt: null, doneAt: null });
+});

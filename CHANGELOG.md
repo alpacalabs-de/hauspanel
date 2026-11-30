@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.23.0
+
+- **Waste chip**: a pickup that comes from both the sensors and the calendar of Waste Collection Schedule shows once, without the device name in front, and waste sources hidden in HausPanel no longer count.
+- **Volkswagen cars**: the car popup reads the plug from volkswagen_connect's connection state sensor, and it no longer says "not plugged in" when the car has no plug sensor at all.
+- **Delayed start** (*appliance popup*): Home Connect dishwashers and washing machines can be started later right from the popup, and while they wait the popup shows when they start and when they will be done.
+- **People in the header** (*Settings → Home → Header*): a new switch hides the people at the top right.
+- **Fronius Wattpilot** (*wallbox popup*): the popup finds a Wattpilot from the wattpilot integration, with its charge mode (Default, Eco, Next Trip), the charging current and a start and stop button.
+- **Power per room** (*room popup → Customise*): pick a power sensor for a room, like a meter on its fuse, and the room popup shows its power and today's use at the top.
+- **Paket Tracker** (*parcels chip*): parcels from the parcel_tracker integration show up in the parcels chip, and *Only mine* (a personal setting) shows just your own parcels and the ones for everybody.
+- **Outdoor temperature** (*Settings → Calendar and weather*): pick your own temperature sensor for the temperature in the header, the sidebar and the screensaver; the weather still gives icon and forecast.
+- **Devices with a power meter only** show among the room's other devices in the room popup, not under More in this room.
+- **Biggest consumers** (*energy page*): a device that Home Assistant's energy settings list as part of another one is no longer subtracted twice, so "Not measured separately" is right again.
+- **Heating circuit** (*heat pump popup*): with flow and return sensors for the heating circuit, the popup shows the circuit behind the tank, the spread between flow and return, and the circuit's flow in the history.
+- **Nibe heat pumps** (nibe_heatpump, F series with EB101): the heat pump popup finds them by their register numbers, whatever the entities are called.
+- **Hot water button** (*heat pump popup*): starting a hot water charge takes two taps now, like the wallbox charge mode, so a stray tap on a wall tablet doesn't start one.
+- **Room temperature with a sauna** (*room popup → Customise*): a thermostat reading over 50° no longer stands in for the room temperature, and you can pick which thermostat the room popup shows in its ring.
+- **Photos in the screensaver** (*Settings → This screen → Screensaver*): pick a folder or album from Home Assistant's media sources, like Immich, Synology Photos or a network share, and the screensaver shows its photos with clock, weather and events on top.
+- **On now**: a light group that stands in for its hidden lamps shows up under On now, like in the light popup.
+- **Hidden Home Assistant sidebar** (*Settings → This screen*): the Panel layout and the Focus home now show the menu button to open it, like the other layouts.
+- **Camera controls** (*camera popup*): pan and tilt buttons, the floodlight and the siren of the same camera device show up in the camera popup, also when their tiles are hidden in the room.
+- **Columns** (*Settings → This screen → Tile size*): pick a fixed number of columns for this screen, like three room cards side by side. Auto keeps today's behaviour.
+- **Room pictures** (*Settings → Rooms*): a room card can show the picture set on the area in Home Assistant, with a shade over it so the text stays readable. Off until you turn it on.
+- **Moon phase** (*weather popup*): with Home Assistant's Moon integration, the moon in the night sky shows its real phase, with the phase's name.
+- **Person popup** (*tap a person in the header*): shows where the person is, with zone, address and distance from home, and the phone's battery, Wi-Fi, steps and ringer mode from the Companion app. A faint map behind it can be switched on under *Settings → Home → Header*.
+
 ## 1.22.3
 
 - **Christmas popup**: the devices stand in two columns on every screen, not only on a wide one, so a house full of fairy lights fits without scrolling, and all the tiles in a group are the same height even when a long name needs two lines. The tile itself switches now, like every other light in HausPanel — a tap turns it on or off, holding opens the details — and the separate switch on the right is gone.

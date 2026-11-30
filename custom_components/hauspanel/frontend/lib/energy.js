@@ -189,6 +189,16 @@ export function houseUse({ imp = 0, sol = 0, exp = 0, charge = 0, discharge = 0 
   return { use: grid + solar + discharge, grid, solar, battery: discharge, gridToBattery };
 }
 
+/**
+ * "Not measured separately": what the house used minus the devices (kWh). A device that Home Assistant's energy
+ * settings list as part of another one (`included_in_stat`, since HA 2025.4) is already in that one's number, so it
+ * is only taken off when its parent is not in the list itself. [{ id, kwh, parent }]
+ */
+export function notMeasured(use, devices) {
+  const ids = new Set(devices.map((d) => d.id));
+  return use - sum(devices.filter((d) => !(d.parent && d.parent !== d.id && ids.has(d.parent))).map((d) => d.kwh));
+}
+
 function series(raw, id, buckets) {
   const out = new Array(buckets.length).fill(0);
   const idx = new Map(buckets.map((b, i) => [b.getTime(), i]));
@@ -254,6 +264,7 @@ async function loadData(ctx, range, offset) {
     id: d.stat_consumption,
     name: d.name || ctx.hass.states[d.stat_consumption]?.attributes.friendly_name?.replace(/\s*(Energie|Energy|Energieverbrauch|energy consumed)$/i, "") || d.stat_consumption,
     rate: d.stat_rate,
+    parent: d.included_in_stat || null,
     kwh: sum(series(raw, d.stat_consumption, sp.buckets)),
   })).filter((d) => d.kwh > 0.005).sort((a, b) => b.kwh - a.kwh);
   return { src, sp, cur, before, devices, water, waterCur, waterBefore };
@@ -364,7 +375,7 @@ function consumers(ctx, data, mainPrice) {
   const { devices, cur } = data;
   const top = devices.slice(0, 12);
   const max = Math.max(0.001, ...top.map((d) => d.kwh));
-  const rest = cur.use - sum(devices.map((d) => d.kwh));
+  const rest = notMeasured(cur.use, devices);
   const rows = top.map((d) => {
     const live = h("small", { class: "hp-en-live" });
     const row = h("div", { class: "hp-en-row" },

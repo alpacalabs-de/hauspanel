@@ -32,3 +32,10 @@ test("own pages: a new page takes the first icon no page has yet (A60)", async (
   assert.equal(nextPageIcon(all), PAGE_ICONS[0]);
   assert.equal(nextPageIcon([...all, { icon: "mdi:x" }]), PAGE_ICONS[1]);
 });
+
+// #48: the people at the top right can be switched off per screen; on by default, also for older settings.
+test("header: people on by default, a screen setting (not part of the house)", async () => {
+  const { DEFAULT_SETTINGS, HOUSE_KEYS } = await import(LIB + "store.js");
+  assert.equal(DEFAULT_SETTINGS.header.persons, true);
+  assert.equal(HOUSE_KEYS.includes("header"), false);
+});

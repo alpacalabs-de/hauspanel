@@ -1,6 +1,6 @@
 // Layouts and the building blocks they share: home status, scenes, room cards, room view, room menu.
 import { h, icon, formatNumber, formatTime, formatDate, bindTapHold, domainOf, entityName, isUnavailable, memo } from "./util.js";
-import { isOn, roomPresence, roomHasContent, dedupeGroups, countedLights, trackedOf } from "./model.js";
+import { isOn, roomPresence, roomHasContent, dedupeGroups, countedLights, trackedOf, roomClimateTemp, cardPicture } from "./model.js";
 import { createTile, createSeparator, createScenePill } from "./tile.js";
 import { MEDIA, entityIcon, stateText, isShade } from "./domains.js";
 import { sortable } from "./drag.js";
@@ -32,7 +32,7 @@ import { ago, since } from "./popkit.js";
 import { wasteSources, loadPickups, openWaste, whenText } from "./waste.js";
 import { noticesBlock } from "./notices.js";
 import { xmasPrefs, xmasDevices, xmasChipShown, xmasEnabled, openChristmas, xmasOnNowFilter } from "./christmas.js";
-import { hasParcels, incomingParcels, deliveredParcels, parcelChipText, openParcels } from "./parcels.js";
+import { hasParcels, incomingParcels, deliveredParcels, parcelChipText, openParcels, shownParcels } from "./parcels.js";
 import { switchLights } from "./switching.js";
 import { gridRate } from "./energy.js";
 import { modeIds, modesSummary, modesText, openModes } from "./modes.js";
@@ -105,16 +105,15 @@ export function homeLightRooms(ctx) {
  * and the room popup read it. The thermostat only stands in when there is no sensor, which is the
  * case for a room whose only thermometer belongs to a relay or a meter (see isDeviceTemp).
  */
-export function roomTempNum(hass, area) {
+export function roomTempNum(hass, area, pick) {
   const v = Number(hass.states[area.temperature]?.state);
   if (Number.isFinite(v)) return v;
-  const cl = (area.tiles || []).find((id) => domainOf(id) === "climate");
-  const c = cl && Number(hass.states[cl]?.attributes.current_temperature);
-  return Number.isFinite(c) ? c : null;
+  // A thermostat over 50° (a sauna) doesn't stand in; the one picked for the room's ring does (#56).
+  return roomClimateTemp(hass, (area.tiles || []).filter((id) => domainOf(id) === "climate"), pick);
 }
 
 export function roomTemp(ctx, area) {
-  const v = roomTempNum(ctx.hass, area);
+  const v = roomTempNum(ctx.hass, area, ctx.settings?.s?.roomClimate?.[area.id]);
   if (v == null) return "";
   return `${formatNumber(ctx.hass, v, ctx.settings?.s?.tempDecimal ? 1 : 0)}°`;
 }
@@ -205,7 +204,7 @@ export function homeCats(ctx) {
   const hasAgenda = ctx.agenda.calendars().length;
   const today = hasAgenda ? chip("today", "mdi:calendar-blank-outline", t("today"), () => openCalendar(ctx)) : null;
   // Waste: only when a waste calendar is there, and on Home only the day before and on the day of a pickup.
-  const hasWaste = (() => { const w = wasteSources(ctx.hass); return w.calendars.length + w.sensors.length > 0; })();
+  const hasWaste = (() => { const w = wasteSources(ctx.hass, ctx.settings.s.hide); return w.calendars.length + w.sensors.length > 0; })();
   const waste = hasWaste ? chip("waste", "mdi:delete-variant", t("waste"), () => openWaste(ctx, ctx._waste?.list || [])) : null;
   // Parcels: only with a parcel integration, and on Home only while one is coming or just came.
   const parcels = hasParcels(ctx.hass) ? chip("parcels", "mdi:package-variant-closed", t("parcels"), () => openParcels(ctx)) : null;
@@ -241,7 +240,7 @@ export function homeCats(ctx) {
     }
     if (climate) {
       const heating = climates.filter((id) => ["heating", "preheating"].includes(hass.states[id]?.attributes.hvac_action)).length;
-      const temps = m.areas.map((a) => roomTempNum(hass, a)).filter((v) => v != null && v > -25 && v < 60);
+      const temps = m.areas.map((a) => roomTempNum(hass, a, ctx.settings.s.roomClimate?.[a.id])).filter((v) => v != null && v > -25 && v < 60);
       const range = temps.length ? `${formatNumber(hass, Math.min(...temps), 0)}–${formatNumber(hass, Math.max(...temps), 0)}°` : "";
       climate.val.textContent = heating ? t("n_heating", { n: heating }) : range;
       climate.classList.toggle("active", heating > 0);
@@ -288,8 +287,8 @@ export function homeCats(ctx) {
       xmas.classList.toggle("active", n > 0);
     }
     if (parcels) {
-      const coming = incomingParcels(hass);
-      const done = deliveredParcels(hass);
+      const coming = shownParcels(ctx, incomingParcels(hass));
+      const done = shownParcels(ctx, deliveredParcels(hass));
       parcels.hidden = !coming.length && !done.length && !editing;
       parcels.val.textContent = parcelChipText(hass, coming, done) || "–";
       parcels.classList.toggle("active", coming.some((p) => p.status === "out_for_delivery" || p.status === "at_pickup_point"));
@@ -305,13 +304,14 @@ export function homeCats(ctx) {
       today.val.textContent = k ? t("n_events", { n: k }) : t("nothing_today");
     }
     if (waste) {
-      // The pickups are fetched every half hour (and once the day changes), shared by every redraw.
+      // The pickups are fetched every half hour (and once the day changes or the hide rules do), shared by every redraw.
       const c = ctx._waste;
       const day = new Date().toDateString();
-      if (!c || (Date.now() - c.at > 1800e3 || c.day !== day) && !c.loading) {
-        ctx._waste = { ...(c || { list: [] }), at: Date.now(), day, loading: true };
-        loadPickups(hass, (cal, start, end) => hass.callApi("GET", `calendars/${cal}?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`))
-          .then((list) => { ctx._waste = { list, at: Date.now(), day, loading: false }; box.update(ctx.hass); })
+      const hide = JSON.stringify(ctx.settings.s.hide || {});
+      if (!c || (Date.now() - c.at > 1800e3 || c.day !== day || c.hide !== hide) && !c.loading) {
+        ctx._waste = { ...(c || { list: [] }), at: Date.now(), day, hide, loading: true };
+        loadPickups(hass, (cal, start, end) => hass.callApi("GET", `calendars/${cal}?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`), { hide: ctx.settings.s.hide })
+          .then((list) => { ctx._waste = { list, at: Date.now(), day, hide, loading: false }; box.update(ctx.hass); })
           .catch(() => { ctx._waste = { ...ctx._waste, loading: false }; });
       }
       const list = ctx._waste?.list || [];
@@ -453,9 +453,16 @@ function roomCard(ctx, area, container) {
   // Tap opens the room page; holding opens the room at a glance.
   // Tap: the room popup (or the room page, see Settings); holding opens the other one.
   bindTapHold(el, { canStart: () => !ctx.editing, tap: () => ctx.tapRoom(area.id), hold: () => ctx.holdRoom(area.id) });
+  // The picture set on the area in HA behind the card (Settings → Rooms), under a shade so the text stays readable.
+  const pic = ctx.settings?.s?.roomPics ? cardPicture(area.picture) : null;
+  if (pic) {
+    el.classList.add("pic");
+    el.style.setProperty("--hp-room-pic", `url(${JSON.stringify(pic)})`);
+  }
   el.update = (hass) => {
     stats = roomStats(ctx, area);
     el.classList.toggle("lit", stats.lightsOn > 0);
+    el.classList.toggle("idle", !stats.on);
     sub.textContent = onText(stats);
     power.hidden = !stats.lights.length;
     const sig = stats.dotIds.slice(0, 8).map((id) => (isOn(hass.states[id]) ? 1 : 0)).join("");
@@ -1087,25 +1094,32 @@ function powerPill(ctx, d) {
   return el;
 }
 
-/** Lights and sockets that are on right now, and appliances that run, as small pills. */
-export function onNowBlock(ctx) {
-  // Only lights (the 3D printer's too) and sockets meant for switching: no fans, robot settings, sprinklers, screens or helpers.
-  const NOT_A_LAMP = /\bscreen\b|bildschirm|status ?led|indicator/i;
-  const SOCKET = /plug|steckdose|socket|outlet|zwischenstecker|power strip|steckerleiste/i;
-  const HELPER_PLATFORMS = new Set(["browser_mod", "group", "template", "fully_kiosk"]);
+// "On now": only lights (the 3D printer's too) and sockets meant for switching: no fans, robot settings, sprinklers, screens or helpers.
+const NOT_A_LAMP = /\bscreen\b|bildschirm|status ?led|indicator/i;
+const SOCKET = /plug|steckdose|socket|outlet|zwischenstecker|power strip|steckerleiste/i;
+const HELPER_PLATFORMS = new Set(["browser_mod", "group", "template", "fully_kiosk"]);
+
+/**
+ * The lights and sockets that "On now" lists: what is on among the house's devices, plus a light group
+ * that stands in for hidden lamps (it is counted like that on Home and in the light popup, see homeLights).
+ * Such a group stays out while one of its lamps is listed on its own.
+ */
+export function onNowIds(ctx) {
+  const hass = ctx.hass;
   const label = (id) => {
-    const e = ctx.hass.entities?.[id];
-    const dev = e?.device_id ? ctx.hass.devices?.[e.device_id] : null;
-    return `${ctx.hass.states[id]?.attributes.friendly_name || ""} ${id} ${dev?.model || ""} ${dev?.name || ""}`;
+    const e = hass.entities?.[id];
+    const dev = e?.device_id ? hass.devices?.[e.device_id] : null;
+    return `${hass.states[id]?.attributes.friendly_name || ""} ${id} ${dev?.model || ""} ${dev?.name || ""}`;
   };
-  let plugs = new Set();
+  const plugs = foldedPlugs(ctx);
   // Christmas decoration, when the Christmas settings say so (null = keep it).
-  let xmas = null;
-  const ids = () => (plugs = foldedPlugs(ctx), xmas = xmasOnNowFilter(ctx.hass, ctx.settings.s), ctx.model.all).filter((id) => {
+  const xmas = xmasOnNowFilter(hass, ctx.settings.s);
+  const all = ctx.model.all;
+  const base = all.filter((id) => {
     const d = domainOf(id);
-    const st = ctx.hass.states[id];
+    const st = hass.states[id];
     if (!isOn(st)) return false;
-    if (HELPER_PLATFORMS.has(ctx.hass.entities?.[id]?.platform)) return false;
+    if (HELPER_PLATFORMS.has(hass.entities?.[id]?.platform)) return false;
     if (plugs.has(id)) return false;
     if (xmas?.(id)) return false;
     if (d === "light") return !NOT_A_LAMP.test(label(id));
@@ -1115,6 +1129,18 @@ export function onNowBlock(ctx) {
     }
     return false;
   });
+  const listed = new Set(all);
+  const extra = homeLights(ctx).filter((id) => !listed.has(id) && domainOf(id) === "light" && isOn(hass.states[id])
+    && !plugs.has(id) && !xmas?.(id) && !NOT_A_LAMP.test(label(id)));
+  if (!extra.length) return base;
+  const lamps = all.filter((id) => domainOf(id) === "light");
+  const once = new Set(dedupeGroups(hass, [...lamps, ...extra]));
+  return [...base, ...extra.filter((id) => once.has(id))];
+}
+
+/** Lights and sockets that are on right now, and appliances that run, as small pills. */
+export function onNowBlock(ctx) {
+  const ids = () => onNowIds(ctx);
   const count = h("span", { class: "hp-count" });
   const box = h("div", { class: "hp-onnow" });
   const LIMIT = ctx._forceLayout === "phone" || ctx.narrow ? 6 : 8;
@@ -1439,15 +1465,18 @@ function sidePanel(ctx, selected, { allRooms = false } = {}) {
   };
   clock.update(ctx.hass);
   ctx.clocks.push(clock);
+  // The header's left side (with the menu button) is hidden in this layout: the button sits next to the clock here.
+  const menu = ctx.menuButton?.("hp-side-menu");
+  const top = menu ? h("div", { class: "hp-head-row" }, menu, clock) : clock;
   // Rooms tab: the room list below, scrolling on its own, so every room fits.
   if (selected && selected !== "overview") {
     const rooms = roomNav(ctx, selected, { allRooms });
     requestAnimationFrame(() => rooms.querySelector(".hp-nav-item.active")?.scrollIntoView({ block: "nearest" }));
-    return h("aside", { class: "hp-side-panel rooms" }, date, clock, h("div", { class: "hp-side-sep" }), rooms);
+    return h("aside", { class: "hp-side-panel rooms" }, date, top, h("div", { class: "hp-side-sep" }), rooms);
   }
   // With the "Coming up" widget the calendar and reminder buttons would only repeat it.
   const side = { ...SIDE_DEFAULTS, ...(ctx.settings.s.side || {}) };
-  return h("aside", { class: "hp-side-panel" }, date, clock, side.agenda ? null : ctx.agendaButtons(), h("div", { class: "hp-side-sep" }),
+  return h("aside", { class: "hp-side-panel" }, date, top, side.agenda ? null : ctx.agendaButtons(), h("div", { class: "hp-side-sep" }),
     ...sideWidgets(ctx, { statusBlock, roomNav, selected, scenes: () => scenesBlock(ctx, "scenes:home", ctx.allScenes(), t("scenes")), onNow: () => onNowBlock(ctx) }));
 }
 

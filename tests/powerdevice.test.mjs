@@ -159,3 +159,63 @@ test("power device: listed under On now while on, not when off, a short dip stay
   // No setting, nothing listed.
   assert.deepEqual(runningPowerDevices(hass, undefined), []);
 });
+
+// #50: a power sensor picked by hand for a room shows at the top of its room popup.
+const { roomPowerOf, roomPowerCandidates, roomPowerText } = await import(LIB + "powerdevice.js");
+
+function circuits() {
+  const pw = (v, name, unit = "W") => ({ state: String(v), attributes: { device_class: "power", unit_of_measurement: unit, friendly_name: name } });
+  return fakeHass({
+    areas: { office: { area_id: "office", name: "Office" }, upstairs: { area_id: "upstairs", name: "Upstairs" } },
+    devices: { meter: { id: "meter", area_id: "office", name: "Circuit meter" }, plug: { id: "plug", area_id: "upstairs", name: "Plug" } },
+    entities: {
+      "sensor.circuit_office_power": { device_id: "meter" },
+      "sensor.circuit_office_energy": { device_id: "meter" },
+      "sensor.zz_desk_power": { device_id: null, area_id: "office" },
+      "sensor.plug_power": { device_id: "plug" },
+      "sensor.hidden_power": { device_id: "plug", hidden: true },
+      "sensor.off_power": { device_id: "plug", disabled_by: "user" },
+    },
+    states: {
+      "sensor.circuit_office_power": pw(1234, "Circuit office power"),
+      "sensor.circuit_office_energy": { state: "12.5", attributes: { device_class: "energy", unit_of_measurement: "kWh" } },
+      "sensor.zz_desk_power": pw(0.35, "Desk power", "kW"),
+      "sensor.plug_power": pw(5, "A plug power"),
+      "sensor.hidden_power": pw(1, "Hidden power"),
+      "sensor.off_power": pw(1, "Off power"),
+      "sensor.office_temperature": { state: "21", attributes: { device_class: "temperature" } },
+      "sensor.no_registry_power": pw(7, "B loose power"),
+    },
+  });
+}
+
+test("power per room: the room's own power sensors first, then the others, no hidden or disabled ones (#50)", () => {
+  const hass = circuits();
+  assert.deepEqual(roomPowerCandidates(hass, "office"), [
+    { id: "sensor.circuit_office_power", here: true }, { id: "sensor.zz_desk_power", here: true },
+    { id: "sensor.plug_power", here: false }, { id: "sensor.no_registry_power", here: false },
+  ]);
+  // The same sensor may serve another room too (a meter for the whole upstairs).
+  assert.deepEqual(roomPowerCandidates(hass, "upstairs").map((x) => x.id).slice(0, 1), ["sensor.plug_power"]);
+  assert.ok(roomPowerCandidates(hass, "upstairs").some((x) => x.id === "sensor.circuit_office_power"));
+});
+
+test("power per room: the picked sensor, only while it is a power sensor that exists (#50)", () => {
+  const hass = circuits();
+  const pick = { office: "sensor.circuit_office_power", upstairs: "sensor.circuit_office_power", gone: "sensor.nope_power", bad: "sensor.office_temperature" };
+  assert.equal(roomPowerOf(hass, pick, "office"), "sensor.circuit_office_power");
+  assert.equal(roomPowerOf(hass, pick, "upstairs"), "sensor.circuit_office_power");
+  assert.equal(roomPowerOf(hass, pick, "gone"), null);
+  assert.equal(roomPowerOf(hass, pick, "bad"), null);
+  assert.equal(roomPowerOf(hass, pick, "kitchen"), null);
+  assert.equal(roomPowerOf(hass, undefined, "office"), null);
+  assert.ok(HOUSE_KEYS.includes("roomPower"), "a house setting, copied with the house");
+});
+
+test("power per room: power now, and today's use only with an energy sensor on the same device (#50)", () => {
+  const hass = circuits();
+  assert.deepEqual(roomPowerText(hass, "sensor.circuit_office_power", 3.42), { value: "1.23 kW", sub: "Power now · Today 3.4 kWh" });
+  assert.deepEqual(roomPowerText(hass, "sensor.zz_desk_power", null), { value: "350 W", sub: "Power now" });
+  assert.equal(meterSensors(hass, "sensor.circuit_office_power").energy, "sensor.circuit_office_energy");
+  assert.equal(meterSensors(hass, "sensor.zz_desk_power").energy, null, "no device: no today");
+});

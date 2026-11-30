@@ -8,6 +8,7 @@ export const DEFAULT_SETTINGS = {
   calendars: null, // null = all calendars
   todos: null, // null = all lists
   weather: null, // null = first weather entity
+  weatherTemp: null, // own temperature sensor for the weather on top; null = the weather's
   look: {
     cardColor: "snow",
     accent: "sea",
@@ -17,7 +18,7 @@ export const DEFAULT_SETTINGS = {
     frame: true,
     glass: true,
   },
-  header: { date: true, weather: true, agenda: true },
+  header: { date: true, weather: true, agenda: true, persons: true },
   todayCard: true,
   side: { weather: true, agenda: true, status: true, rooms: false }, // left panel of the Sidebar layout
   // Hidden everywhere in HausPanel: single entities, device types, integrations and text rules.
@@ -29,7 +30,7 @@ export const DEFAULT_SETTINGS = {
  * the Security page shows, doorbell, baby monitor, calendars and weather … Copying "the house" from
  * another panel takes these; looks, order and the Home screen stay as they are.
  */
-export const HOUSE_KEYS = ["hide", "secAllow", "doorbell", "baby", "calendars", "todos", "weather", "meters", "maintIgnore", "nightCheck", "sceneConfirm", "energyPick", "notices", "modes", "leaveSkip", "leaveAdd", "uncounted", "windowHeat", "airHint", "hazardHint", "haNotes", "editLock", "editPin", "xmas", "plugPick", "powerDevices"];
+export const HOUSE_KEYS = ["hide", "secAllow", "doorbell", "baby", "calendars", "todos", "weather", "meters", "maintIgnore", "nightCheck", "sceneConfirm", "energyPick", "notices", "modes", "leaveSkip", "leaveAdd", "uncounted", "windowHeat", "airHint", "hazardHint", "haNotes", "editLock", "editPin", "xmas", "plugPick", "powerDevices", "roomPower", "weatherTemp", "roomClimate", "roomPics", "personMap"];
 const houseContainer = (k) => k.startsWith("security:");
 
 /** The settings after taking `from` (another panel's) into `to`: "house" or "all". Neither is changed. */
@@ -54,6 +55,7 @@ export const DEFAULT_DEVICE = {
   layout: "grid",
   tileSize: "auto", // auto = fill the screen; s, c (compact), m, l = fixed size
   tileHeight: "normal", // normal, low, lower (with a fixed tile size)
+  tileCols: "auto", // auto = from the width; 2 to 6 = that many columns (wall tablets only)
   hideSidebar: false,
   camsPerPage: 6, // Security layout
 };

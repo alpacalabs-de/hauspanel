@@ -127,8 +127,14 @@ export class Weather {
     this.onChange();
   }
 
-  /** What the header and screensaver show. */
+  /** What the header and screensaver show: the weather, with the temperature from an own sensor when one is picked. */
   current() {
+    const cur = this.weatherNow();
+    const own = cur && ownTemp(this.ctx.hass, this.ctx.settings.s.weatherTemp);
+    return own ? { ...cur, temperature: own.value, unit: own.unit || cur.unit } : cur;
+  }
+
+  weatherNow() {
     const hass = this.ctx.hass;
     const ent = this.entity();
     const st = ent && hass.states[ent];
@@ -180,6 +186,62 @@ export class Weather {
   }
 }
 
+// Moon phase (A91) from Home Assistant's Moon integration: an enum sensor, platform `moon`, translation_key `phase`
+// (homeassistant/components/moon/sensor.py). State → icon as in the integration's icons.json; the share of the
+// month (0 new, .5 full) draws the shape.
+export const MOON_PHASES = {
+  new_moon: ["mdi:moon-new", 0], waxing_crescent: ["mdi:moon-waxing-crescent", 0.15], first_quarter: ["mdi:moon-first-quarter", 0.25],
+  waxing_gibbous: ["mdi:moon-waxing-gibbous", 0.35], full_moon: ["mdi:moon-full", 0.5], waning_gibbous: ["mdi:moon-waning-gibbous", 0.65],
+  last_quarter: ["mdi:moon-last-quarter", 0.75], waning_crescent: ["mdi:moon-waning-crescent", 0.85],
+};
+
+/** The Moon integration's phase sensor, or null without one. */
+export function moonSensor(hass) {
+  const ents = Object.values(hass.entities || {}).filter((e) => e.platform === "moon" && e.entity_id?.startsWith("sensor.") && !e.disabled_by && hass.states[e.entity_id]);
+  return (ents.find((e) => e.translation_key === "phase") || ents[0])?.entity_id || null;
+}
+
+/** The moon now: { id, phase, icon, share }, or null without the integration or with a state it doesn't know. */
+export function moonPhase(hass) {
+  const id = moonSensor(hass);
+  const phase = id && hass.states[id].state;
+  const p = MOON_PHASES[phase];
+  return p ? { id, phase, icon: p[0], share: p[1] } : null;
+}
+
+/**
+ * The lit part of the moon as an SVG path in a box of 2r (northern sky: waxing lit on the right). Empty for a new
+ * moon. The terminator is half an ellipse, its width cos(2π·share) of the radius.
+ */
+export function moonPath(share, r = 20) {
+  const s = ((share % 1) + 1) % 1;
+  if (Math.abs(s) < 0.01 || Math.abs(s - 1) < 0.01) return "";
+  const c = r;
+  if (Math.abs(s - 0.5) < 0.01) return `M${c} 0A${r} ${r} 0 1 1 ${c} ${2 * r}A${r} ${r} 0 1 1 ${c} 0Z`;
+  const waxing = s < 0.5;
+  const k = Math.cos(2 * Math.PI * s);
+  const rx = Math.round(Math.abs(k) * r * 100) / 100;
+  const outer = waxing ? 1 : 0;
+  const term = waxing ? (k > 0 ? 0 : 1) : (k > 0 ? 1 : 0);
+  return `M${c} 0A${r} ${r} 0 0 ${outer} ${c} ${2 * r}A${rx} ${r} 0 0 ${term} ${c} 0Z`;
+}
+
+/** Temperature sensors to pick for the weather's temperature, by name; device-internal ones (diagnostic) are left out. */
+export function tempSensors(hass) {
+  const name = (id) => hass.states[id].attributes.friendly_name || id;
+  return Object.keys(hass.states).filter((id) => id.startsWith("sensor.") && hass.states[id].attributes.device_class === "temperature"
+    && !hass.entities?.[id]?.entity_category && !hass.entities?.[id]?.disabled_by)
+    .sort((a, b) => name(a).localeCompare(name(b)));
+}
+
+/** The picked temperature sensor's reading, or null when none is picked or it has nothing to say (then the weather's counts). */
+export function ownTemp(hass, id) {
+  const st = id && hass.states[id];
+  if (!st || st.state === "" || st.state === "unavailable" || st.state === "unknown") return null;
+  const v = Number(st.state);
+  return Number.isFinite(v) ? { value: v, unit: st.attributes.unit_of_measurement || null } : null;
+}
+
 export function weatherChip(ctx) {
   const ic = icon("mdi:weather-partly-cloudy");
   const temp = h("span", {});
@@ -212,14 +274,17 @@ export function openWeather(ctx) {
     const now = new Date();
     const sunUp = sun.up != null ? sun.up : sun.rise && sun.set ? now >= sun.rise && now <= sun.set : null;
     const nextSun = sunUp == null ? null : sunUp ? ["mdi:weather-sunset-down", sun.set] : ["mdi:weather-sunset-up", sun.rise];
+    // At night the moon's phase (Moon integration), named in HA's language, in place of the humidity.
+    const moon = isNight(sun, now) ? moonPhase(hass) : null;
     const facts = [
       c.apparent != null ? ["mdi:thermometer", n(c.apparent), t("feels_like")] : null,
-      c.humidity != null ? ["mdi:water-percent", `${formatNumber(hass, c.humidity, 0)} %`, t("humidity")] : null,
+      moon ? [moon.icon, hass.formatEntityState?.(hass.states[moon.id]) || moon.phase, t("moon_phase"), "moonfact"]
+        : c.humidity != null ? ["mdi:water-percent", `${formatNumber(hass, c.humidity, 0)} %`, t("humidity")] : null,
       c.wind ? ["mdi:weather-windy", c.wind, t("wind")] : null,
       nextSun ? [nextSun[0], formatTime(hass, nextSun[1]), sunUp ? t("sunset") : t("sunrise")] : null,
     ].filter(Boolean).slice(0, 4);
-    const sky = skyHero(c, sun, n);
-    if (facts.length) sky.append(h("div", { class: "hp-wx-facts" }, facts.map(([ic, v, l]) => h("div", {}, icon(ic), h("b", {}, v), h("small", {}, l)))));
+    const sky = skyHero(c, sun, n, moon, hass.config?.latitude < 0);
+    if (facts.length) sky.append(h("div", { class: "hp-wx-facts" }, facts.map(([ic, v, l, cls]) => h("div", { class: cls || "" }, icon(ic), h("b", {}, v), h("small", {}, l)))));
     sheet.body.append(sky);
     const hourly = ctx.weather.hourly.slice(0, 24);
     if (hourly.length > 2) sheet.body.append(h("div", { class: "hp-wx-card" }, h("div", { class: "hp-wx-cardhead" }, t("next_hours")), hourCurve(hass, hourly, n)));
@@ -264,16 +329,30 @@ const sv = (tag, attrs = {}) => {
   return el;
 };
 
+const isNight = (sun, now = new Date()) =>
+  sun.up != null ? !sun.up : sun.rise && sun.set ? now < sun.rise || now > sun.set : now.getHours() < 7 || now.getHours() >= 19;
+
+/** The moon in its phase: a faint whole disk, the lit part over it (mirrored in the southern sky). */
+function moonEl(moon, south) {
+  const svg = sv("svg", { viewBox: "0 0 40 40", class: south ? "south" : "" });
+  svg.append(sv("circle", { cx: 20, cy: 20, r: 19.5, class: "dark" }));
+  const d = moonPath(moon.share, 20);
+  if (d) svg.append(sv("path", { d, class: "lit" }));
+  const el = h("div", { class: `moon phase ${moon.phase}` });
+  el.append(svg);
+  return el;
+}
+
 /** The sky as it is now: day or night, clouds drifting, rain or snow falling, a flash for thunder. */
-function skyHero(c, sun, n) {
+function skyHero(c, sun, n, moon = null, south = false) {
   const now = new Date();
-  const night = sun.up != null ? !sun.up : sun.rise && sun.set ? now < sun.rise || now > sun.set : now.getHours() < 7 || now.getHours() >= 19;
+  const night = isNight(sun, now);
   const cond = c.condition || "cloudy";
   const kind = /lightning/.test(cond) ? "storm" : /snow|hail/.test(cond) ? "snow" : /rain|pouring/.test(cond) ? "rain"
     : /fog/.test(cond) ? "fog" : /cloudy|partly/.test(cond) ? (cond === "partlycloudy" ? "partly" : "cloudy") : "clear";
   const sky = h("div", { class: `hp-wx-sky ${night ? "night" : "day"} ${kind}` });
   if (night) sky.append(h("div", { class: "stars" }, ...Array.from({ length: 26 }, (_, i) => h("i", { style: { left: `${(i * 37) % 100}%`, top: `${(i * 23) % 55}%`, "--d": `${(i % 5) * 0.7}s` } }))));
-  if (kind === "clear" || kind === "partly") sky.append(h("div", { class: night ? "moon" : "sun" }));
+  if (kind === "clear" || kind === "partly") sky.append(night && moon ? moonEl(moon, south) : h("div", { class: night ? "moon" : "sun" }));
   if (kind !== "clear") {
     const n2 = kind === "partly" ? 2 : 4;
     for (let i = 0; i < n2; i++) sky.append(h("div", { class: "cloud", style: { top: `${8 + i * 13}%`, "--s": `${38 + i * 9}s`, "--o": `${-i * 11}s`, "--w": `${130 + (i % 2) * 60}px` } }));

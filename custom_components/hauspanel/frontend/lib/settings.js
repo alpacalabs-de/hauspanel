@@ -20,11 +20,14 @@ import { batteryKey, batteryName, socSensors, deviceSoc } from "./battery.js";
 import { meterSensors, deviceName } from "./usage.js";
 import { doorbells, bellCameras, openers, bellEnabled, bellCamera, bellOpener, ringNow } from "./doorbell.js";
 import { SAVER_MINUTES, saverLayout } from "./screensaver.js";
+import { PHOTO_EVERY, PHOTO_ORDERS, photoEvery, openPhotoPicker } from "./photos.js";
 import { camModes } from "./nightview.js";
 import { openDiagnostics } from "./diagnostics.js";
 import { lockMode, choosePin } from "./editlock.js";
 import { xmasPrefs, xmasDevices, xmasEnabled, openXmasEdit, openChristmas, openXmasIntro, seasonStart, seasonEnd } from "./christmas.js";
 import { modeIds, openModesEdit } from "./modes.js";
+import { parcelsHaveOwners } from "./parcels.js";
+import { tempSensors } from "./weather.js";
 
 /** Soft surface of lit cards. */
 export const CARD_COLORS = {
@@ -185,7 +188,36 @@ export function openSettings(ctx) {
       const dim = row(t("saver_dim"), toggleSwitch(dev.saverDim !== false, () => { S.setDevice("saverDim", dev.saverDim === false); draw(); }), t("saver_dim_hint"));
       const tryBtn = h("button", { class: "hp-chip" }, icon("mdi:clock-outline"), t("saver_try"));
       tryBtn.addEventListener("click", () => ctx._saver?.tryNow());
-      return [pick, dim, row(t("saver_preview"), tryBtn)];
+      // Photos from a folder or album of Home Assistant's media sources, picked in a small browser.
+      const chosen = dev.saverPhotos;
+      const pickBtn = h("button", { class: "hp-chip" }, icon("mdi:image-multiple-outline"), h("span", {}, chosen ? dev.saverPhotosName || t("photos_folder") : t("photos_choose")));
+      pickBtn.addEventListener("click", () => openPhotoPicker(ctx, ({ id, title }) => {
+        S.setDevice("saverPhotosName", title);
+        S.setDevice("saverPhotos", id);
+        draw();
+      }));
+      const photoCtl = h("div", { class: "hp-set-chips" }, pickBtn);
+      if (chosen) {
+        const off = h("button", { class: "hp-chip", "aria-label": t("remove") }, icon("mdi:close"));
+        off.addEventListener("click", () => { S.setDevice("saverPhotos", null); S.setDevice("saverPhotosName", null); draw(); });
+        photoCtl.append(off);
+      }
+      const rows = [pick, row(t("photos"), photoCtl, t("photos_hint"))];
+      if (chosen) {
+        const every = photoEvery(dev);
+        rows.push(row(t("photos_every"), h("div", { class: "hp-seg" }, PHOTO_EVERY.map((n) => {
+          const b = h("button", { class: every === n ? "active" : "" }, n < 60 ? t("photos_sec", { n }) : t("saver_min", { n: n / 60 }));
+          b.addEventListener("click", () => { S.setDevice("saverPhotoEvery", n); draw(); });
+          return b;
+        }))));
+        const order = dev.saverPhotoOrder === "newest" ? "newest" : "random";
+        rows.push(row(t("photos_order"), h("div", { class: "hp-seg" }, PHOTO_ORDERS.map((v) => {
+          const b = h("button", { class: order === v ? "active" : "" }, t(`photos_${v}`));
+          b.addEventListener("click", () => { S.setDevice("saverPhotoOrder", v); draw(); });
+          return b;
+        }))));
+      }
+      return [...rows, dim, row(t("saver_preview"), tryBtn)];
     };
     // Night view (wall layouts only): at night this tablet turns into a security screen.
     const nightRows = () => {
@@ -309,8 +341,14 @@ export function openSettings(ctx) {
           b.addEventListener("click", () => { S.setDevice("tileHeight", k); draw(); });
           return b;
         }));
+        const cols = h("div", { class: "hp-seg" }, ["auto", "2", "3", "4", "5", "6"].map((k) => {
+          const b = h("button", { class: String(dev.tileCols || "auto") === k ? "active" : "" }, k === "auto" ? t("cols_auto") : k);
+          b.addEventListener("click", () => { S.setDevice("tileCols", k); draw(); });
+          return b;
+        }));
         add("device", section(t("tile_size"), sizes, h("p", { class: "hp-muted small" }, t("tile_size_hint")),
-          heights ? row(t("tile_height"), heights, t("tile_height_hint")) : null));
+          heights ? row(t("tile_height"), heights, t("tile_height_hint")) : null,
+          row(t("tile_cols"), cols, t("tile_cols_hint"))));
       }
       if (dev.layout === "sidebar") {
         const side = { ...SIDE_DEFAULTS, ...(s.side || {}) };
@@ -412,6 +450,8 @@ export function openSettings(ctx) {
     const headerSection = section(t("header"),
       row(t("show_date"), tog(["header", "date"], s.header.date)),
       row(t("show_weather"), tog(["header", "weather"], s.header.weather)),
+      row(t("show_persons"), tog(["header", "persons"], s.header.persons !== false)),
+      row(t("pe_map"), tog(["personMap"], !!s.personMap), t("pe_map_hint")),
       kind === "main" ? row(t("show_agenda"), tog(["header", "agenda"], s.header.agenda)) : null,
       kind !== "security" ? row(t("today_card"), tog(["todayCard"], s.todayCard), t("today_card_hint")) : null);
     if (kind === "security") add("home", headerSection);
@@ -435,6 +475,10 @@ export function openSettings(ctx) {
               draw();
             })), picked.length ? t("n_devices", { n: picked.length }) : t("modes_empty"));
         })(),
+        // Parcels: "Only mine" is a choice of each person, and only there when a parcel says whom it belongs to.
+        cats.parcels && parcelsHaveOwners(ctx.hass) ? h("div", { class: "hp-set-row" }, h("div", { class: "hp-set-label" },
+          h("span", {}, icon("mdi:package-variant-closed"), " ", t("parcels_mine"), " ", h("span", { class: "hp-set-own" }, t("only_you"))), h("small", {}, t("parcels_mine_hint"))),
+          toggleSwitch(!!ctx.prefs?.parcelsMine, () => { setPref(ctx, "parcelsMine", !ctx.prefs?.parcelsMine); draw(); ctx.rerender?.(); })) : null,
         // What the energy chip shows: the grid, or the whole house (grid, solar and battery together).
         cats.energy ? row(t("energy_chip_shows"), h("div", { class: "hp-seg" }, [["grid", t("grid")], ["house", t("ef_house")]].map(([v, label]) => {
           const b = h("button", { class: (s.energyChip === "house" ? "house" : "grid") === v ? "active" : "" }, label);
@@ -514,6 +558,10 @@ export function openSettings(ctx) {
           b.addEventListener("click", () => { S.update((x) => { x.roomNames = v; }); draw(); });
           return b;
         })), t("room_names_hint")),
+        row(t("room_pics"), toggleSwitch(!!s.roomPics, () => {
+          S.update((x) => { x.roomPics = !x.roomPics; });
+          draw();
+        }), t("room_pics_hint")),
         row(t("temp_decimal"), toggleSwitch(!!s.tempDecimal, () => {
           S.update((x) => { x.tempDecimal = !x.tempDecimal; });
           draw();
@@ -695,7 +743,16 @@ export function openSettings(ctx) {
         section(t("calendars"), pickList(ctx.model.calendars, "calendars")),
         section(t("reminder_lists"), pickList(ctx.model.todos, "todos")));
     }
-    add("agenda", section(t("weather"), row(t("weather_source"), wsel)));
+    // The temperature on top can come from an own sensor outside; icon and forecast stay with the weather.
+    const temps = tempSensors(ctx.hass);
+    if (s.weatherTemp && !temps.includes(s.weatherTemp)) temps.unshift(s.weatherTemp);
+    const tsel = h("select", { class: "hp-select" }, h("option", { value: "" }, t("weather_temp_auto")),
+      temps.map((id) => h("option", { value: id }, ctx.hass.states[id]?.attributes.friendly_name || id)));
+    tsel.value = s.weatherTemp || "";
+    tsel.addEventListener("change", () => { S.update((x) => { x.weatherTemp = tsel.value || null; }); ctx.rerender?.(); });
+    const trow = row(t("weather_temp"), tsel, t("weather_temp_hint"));
+    trow.classList.add("stack"); // the hint is long: the choice goes below it, full width
+    add("agenda", section(t("weather"), row(t("weather_source"), wsel), trow));
 
     // Navigation and own pages
     const pages = h("div", {});

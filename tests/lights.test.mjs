@@ -131,3 +131,43 @@ test("a light marked not counted stays out of Home's count", () => {
   const c = homeCtx(hass, [area("living", ["light.word_clock", "light.ceiling"])], { uncounted: { "light.word_clock": true } });
   assert.deepEqual(homeLights(c), ["light.ceiling"]);
 });
+
+// A84 (#57): "On now" lists a light group that stands in for hidden lamps, like the light popup counts it.
+const { onNowIds } = await import(LIB + "layouts.js");
+const onNowCtx = (hass, rooms, all, s = {}) => ({ ...homeCtx(hass, rooms, s), model: { all } });
+
+test("On now: a group for hidden lamps is in, other helpers stay out", () => {
+  const hass = fakeHass({
+    states: {
+      "light.attic_all": group(["light.attic_a", "light.attic_b"]), "light.attic_a": "on", "light.attic_b": "on",
+      "light.ceiling": "on", "light.tpl": "on", "light.kiosk_screen": "on", "light.bm": "on", "light.helper_group": group(["light.ceiling"]),
+      "switch.desk_plug": "on",
+    },
+    entities: {
+      "light.attic_all": { platform: "group" }, "light.helper_group": { platform: "group" },
+      "light.tpl": { platform: "template" }, "light.bm": { platform: "browser_mod" },
+    },
+  });
+  // The attic's lamps are hidden (not in model.all); its group is the attic's tile.
+  const rooms = [area("attic", ["light.attic_all"]), area("kitchen", ["light.ceiling", "light.tpl"])];
+  const all = ["light.ceiling", "light.tpl", "light.kiosk_screen", "light.bm", "light.helper_group", "switch.desk_plug"];
+  assert.deepEqual(onNowIds(onNowCtx(hass, rooms, all)), ["light.ceiling", "switch.desk_plug", "light.attic_all"]);
+});
+
+test("On now: a group next to one of its own lamps stays out, an off group too", () => {
+  const hass = fakeHass({
+    states: { "light.down": group(["light.ceiling", "light.desk"]), "light.ceiling": "on", "light.desk": "on" },
+    entities: { "light.down": { platform: "group" } },
+  });
+  // The desk lamp is hidden, the ceiling lamp is not: the ceiling lamp is listed, the group would show it twice.
+  const c = onNowCtx(hass, [area("hall", ["light.down"]), area("kitchen", ["light.ceiling"])], ["light.ceiling"]);
+  assert.deepEqual(onNowIds(c), ["light.ceiling"]);
+  // A lamp marked "not counted" is still listed on its own, so its group stays out as well.
+  const marked = onNowCtx(hass, [area("hall", ["light.down"]), area("kitchen", ["light.ceiling"])], ["light.ceiling"], { uncounted: { "light.ceiling": true } });
+  assert.deepEqual(onNowIds(marked), ["light.ceiling"]);
+  const off = fakeHass({
+    states: { "light.attic_all": group(["light.attic_a"], "off"), "light.attic_a": "off" },
+    entities: { "light.attic_all": { platform: "group" } },
+  });
+  assert.deepEqual(onNowIds(onNowCtx(off, [area("attic", ["light.attic_all"])], [])), []);
+});

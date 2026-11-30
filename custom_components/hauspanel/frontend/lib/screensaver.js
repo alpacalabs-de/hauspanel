@@ -3,6 +3,7 @@
 import { h, icon, formatTime, formatDate, formatNumber } from "./util.js";
 import { WEATHER_ICONS } from "./domains.js";
 import { t } from "./i18n.js";
+import { photoFrame } from "./photos.js";
 
 /** Minutes to choose from in Settings → This screen (0 = off). */
 export const SAVER_MINUTES = [0, 2, 5, 15, 30];
@@ -18,6 +19,9 @@ export function isNight(hass, now = new Date()) {
 
 /** Layouts that get a screensaver: the wall layouts, not the phone and not the security screen (it has its own). */
 export const saverLayout = (layout) => !["phone", "security"].includes(layout);
+
+/** Photos only when a folder is picked, and not at night while the screensaver is dimmed (then just the dark clock). */
+export const saverPhotosOn = (dev, night) => !!dev?.saverPhotos && !(night && dev.saverDim !== false);
 
 /** Whether the screensaver should come up now. */
 export function saverDue({ minutes, idleSec, layout, sheets = 0, editing = false, hidden = false }) {
@@ -46,6 +50,7 @@ export function screensaver(ctx, root) {
   const weather = h("div", { class: "hp-saver-weather" });
   const events = h("div", { class: "hp-saver-events" });
   const box = h("div", { class: "hp-saver-box" }, time, date, weather, events);
+  const photos = photoFrame(ctx);
 
   const minutes = () => Number(ctx.settings.device.saver) || 0;
 
@@ -72,15 +77,24 @@ export function screensaver(ctx, root) {
     events.replaceChildren(...list.map((e) => h("div", { class: "hp-saver-ev" },
       h("span", {}, e.allDay ? t("all_day") : formatTime(hass, e.start)), h("b", {}, e.summary))));
 
-    // Moves a little every minute so nothing burns into the screen.
-    box.style.transform = `translate(${Math.round((Math.random() - 0.5) * 24)}vw, ${Math.round((Math.random() - 0.5) * 20)}vh)`;
-    el?.classList.toggle("night", ctx.settings.device.saverDim !== false && isNight(hass, now));
+    const dev = ctx.settings.device;
+    const night = isNight(hass, now);
+    const withPhotos = saverPhotosOn(dev, night);
+    if (el && withPhotos !== el.classList.contains("photos")) {
+      el.classList.toggle("photos", withPhotos);
+      if (withPhotos) photos.start();
+      else photos.stop();
+    }
+    // Moves a little every minute so nothing burns into the screen (over photos only a little, in its corner).
+    const [mx, my] = withPhotos ? [4, 3] : [24, 20];
+    box.style.transform = `translate(${Math.round((Math.random() - 0.5) * mx)}vw, ${Math.round((Math.random() - 0.5) * my)}vh)`;
+    el?.classList.toggle("night", dev.saverDim !== false && night);
   };
 
   const show = (force = false) => {
     forced = force;
     if (el) return;
-    el = h("div", { class: "hp-saver", role: "button", "aria-label": t("saver_wake") }, box);
+    el = h("div", { class: "hp-saver", role: "button", "aria-label": t("saver_wake") }, photos.el, box);
     // The tap that wakes the screen only wakes it: it doesn't reach the tile underneath.
     const wake = (e) => { e.preventDefault(); e.stopPropagation(); hide(); };
     el.addEventListener("pointerdown", wake);
@@ -96,6 +110,7 @@ export function screensaver(ctx, root) {
     if (!el) return;
     const old = el;
     el = null;
+    photos.stop();
     old.remove();
   };
 
@@ -108,6 +123,7 @@ export function screensaver(ctx, root) {
         if (!forced && (ctx.sheets.size || !saverLayout(ctx.layout) || !minutes() || ctx._night?.blocksSaver())) return hide();
         const m = new Date().getMinutes();
         if (m !== lastMin) { lastMin = m; fill(); }
+        photos.tick();
         return;
       }
       idle++;

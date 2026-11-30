@@ -4,6 +4,8 @@ import { h, icon, formatTime } from "./util.js";
 import { openMoreInfo } from "./domains.js";
 import { openSheet, plugPickDialog } from "./dialogs.js";
 import { watts, formatWatts, usageBlock, plugEntityFor, applianceSlots, applianceState, applianceLeft } from "./usage.js";
+import { btn, twoTap } from "./popkit.js";
+import { leftText } from "./timers.js";
 import { t } from "./i18n.js";
 
 const RUN = new Set(["running", "run", "starting", "ending", "läuft", "active", "washing", "drying", "spinning", "rinsing"]);
@@ -79,6 +81,97 @@ function stateLabel(r) {
   if (r.phase === "done") return r.raw === "anti_wrinkle" ? t("app_anti_wrinkle") : r.raw === "clean" ? t("app_clean") : t("app_finished");
   if (r.phase === "later") return t("starts_later");
   return r.raw === "ready" || r.raw === "idle" ? t("app_ready") : t("off");
+}
+
+// ---- delayed start (Home Connect NG, #41)
+
+/** "01:30:00" (a time entity's state) → seconds, else null. */
+export function hmsSeconds(v) {
+  const m = /^(\d{1,2}):(\d\d)(?::(\d\d))?$/.exec(String(v ?? "").trim());
+  return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3] || 0) : null;
+}
+
+/** Seconds → "HH:MM:SS" for time.set_value; a clock holds at most a second short of a day. */
+export function hms(sec) {
+  const v = Math.max(0, Math.min(Math.round(sec), 24 * 3600 - 1));
+  const p = (n) => String(n).padStart(2, "0");
+  return `${p(Math.floor(v / 3600))}:${p(Math.floor((v % 3600) / 60))}:${p(v % 60)}`;
+}
+
+export const DELAY_STEP = 30;
+export const DELAY_MAX = 24 * 60;
+
+/** The program's whole length in minutes: the estimated total, else the time left it shows while ready or waiting, else the finish-in clock. */
+export function programMinutes(hass, s) {
+  const tot = minutes(hass, s.progtime);
+  if (tot > 0) return tot;
+  const rem = minutes(hass, s.remaining);
+  if (rem > 0) return rem;
+  const fin = s.finishin && hmsSeconds(hass.states[s.finishin]?.state);
+  return fin > 0 ? fin / 60 : null;
+}
+
+/**
+ * Can the appliance be started later from here? "start" (a dishwasher's start-in clock), "finish" (a washer's
+ * finish-in clock) or null. Only when it is ready, the start button is there and not unavailable (a button
+ * never pressed is "unknown", that is fine) and remote start is not off (a washer's stays unavailable and
+ * starts anyway).
+ */
+export function delayKind(hass, s) {
+  const kind = s.startin ? "start" : s.finishin ? "finish" : null;
+  if (!kind || !s.startbtn || applianceState(hass.states[s.state]) !== "ready") return null;
+  const b = hass.states[s.startbtn];
+  if (!b || b.state === "unavailable" || !hass.states[kind === "start" ? s.startin : s.finishin]) return null;
+  if (s.remote && hass.states[s.remote]?.state === "off") return null;
+  if (kind === "finish" && !(delayMax(kind, programMinutes(hass, s)) >= DELAY_STEP)) return null;
+  return kind;
+}
+
+/** The most a delay can be: a day for the start-in clock; for finish-in, a day minus the program, in whole steps. */
+export function delayMax(kind, dur) {
+  if (kind === "start") return DELAY_MAX;
+  if (!(dur > 0)) return 0;
+  return Math.floor((DELAY_MAX - dur) / DELAY_STEP) * DELAY_STEP;
+}
+
+/** The next delay in 30-minute steps (like customStep in timers.js), between one step and `max`. */
+export function delayStep(min, dir, max = DELAY_MAX) {
+  const q = dir > 0 ? Math.floor(min / DELAY_STEP) + 1 : Math.ceil(min / DELAY_STEP) - 1;
+  return Math.min(max, Math.max(DELAY_STEP, q * DELAY_STEP));
+}
+
+/**
+ * A delay of `d` minutes: what the clock is set to and when the machine starts and is done. The start-in
+ * clock takes the delay, the finish-in clock the delay plus the program (never less than the program).
+ */
+export function delayPlan(kind, d, dur, now = Date.now()) {
+  const startAt = new Date(now + d * 60000);
+  const doneAt = dur > 0 ? new Date(startAt.getTime() + dur * 60000) : null;
+  const value = hms((kind === "finish" ? d + (dur || 0) : d) * 60);
+  return { value, startAt, doneAt };
+}
+
+/**
+ * While it waits: when it starts and when it is done (Dates, null when not known). Both clocks count down
+ * once a minute, so the moment of their last update plus their value stays the same. Home Connect's own
+ * end time ignores the wait and is not used.
+ */
+export function delayedTimes(hass, s) {
+  const read = (id) => {
+    const st = id && hass.states[id];
+    const v = hmsSeconds(st?.state);
+    const at = Date.parse(st?.last_updated || st?.last_changed);
+    return v > 0 && Number.isFinite(at) ? at + v * 1000 : null;
+  };
+  const dur = programMinutes(hass, s);
+  const start = read(s.startin);
+  if (start) return { startAt: new Date(start), doneAt: dur > 0 ? new Date(start + dur * 60000) : null };
+  const done = read(s.finishin);
+  if (done) {
+    const tot = minutes(hass, s.progtime);
+    return { startAt: tot > 0 ? new Date(done - tot * 60000) : null, doneAt: new Date(done) };
+  }
+  return { startAt: null, doneAt: null };
 }
 
 /** An open door: a binary_sensor that is on, or a sensor saying open. */
@@ -236,6 +329,46 @@ export function openAppliance(ctx, dev, { plug } = {}) {
   const plugBtn = plug && plug.startsWith("switch.") ? h("button", { class: "hp-btn ghost" }, icon("mdi:power-socket-de"), t("app_socket")) : null;
   actions.append(...[unloadBtn, plugBtn, more].filter(Boolean));
   // Another socket (one outlet of a power strip) by hand.
+  // Start later (Home Connect NG): pick when, then two taps set the clock and press start.
+  let delay = 2 * DELAY_STEP;
+  const dLess = h("button", { class: "hp-round small", "aria-label": t("timer_less") }, icon("mdi:minus"));
+  const dMore = h("button", { class: "hp-round small", "aria-label": t("timer_more") }, icon("mdi:plus"));
+  const dLabel = h("small");
+  const dVal = h("b", { "aria-live": "polite" });
+  const dSub = h("small");
+  const dGo = twoTap(btn("mdi:clock-start", t("app_start_later"), "primary"), async () => {
+    const kind = delayKind(ctx.hass, s);
+    if (!kind) return;
+    const plan = delayPlan(kind, delay, programMinutes(ctx.hass, s));
+    dGo.disabled = true;
+    try {
+      await ctx.hass.callService("time", "set_value", { entity_id: kind === "start" ? s.startin : s.finishin, time: plan.value });
+      await ctx.hass.callService("button", "press", { entity_id: s.startbtn });
+    } catch { /* Home Connect says why in its own log; the popup shows what the machine does */ }
+    dGo.disabled = false;
+  });
+  const delayBox = h("div", { class: "hp-app-delay" },
+    h("div", { class: "hp-app-delay-pick" }, dLess, h("div", { class: "hp-app-delay-val" }, dLabel, dVal, dSub), dMore), dGo);
+  delayBox.hidden = true;
+  const drawDelay = (hs) => {
+    const kind = delayKind(hs, s);
+    delayBox.hidden = !kind;
+    if (!kind) return;
+    const dur = programMinutes(hs, s);
+    const max = delayMax(kind, dur);
+    delay = Math.min(max, Math.max(DELAY_STEP, delay));
+    const plan = delayPlan(kind, delay, dur);
+    dLess.disabled = delay <= DELAY_STEP;
+    dMore.disabled = delay >= max;
+    dLabel.textContent = t(kind === "start" ? "app_start_at" : "app_finish_at");
+    dVal.textContent = clock(hs, kind === "start" ? plan.startAt : plan.doneAt);
+    dSub.textContent = [kind === "start" ? t("app_in_left", { left: leftText(delay) }) : null,
+      kind === "start" && plan.doneAt ? t("app_done_at", { time: clock(hs, plan.doneAt) }) : null,
+      kind === "finish" ? t("app_starts_at", { time: clock(hs, plan.startAt) }) : null].filter(Boolean).join(" · ");
+  };
+  dLess.addEventListener("click", () => { delay = delayStep(delay, -1, delayMax(delayKind(ctx.hass, s), programMinutes(ctx.hass, s))); drawDelay(ctx.hass); });
+  dMore.addEventListener("click", () => { delay = delayStep(delay, 1, delayMax(delayKind(ctx.hass, s), programMinutes(ctx.hass, s))); drawDelay(ctx.hass); });
+
   const pickBtn = h("button", { class: "hp-chip small" }, icon("mdi:power-plug-outline"), t("app_socket_pick"));
   const pickRow = h("div", { class: "hp-plug-pick" }, pickBtn);
 
@@ -252,7 +385,7 @@ export function openAppliance(ctx, dev, { plug } = {}) {
     sheet.close();
     plugPickDialog(ctx, dev, plug?.startsWith("switch.") ? plug : null, () => openAppliance(ctx, dev));
   });
-  sheet.body.append(...[hero, stats, chart, usage, hints, runs, actions, pickRow].filter(Boolean));
+  sheet.body.append(...[hero, delayBox, stats, chart, usage, hints, runs, actions, pickRow].filter(Boolean));
   if (usage) sheet.updaters.push((hs) => usage.update(hs));
 
   let wasActive = null;
@@ -281,9 +414,12 @@ export function openAppliance(ctx, dev, { plug } = {}) {
     status.dataset.phase = r.phase;
     prog.replaceChildren(...[r.program, r.step].filter(Boolean).map((x, i) => h("span", { class: i ? "step" : "" }, x)));
     prog.hidden = !prog.childElementCount;
+    const wait = r.phase === "later" ? delayedTimes(hs, s) : null;
     eta.textContent = r.active && r.left != null ? t("app_done_at", { time: clock(hs, new Date(Date.now() + r.left * 60000)) })
-      : r.phase === "done" ? t("app_take_out") : r.active ? t("app_no_eta") : "";
+      : r.phase === "done" ? t("app_take_out") : r.active ? t("app_no_eta")
+        : wait ? [wait.startAt && t("app_starts_at", { time: clock(hs, wait.startAt) }), wait.doneAt && t("app_done_at", { time: clock(hs, wait.doneAt) })].filter(Boolean).join(" · ") : "";
     eta.hidden = !eta.textContent;
+    drawDelay(hs);
     sPow.v.textContent = r.power != null ? formatWatts(hs, r.power) : "–";
     sPow.hidden = !s.power || !!usage;
     sTime.v.textContent = r.elapsed != null ? `${Math.round(r.elapsed)} min` : "–";

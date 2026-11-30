@@ -52,3 +52,60 @@ test("today's events: what is over drops out, all-day first, at most three", () 
   assert.deepEqual(list.map((e) => e.summary), ["Birthday Anna", "Running now", "Lunch"]);
   assert.deepEqual(saverEvents(undefined, now), []);
 });
+
+// Photos in the screensaver (A83, #54): which items of a media folder count, their order, the next one, and night.
+const { isPhoto, photoList, photoOrder, nextPhoto, photoEvery } = await import(LIB + "photos.js");
+const { saverPhotosOn } = await import(LIB + "screensaver.js");
+
+const item = (title, type, extra = {}) => ({ title, media_class: type.startsWith("image/") ? "image" : "video", media_content_type: type,
+  media_content_id: `media-source://media_source/local/frame/${title}`, can_play: true, can_expand: false, ...extra });
+
+test("photos: only images, no folders, videos or HEIC/HEIF", () => {
+  const kids = [
+    item("IMG_20261101.jpg", "image/jpeg"),
+    item("portrait.png", "image/png"),
+    item("IMG_0042.HEIC", "image/heic"),
+    item("live.heif", "image/heif"),
+    item("named-wrong.heic", "image/jpeg"),
+    item("clip.mp4", "video/mp4"),
+    { title: "Holiday", media_class: "directory", media_content_type: "", media_content_id: "media-source://media_source/local/frame/Holiday", can_expand: true },
+    // Immich puts the type into the id; the title can be anything.
+    { title: "Beach", media_class: "image", media_content_type: "image/heic", media_content_id: "media-source://immich/u|albums|a|b|IMG.HEIC|image/heic", can_expand: false },
+    { title: "Lake", media_class: "image", media_content_type: "image/jpeg", media_content_id: "media-source://immich/u|albums|a|c|IMG.JPG|image/jpeg", can_expand: false },
+  ];
+  assert.deepEqual(photoList(kids).map((p) => p.title), ["IMG_20261101.jpg", "portrait.png", "Lake"]);
+  assert.equal(isPhoto(null), false);
+  assert.deepEqual(photoList(undefined), []);
+});
+
+test("photos: newest first by name, random shows each once", () => {
+  const list = ["IMG_20260102.jpg", "IMG_20261130.jpg", "IMG_20250720.jpg", "PXL_9.jpg", "PXL_10.jpg"].map((title) => ({ id: title, title }));
+  assert.deepEqual(photoOrder(list, "newest").map((p) => p.title), ["PXL_10.jpg", "PXL_9.jpg", "IMG_20261130.jpg", "IMG_20260102.jpg", "IMG_20250720.jpg"]);
+  let n = 0;
+  const rand = () => [0.9, 0.1, 0.5, 0.3][n++ % 4];
+  const mixed = photoOrder(list, "random", rand);
+  assert.equal(mixed.length, list.length);
+  assert.deepEqual([...mixed].map((p) => p.id).sort(), list.map((p) => p.id).sort(), "every photo exactly once");
+  assert.notDeepEqual(mixed.map((p) => p.id), list.map((p) => p.id));
+  assert.equal(list[0].title, "IMG_20260102.jpg", "the list itself stays as it was");
+});
+
+test("photos: the next one starts over at the end; seconds per photo", () => {
+  assert.equal(nextPhoto(3, -1), 0);
+  assert.equal(nextPhoto(3, null), 0);
+  assert.equal(nextPhoto(3, 0), 1);
+  assert.equal(nextPhoto(3, 2), 0);
+  assert.equal(nextPhoto(0, 0), null);
+  assert.equal(photoEvery({ saverPhotoEvery: 30 }), 30);
+  assert.equal(photoEvery({ saverPhotoEvery: 300 }), 300);
+  assert.equal(photoEvery({ saverPhotoEvery: 7 }), 60);
+  assert.equal(photoEvery({}), 60);
+});
+
+test("photos: shown only with a folder, and not at night while the screensaver is dimmed", () => {
+  const dev = { saver: 5, saverPhotos: "media-source://media_source/local/frame" };
+  assert.equal(saverPhotosOn(dev, false), true);
+  assert.equal(saverPhotosOn(dev, true), false, "dimmed at night: just the dark clock");
+  assert.equal(saverPhotosOn({ ...dev, saverDim: false }, true), true, "not dimmed: photos at night too");
+  assert.equal(saverPhotosOn({ saver: 5 }, false), false);
+});

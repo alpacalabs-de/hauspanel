@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIB, fakeHass } from "./fake.mjs";
 
-const { parcelSensors, incomingParcels, deliveredParcels, parcelChipText, hasParcels, parcelWhen, safeUrl } = await import(LIB + "parcels.js");
+const { parcelSensors, incomingParcels, deliveredParcels, parcelChipText, hasParcels, parcelWhen, safeUrl, trackerParcel, trackerSensors, parcelsHaveOwners, onlyMine, shownParcels } = await import(LIB + "parcels.js");
 
 const p = (carrier, barcode, status, from, extra = {}) => ({ carrier, barcode, status, planned_from: from, planned_to: from, delivered: status === "delivered", ...extra });
 
@@ -87,4 +87,80 @@ test("only http and https tracking addresses become a link", () => {
   assert.equal(safeUrl(undefined), null);
   assert.equal(safeUrl(null), null);
   assert.equal(safeUrl({ toString: () => "https://example.com" }), null, "only strings count");
+});
+
+// Paket Tracker (parcel_tracker): one sensor per parcel, the status is the state.
+const pt = (number, state, attrs = {}) => ({ state, attributes: { carrier: "dhl", carrier_name: "DHL", number, name: `Order ${number}`, eta_date: null, eta_latest: null,
+  eta_from: null, eta_to: null, delivered_at: null, tracking_url: `https://track.example/${number}`, gift: false, outgoing: false, owner: null, ...attrs } });
+const ptReg = (ids, key = "parcel") => Object.fromEntries(ids.map((id) => [id, { platform: "parcel_tracker", translation_key: key }]));
+
+test("Paket Tracker: a sensor per parcel maps onto the parcel fields, statuses included", () => {
+  assert.deepEqual(trackerParcel(pt("1", "pre_transit", { eta_from: "2026-12-01T10:00:00+01:00", eta_to: "2026-12-01T14:00:00+01:00", owner: "person.anna" })), {
+    carrier: "DHL", barcode: "1", sender: "Order 1", status: "registered", delivered: false, planned_from: "2026-12-01T10:00:00+01:00",
+    planned_to: "2026-12-01T14:00:00+01:00", delivered_at: null, url: "https://track.example/1", owner: "person.anna" });
+  const status = (s) => trackerParcel(pt("1", s))?.status;
+  assert.deepEqual(["pre_transit", "in_transit", "at_delivery_depot", "out_for_delivery", "awaiting_pickup", "delivered", "exception", "unknown"].map(status),
+    ["registered", "in_transit", "in_transit", "out_for_delivery", "at_pickup_point", "delivered", "problem", "unknown"]);
+  assert.equal(trackerParcel(pt("1", "cancelled")), null, "cancelled ones drop out");
+  assert.equal(trackerParcel(pt("1", "in_transit", { outgoing: true })), null, "sent ones drop out");
+  assert.equal(trackerParcel(pt("1", "unavailable")), null);
+  // A day without a time is that day here, not midnight in UTC; a gift has no tracking address.
+  const d = trackerParcel(pt("2", "in_transit", { eta_date: "2026-12-03", tracking_url: null, gift: true }));
+  assert.equal(new Date(d.planned_from).getDate(), 3);
+  assert.equal(d.url, null);
+  assert.equal(parcelWhen(fakeHass(), d, new Date(2026, 11, 2, 9)), "Tomorrow");
+});
+
+test("Paket Tracker: parcels in the chip, delivered ones of the last two days, others' summaries left alone", () => {
+  const now = new Date(2026, 10, 30, 12);
+  const ids = ["sensor.paket_1", "sensor.paket_2", "sensor.paket_3", "sensor.paket_4", "sensor.paket_5", "sensor.paket_6"];
+  const hass = fakeHass({
+    states: {
+      "sensor.paket_1": pt("1", "out_for_delivery", { eta_from: new Date(2026, 10, 30, 14).toISOString(), eta_to: new Date(2026, 10, 30, 16).toISOString() }),
+      "sensor.paket_2": pt("2", "in_transit", { eta_date: "2026-12-02" }),
+      "sensor.paket_3": pt("3", "cancelled"),
+      "sensor.paket_4": pt("4", "in_transit", { outgoing: true }),
+      "sensor.paket_5": pt("5", "delivered", { delivered_at: new Date(2026, 10, 29, 11).toISOString() }),
+      "sensor.paket_6": pt("6", "delivered", { delivered_at: new Date(2026, 10, 20, 11).toISOString() }),
+      "sensor.pakete_heute": { state: "1", attributes: { parcels: [{ number: "1" }] } },
+    },
+    entities: { ...ptReg(ids), ...ptReg(["sensor.pakete_heute"], "today") },
+  });
+  assert.deepEqual(trackerSensors(hass), ids);
+  assert.equal(hasParcels(hass), true);
+  assert.deepEqual(incomingParcels(hass).map((p) => p.barcode), ["1", "2"]);
+  assert.deepEqual(deliveredParcels(hass, now.getTime()).map((p) => p.barcode), ["5"]);
+  assert.equal(parcelChipText(hass, incomingParcels(hass), [], now), "2 on the way");
+  // With no parcel right now the integration still counts, so the chip is there once one comes.
+  assert.equal(hasParcels(fakeHass({ entities: ptReg(["sensor.pakete_heute"], "today") })), true);
+  // Another integration's list keeps working next to it, and a same-named sensor of another platform is no parcel.
+  const both = fakeHass({
+    states: { "sensor.paket_1": pt("1", "in_transit"), "sensor.paket_9": pt("9", "in_transit"),
+      "sensor.dhl_incoming_parcels": { state: "1", attributes: { parcels: [p("GLS", "x", "in_transit", "2026-12-05T10:00:00Z")] } } },
+    entities: { ...ptReg(["sensor.paket_1"]), "sensor.paket_9": { platform: "template" } },
+  });
+  assert.deepEqual(incomingParcels(both).map((x) => x.barcode).sort(), ["1", "x"]);
+});
+
+test("Paket Tracker: Only mine shows your own parcels and the ones for everybody", () => {
+  const states = {
+    "sensor.paket_1": pt("1", "in_transit", { owner: "person.anna" }),
+    "sensor.paket_2": pt("2", "in_transit", { owner: "person.ben" }),
+    "sensor.paket_3": pt("3", "in_transit", { owner: null }),
+    "person.anna": { state: "home", attributes: { user_id: "u-anna" } },
+    "person.ben": { state: "home", attributes: { user_id: "u-ben" } },
+  };
+  const entities = ptReg(["sensor.paket_1", "sensor.paket_2", "sensor.paket_3"]);
+  const hass = fakeHass({ states, entities });
+  assert.equal(parcelsHaveOwners(hass), true);
+  hass.user = { id: "u-anna" };
+  const all = incomingParcels(hass);
+  assert.deepEqual(onlyMine(hass, all).map((p) => p.barcode).sort(), ["1", "3"]);
+  assert.deepEqual(shownParcels({ hass, prefs: { parcelsMine: true } }, all).map((p) => p.barcode).sort(), ["1", "3"]);
+  assert.equal(shownParcels({ hass, prefs: {} }, all).length, 3, "off: everything");
+  hass.user = { id: "u-nobody" };
+  assert.equal(onlyMine(hass, all).length, 3, "no person linked to the user: all of them");
+  // Without a parcel that says whom it belongs to, the choice isn't offered.
+  const plain = fakeHass({ states: { "sensor.dhl_incoming_parcels": { state: "1", attributes: { parcels: [p("DHL", "1", "in_transit", null)] } } } });
+  assert.equal(parcelsHaveOwners(plain), false);
 });

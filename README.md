@@ -16,7 +16,7 @@ For the tablet on the wall, the phone in your pocket and a screen for the camera
 
 <p align="center"><img src="images/demo.gif" alt="HausPanel on a wall tablet: open a room, move all shades with one slider, the security popup, every room at once" width="860"><br><sub>Open a room, move all its shades with one slider, check what is open, see every room. (Demo data.)</sub></p>
 
-Home Assistant already knows your house: which rooms are on which floor, and which lamp, thermostat or lock hangs where. HausPanel takes that map and turns it into screens you can use at a glance, from the hallway as well as from the sofa. When you add a device to a room, it simply turns up in that room. The integration runs on your own Home Assistant and talks to nothing else, except Open-Meteo for the forecast when none of your weather entities offers one (it then sends your home's location).
+Home Assistant already knows your house: which rooms are on which floor, and which lamp, thermostat or lock hangs where. HausPanel takes that map and turns it into screens you can use at a glance, from the hallway as well as from the sofa. When you add a device to a room, it simply turns up in that room. The integration runs on your own Home Assistant and talks to nothing else, except Open-Meteo for the forecast when none of your weather entities offers one (it then sends your home's location), and OpenStreetMap for the map tiles if you switch on the map in the person popup (*Settings → Home → Header*; the map service then sees roughly where that person is).
 
 Free and open source (MIT), made by [Alpaca Labs](https://alpacalabs.de). *Deutsch: [weiter unten](#deutsch). Français : [README.fr.md](README.fr.md).*
 
@@ -240,7 +240,7 @@ MIT © 2026 Alpaca Labs. See [LICENSE](LICENSE).
 
 **Ein Home-Assistant-Dashboard, das sich aus deinen Räumen selbst aufbaut**: für das Tablet an der Wand, das Handy und einen Bildschirm für die Kameras.
 
-Home Assistant kennt dein Haus schon: welche Räume auf welcher Etage liegen und welche Lampe, welches Thermostat oder Schloss wo hängt. HausPanel macht daraus Bildschirme, die man im Vorbeigehen versteht. Ein neues Gerät in einem Raum taucht einfach in diesem Raum auf. Die Integration läuft auf deinem eigenen Home Assistant und spricht mit sonst niemandem, außer mit Open-Meteo für die Vorhersage, wenn keine deiner Wetter-Entitäten eine liefert (dann schickt sie den Standort deines Hauses).
+Home Assistant kennt dein Haus schon: welche Räume auf welcher Etage liegen und welche Lampe, welches Thermostat oder Schloss wo hängt. HausPanel macht daraus Bildschirme, die man im Vorbeigehen versteht. Ein neues Gerät in einem Raum taucht einfach in diesem Raum auf. Die Integration läuft auf deinem eigenen Home Assistant und spricht mit sonst niemandem, außer mit Open-Meteo für die Vorhersage, wenn keine deiner Wetter-Entitäten eine liefert (dann schickt sie den Standort deines Hauses), und mit OpenStreetMap für die Kartenkacheln, wenn du die Karte im Personen-Popup einschaltest (*Einstellungen → Startseite → Kopfzeile*; der Kartendienst sieht dann ungefähr, wo die Person gerade ist).
 
 **Drei Einträge in der Seitenleiste**, jeder mit eigenen Einstellungen:
 

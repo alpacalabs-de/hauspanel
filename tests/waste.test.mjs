@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIB, fakeHass } from "./fake.mjs";
 
-const { wasteSources, wasteKind, loadPickups, whenText } = await import(LIB + "waste.js");
+const { wasteSources, wasteKind, loadPickups, whenText, sensorWhat } = await import(LIB + "waste.js");
 
 const NOW = new Date(2026, 10, 9, 10, 0); // Monday 9 Nov 2026, 10:00
 const day = (d) => `2026-11-${String(d).padStart(2, "0")}`;
@@ -79,4 +79,93 @@ test("the same pickup from two calendars shows once", async () => {
     ? [{ summary: "Biotonne", start: { date: day(16) } }, { summary: "Restmüll", start: { date: day(16) } }]
     : [{ summary: "Biotonne in Sometown", start: { date: day(16) } }, { summary: "Restmüll in Sometown", start: { date: day(16) } }], { now: NOW });
   assert.deepEqual(list.map((p) => p.what), ["Biotonne", "Restmüll"]);
+});
+
+// Waste Collection Schedule (#64): one device "Waste Collection Schedule", a sensor per kind of bin
+// (no `types` unless the details format is "generic") and a calendar whose events are the kinds.
+const wcs = (extraStates = {}, extraEntities = {}) => fakeHass({
+  devices: { wcsdev: { id: "wcsdev", name: "Waste Collection Schedule" } },
+  entities: {
+    "calendar.wcs": { platform: "waste_collection_schedule", device_id: "wcsdev" },
+    "sensor.wcs_bio": { platform: "waste_collection_schedule", device_id: "wcsdev" },
+    "sensor.wcs_gelb": { platform: "waste_collection_schedule", device_id: "wcsdev" },
+    ...extraEntities,
+  },
+  states: {
+    "calendar.wcs": { state: "off", attributes: { friendly_name: "Waste Collection Schedule" } },
+    "sensor.wcs_bio": { state: "Biomüll in 2 days", attributes: { friendly_name: "Waste Collection Schedule Biomüll", daysTo: 2 } },
+    "sensor.wcs_gelb": { state: "Gelber Sack in 2 days", attributes: { friendly_name: "Waste Collection Schedule Gelber Sack", daysTo: 2 } },
+    ...extraStates,
+  },
+});
+const wcsEvents = async () => [{ summary: "Biomüll", start: { date: day(11) } }, { summary: "Gelber Sack", start: { date: day(11) } }];
+
+test("a pickup from the sensor and the calendar of Waste Collection Schedule shows once, without the device name", async () => {
+  const list = await loadPickups(wcs(), wcsEvents, { now: NOW });
+  assert.deepEqual(list.map((p) => [p.key, p.what]), [[day(11), "Biomüll"], [day(11), "Gelber Sack"]]);
+  // Only the sensors: the name without the device name in front, not "Collection Schedule Biomüll".
+  const onlySensors = await loadPickups(wcs(), wcsEvents, { now: NOW, hide: { entities: ["calendar.wcs"] } });
+  assert.deepEqual(onlySensors.map((p) => p.what), ["Biomüll", "Gelber Sack"]);
+});
+
+test("the sensor's name loses filler words in front, a name with waste in the word stays whole", () => {
+  const hass = fakeHass({ states: {
+    "sensor.a": { state: "1", attributes: { friendly_name: "Collection Schedule Papier", daysTo: 1 } },
+    "sensor.b": { state: "1", attributes: { friendly_name: "Müll Gelbe Tonne", daysTo: 1 } },
+    "sensor.c": { state: "1", attributes: { friendly_name: "Restmüll", daysTo: 1 } },
+    "sensor.d": { state: "1", attributes: { friendly_name: "Waste Collection Schedule", daysTo: 1 } },
+  } });
+  assert.equal(sensorWhat(hass, "sensor.a"), "Papier");
+  assert.equal(sensorWhat(hass, "sensor.b"), "Gelbe Tonne");
+  assert.equal(sensorWhat(hass, "sensor.c"), "Restmüll");
+  assert.equal(sensorWhat(hass, "sensor.d"), "Waste Collection Schedule");
+});
+
+test("a waste calendar hidden in HausPanel (entity, integration, pattern) or in Home Assistant is not read", async () => {
+  const read = [];
+  const fetch = async (cal) => { read.push(cal); return []; };
+  const cases = [
+    { hide: { entities: ["calendar.wcs"] } },
+    { hide: { platforms: ["waste_collection_schedule"] } },
+    { hide: { patterns: ["Waste Collection*"] } },
+  ];
+  for (const { hide } of cases) {
+    read.length = 0;
+    assert.deepEqual(wasteSources(wcs(), hide).calendars, [], JSON.stringify(hide));
+    await loadPickups(wcs(), fetch, { now: NOW, hide });
+    assert.deepEqual(read, [], JSON.stringify(hide));
+  }
+  const hiddenInHa = wcs({}, { "calendar.wcs": { platform: "waste_collection_schedule", device_id: "wcsdev", hidden: true } });
+  assert.deepEqual(wasteSources(hiddenInHa).calendars, []);
+  // The whole integration hidden: nothing is left, so the chip goes away.
+  const w = wasteSources(wcs(), { platforms: ["waste_collection_schedule"] });
+  assert.equal(w.calendars.length + w.sensors.length, 0);
+});
+
+test("a waste sensor hidden in HausPanel or in Home Assistant doesn't count", async () => {
+  const hide = { entities: ["sensor.wcs_gelb", "calendar.wcs"] };
+  assert.deepEqual(wasteSources(wcs(), hide).sensors, ["sensor.wcs_bio"]);
+  const list = await loadPickups(wcs(), wcsEvents, { now: NOW, hide });
+  assert.deepEqual(list.map((p) => p.what), ["Biomüll"]);
+  const hiddenInHa = wcs({}, { "sensor.wcs_bio": { platform: "waste_collection_schedule", device_id: "wcsdev", hidden: true } });
+  assert.deepEqual(wasteSources(hiddenInHa).sensors, ["sensor.wcs_gelb"]);
+});
+
+test("two different kinds of bin on the same day stay two, also when one name is part of another word", async () => {
+  const hass = fakeHass({ states: { "calendar.abfall": "off" } });
+  const list = await loadPickups(hass, async () => [
+    { summary: "Papier", start: { date: day(12) } },
+    { summary: "Altpapier", start: { date: day(12) } },
+    { summary: "Restmüll", start: { date: day(12) } },
+  ], { now: NOW });
+  assert.deepEqual(list.map((p) => p.what), ["Altpapier", "Papier", "Restmüll"]);
+});
+
+test("a generic sensor with several kinds shows only the kinds of its next pickup", async () => {
+  const hass = fakeHass({ states: {
+    "sensor.waste_all": { state: "1", attributes: { daysTo: 1, types: ["Bio", "Papier", "Rest"],
+      upcoming: [{ date: day(10), type: "Papier" }, { date: day(17), type: "Bio" }] } },
+  } });
+  const list = await loadPickups(hass, async () => [], { now: NOW });
+  assert.deepEqual(list.map((p) => [p.key, p.what]), [[day(10), "Papier"]]);
 });

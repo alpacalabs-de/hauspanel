@@ -54,7 +54,9 @@ const VW_SLOTS = [
   ["chargePower", "sensor", ["charge_power", "battery_state_report_charge_power"]],
   ["chargeLeft", "sensor", ["charge_time_remaining", "battery_state_report_remaining_charging_time_complete"]],
   ["chargeLimit", "sensor", ["target_soc", "settings_target_soc"]],
+  // 0.5.40 has the plug as a sensor ("Connected"/"Disconnected"), older ones as a binary_sensor.
   ["cable", "binary_sensor", ["plug_connection"]],
+  ["cable", "sensor", ["plug_connection"]],
   ["mileage", "sensor", ["odometer", "mileage", "mileage_value"]],
   ["inspDays", "sensor", ["inspection_due_days"]],
   ["inspKm", "sensor", ["inspection_due_km"]],
@@ -119,12 +121,20 @@ function keySlots(hass, dev, slots) {
   return out;
 }
 
+// volkswagen_connect also passes on raw EU Data Act fields: no translation_key, diagnostic, off by default,
+// the unique_id and (English) entity id ending in the field name. The plug's connection state is one of them.
+const VW_PLUG = /^sensor\..*_charging_plug1_connectionstate$/;
+
 /** The car's slots: by translation key for a known integration, by entity name for everyone else. */
 export function carSlots(hass, dev) {
   const base = slotsOf(hass, dev, SLOTS);
   const platform = carPlatform(hass, dev);
   if (!platform) return base;
   const out = keySlots(hass, dev, KNOWN[platform]);
+  if (platform === VW && !out.cable) {
+    const plug = Object.values(hass.entities || {}).find((e) => e.device_id === dev && !e.disabled_by && VW_PLUG.test(e.entity_id));
+    if (plug) out.cable = plug.entity_id;
+  }
   // Only one kind of range (an electric car): that is the range.
   if (platform === STELLANTIS && !out.range) {
     if (out.erange && !out.frange) out.range = out.erange;
@@ -133,6 +143,20 @@ export function carSlots(hass, dev) {
   for (const [k, v] of Object.entries(base)) if (!out[k]) out[k] = v;
   return out;
 }
+
+/**
+ * Is the charging cable in: true (on, connected), false (off, disconnected), or null when the sensor
+ * doesn't say (unavailable, unknown, missing, anything else).
+ */
+export function cableIn(hass, id) {
+  const v = String(hass.states[id]?.state ?? "").trim().toLowerCase();
+  if (v === "on" || v === "connected") return true;
+  if (v === "off" || v === "disconnected") return false;
+  return null;
+}
+
+/** What the car popup says about the plug while not charging: only what a plug sensor says, never a guess from the charging state. */
+export const plugKey = (hass, s) => (cableIn(hass, s.cable) === true ? "car_plugged" : cableIn(hass, s.cable) === false ? "car_not_plugged" : "");
 
 /** Is the car charging: its charging state says so, or its "charging" contact is on. */
 export const carCharging = (hass, s) => /^charging$|^laden$/i.test(hass.states[s.chargeState]?.state || "") || hass.states[s.charging]?.state === "on";
@@ -272,11 +296,10 @@ export function openCar(ctx, dev) {
     const lim = num(hs, s.chargeLimit);
     const left = chargeLeftMin(hs, s.chargeLeft);
     const pw = num(hs, s.chargePower);
-    const cable = hs.states[s.cable]?.state === "on";
+    const cable = cableIn(hs, s.cable) === true;
     let ctext = "";
     if (charging) ctext = [t("car_charging"), pw ? `${fmt(hs, pw, 1)} kW` : null, left ? t("car_until", { time: clock(hs, new Date(Date.now() + left * 60000)) }) : lim ? t("car_to", { n: lim }) : null].filter(Boolean).join(" · ");
-    else if (cable) ctext = t("car_plugged");
-    else if (s.chargeState) ctext = t("car_not_plugged");
+    else if (plugKey(hs, s)) ctext = t(plugKey(hs, s));
     charge.replaceChildren(...(ctext ? [icon(charging ? "mdi:ev-station" : cable ? "mdi:power-plug" : "mdi:power-plug-off-outline"), h("span", {}, ctext)] : []));
     charge.classList.toggle("on", charging);
     // Without a lock entity (Volkswagen, Stellantis) the locks are contacts, and "all locked" means none is open.

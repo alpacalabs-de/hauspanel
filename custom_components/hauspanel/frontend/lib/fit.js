@@ -170,7 +170,33 @@ const MAX_W = 340; // auto: widest card
 // Tile height per device on top of the size: lower cards fit one more row.
 export const HEIGHTS = { normal: 1, low: 0.92, lower: 0.85 };
 
-export function fitToScreen(main, { editing = false, size = "auto", height = "normal" } = {}) {
+/**
+ * "Fill screen": columns and card height for these items in a W×H box. `cols` fixes the number of columns
+ * (only the height is worked out); otherwise the count that gives the most balanced cards. `scroll`: even the
+ * lowest cards do not fit, so the page scrolls a little.
+ */
+export function planTiles(items, W, H, { gap = 12, cols = 0 } = {}) {
+  if (!items.length || W <= 0 || H < MIN_H) return null;
+  const cFrom = cols || Math.max(1, Math.floor((W + gap) / (MAX_W + gap)));
+  const cTo = cols || Math.max(cFrom, Math.floor((W + gap) / (MIN_W + gap)));
+  let best = null;
+  for (let c = cFrom; c <= cTo; c++) {
+    const w = (W - gap * (c - 1)) / c;
+    const rows = rowsFor(items, c);
+    const h = Math.min(MAX_H, (H - gap * (rows - 1)) / rows);
+    if (h < MIN_H) continue;
+    const score = Math.min(w * 0.85, h); // balanced cards beat flat or skinny ones
+    if (!best || score > best.score) best = { c, w, h, score };
+  }
+  // Too much for one screen: as small as sensible, then it scrolls a little.
+  if (!best) return { c: cTo, w: (W - gap * (cTo - 1)) / cTo, h: MIN_H, scroll: true };
+  return { c: best.c, w: best.w, h: best.h, scroll: false };
+}
+
+/** A fixed number of columns per device (A89): 2 to 6, anything else is "auto" (0). */
+export const fixedCols = (v) => (Number.isInteger(Number(v)) && Number(v) >= 2 && Number(v) <= 6 ? Number(v) : 0);
+
+export function fitToScreen(main, { editing = false, size = "auto", height = "normal", cols = "auto" } = {}) {
   const scroller = main.querySelector(".hp-side-main") || main.querySelector(".hp-layout");
   // The room list on the left reaches down to the bottom of the screen.
   if (scroller) scroller.style.setProperty("--hp-avail", `${scroller.clientHeight}px`);
@@ -202,38 +228,23 @@ export function fitToScreen(main, { editing = false, size = "auto", height = "no
     grid.classList.toggle("tighter", tileH < 96);
     cs = getComputedStyle(grid);
   }
+  // A fixed number of columns, also while editing and with a fixed size (then the height stays as chosen).
+  const n = fixedCols(cols);
+  if (n) grid.style.gridTemplateColumns = `repeat(${n}, minmax(0, 1fr))`;
   // A fixed size is kept as chosen, even if that means scrolling; only "fill screen" fits everything.
   if (editing || !auto) return;
 
   const gap = parseFloat(cs.rowGap) || 12;
-  const baseH = parseFloat(cs.getPropertyValue("--hp-tile-h")) || 112;
-  const baseMin = parseFloat(cs.getPropertyValue("--hp-tile-min")) || 150;
   const W = grid.clientWidth;
   const H = spaceFor(scroller, grid);
-  if (H < MIN_H) return;
-
   const items = [...grid.children]
     .filter((el) => getComputedStyle(el).display !== "none")
     .map((el) => {
       const s = getComputedStyle(el);
       return { w: spanOf(s.gridColumnStart, s.gridColumnEnd, el.style.gridColumn), h: spanOf(s.gridRowStart, s.gridRowEnd), full: el.classList.contains("hp-sep") };
     });
-  if (!items.length) return;
-
-  const maxH = auto ? MAX_H : baseH;
-  const cFrom = Math.max(1, Math.floor((W + gap) / ((auto ? MAX_W : baseMin) + gap)));
-  const cTo = Math.max(cFrom, Math.floor((W + gap) / (MIN_W + gap)));
-  let best = null;
-  for (let c = cFrom; c <= cTo; c++) {
-    const w = (W - gap * (c - 1)) / c;
-    const rows = rowsFor(items, c);
-    const h = Math.min(maxH, (H - gap * (rows - 1)) / rows);
-    if (h < MIN_H) continue;
-    const score = Math.min(w * 0.85, h); // balanced cards beat flat or skinny ones
-    if (!best || score > best.score) best = { c, w, h, score };
-  }
-  // Too much for one screen: as small as sensible, then it scrolls a little.
-  if (!best) best = { c: cTo, w: (W - gap * (cTo - 1)) / cTo, h: MIN_H };
+  const best = planTiles(items, W, H, { gap, cols: n });
+  if (!best) return;
 
   grid.style.gridTemplateColumns = `repeat(${best.c}, minmax(0, 1fr))`;
   grid.style.setProperty("--hp-tile-h", `${Math.floor(best.h)}px`);

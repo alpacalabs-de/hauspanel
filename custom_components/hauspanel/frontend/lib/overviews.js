@@ -2,7 +2,7 @@
 // heat pump, then calm rows; shades as windows under the sun. Each has a "List" button to the classic view,
 // and Settings → Look can switch back to the classic popups altogether.
 import { h, icon, domainOf, slider, toggleSwitch, entityName, formatTime } from "./util.js";
-import { isOn, hideMatcher } from "./model.js";
+import { isOn, hideMatcher, roomClimate } from "./model.js";
 import { openSheet } from "./dialogs.js";
 import { hazardInfo, entityIcon } from "./domains.js";
 import { snapshotUrl } from "./camera.js";
@@ -560,7 +560,7 @@ export function openClimateOverview(ctx, climates, openClassic) {
   const rooms = ctx.model.areas.filter((a) => !isOutside(a) && (a.temperature || climOf(a).length));
   const readT = (hs, a) => {
     let v = Number(hs.states[a.temperature]?.state);
-    const cl = climOf(a)[0];
+    const cl = roomClimate(hs, climOf(a), ctx.settings.s.roomClimate?.[a.id]);
     if (!Number.isFinite(v) && cl) v = Number(hs.states[cl]?.attributes.current_temperature);
     return Number.isFinite(v) && v > -20 && v < 50 ? v : null;
   };

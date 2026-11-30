@@ -90,6 +90,17 @@ const EN = {
   start_screen_all: "Start here for everyone", start_screen_all_hint: "For users who haven't chosen a start page.",
   start_on: "HausPanel now opens first.", start_off: "Home Assistant opens its usual dashboard again.",
   start_failed: "Could not change the start screen.", notices: "Notices", notices_hint: "Entities of your own that show on Home only when they matter, like a helper for “Mail is here” or a sensor that says the washing is done. Switches and helpers show while on, anything else at the states you enter.", notices_none: "No notices yet. Search below to add one.", notice_when_on: "Shows while on", notice_pick: "Show at …", notice_when_ph: "Show at, e.g. done or >0", notice_need_when: "Enter when it should show.", notice_now: "now: {state}", notice_done: "Done", notice_done_hint: "Tap the tick when done", notice_group: "Group", notice_group_ph: "Group, e.g. Pollen", notice_group_none: "Nothing from this group right now.", parcels: "Parcels", parcel_registered: "Announced", parcel_in_transit: "On the way", parcel_out_for_delivery: "Out for delivery", parcel_at_pickup_point: "Ready for pickup", parcel_returning: "Going back", parcel_problem: "Problem", parcel_unknown: "Unknown", parcel_today: "Today", parcel_tomorrow: "Tomorrow", parcels_n_on_way: "{n} on the way", parcels_n_delivered: "{n} delivered", parcels_none: "No parcels on the way.", parcels_recent: "Delivered recently", parcel_delivered: "Delivered",
+  app_start_later: "Start later", app_start_at: "Start at", app_finish_at: "Done at", app_starts_at: "Starts at {time}", app_in_left: "in {left}",
+  show_persons: "People",
+  wb_current: "Charging current",
+  rp_power: "Power at the top", rp_power_pick: "Pick a power sensor", rp_power_change: "Change", rp_power_none: "No power sensor", rp_power_hint: "For the whole room, like a meter on its fuse. Its power and today's use show at the top of the popup.",
+  parcels_mine: "Parcels: only mine", parcels_mine_hint: "The parcels chip shows only your parcels and the ones for everybody. Needs a person linked to your user.",
+  weather_temp: "Temperature", weather_temp_auto: "From the weather", weather_temp_hint: "A sensor outside for the temperature in the header, the sidebar and the screensaver. Icon and forecast still come from the weather.",
+  room_climate: "Thermostat in the ring", room_climate_hint: "For the ring at the top of the popup, and for the room's temperature when it has no temperature sensor.",
+  photos: "Photos", photos_hint: "A folder or album from Home Assistant's media sources, like Immich, Synology Photos or a network share. At night with \"Darker at night\" only the clock shows.", photos_choose: "Choose folder", photos_folder: "Folder", photos_pick: "Photos for the screensaver", photos_take: "Use this folder", photos_count: "{n} photos", photos_unreachable: "The media sources can't be opened right now.", photos_every: "Change photo every", photos_sec: "{n} s", photos_order: "Order", photos_random: "Random", photos_newest: "Newest first",
+  tile_cols: "Columns", cols_auto: "Auto", tile_cols_hint: "Auto follows the screen width.",
+  room_pics: "Room pictures", room_pics_hint: "Shows the picture set on the area in Home Assistant behind the room card. Rooms without one stay as they are.",
+  moon_phase: "Moon",
 };
 
 const DE = {
@@ -181,6 +192,17 @@ const DE = {
   start_screen_all: "Für alle hier starten", start_screen_all_hint: "Für Benutzer ohne eigene Startseite.",
   start_on: "HausPanel öffnet jetzt zuerst.", start_off: "Home Assistant öffnet wieder sein übliches Dashboard.",
   start_failed: "Startseite konnte nicht geändert werden.", notices: "Meldungen", notices_hint: "Eigene Entitäten, die nur dann auf der Startseite erscheinen, wenn sie wichtig sind, zum Beispiel ein Helfer „Post ist da“ oder ein Sensor, der meldet, dass die Wäsche fertig ist. Schalter und Helfer erscheinen, solange sie an sind, alles andere bei den Zuständen, die du einträgst.", notices_none: "Noch keine Meldungen. Unten suchen und hinzufügen.", notice_when_on: "Erscheint, solange an", notice_pick: "Zeigen bei …", notice_when_ph: "Zeigen bei, z. B. fertig oder >0", notice_need_when: "Trag ein, wann sie erscheinen soll.", notice_now: "gerade: {state}", notice_done: "Erledigt", notice_done_hint: "Haken antippen, wenn erledigt", notice_group: "Gruppe", notice_group_ph: "Gruppe, z. B. Pollenflug", notice_group_none: "Gerade nichts aus dieser Gruppe.", parcels: "Pakete", parcel_registered: "Angekündigt", parcel_in_transit: "Unterwegs", parcel_out_for_delivery: "In Zustellung", parcel_at_pickup_point: "Abholbereit", parcel_returning: "Geht zurück", parcel_problem: "Problem", parcel_unknown: "Unbekannt", parcel_today: "Heute", parcel_tomorrow: "Morgen", parcels_n_on_way: "{n} unterwegs", parcels_n_delivered: "{n} zugestellt", parcels_none: "Gerade keine Pakete unterwegs.", parcels_recent: "Kürzlich zugestellt", parcel_delivered: "Zugestellt",
+  app_start_later: "Später starten", app_start_at: "Starten um", app_finish_at: "Fertig um", app_starts_at: "Startet um {time}", app_in_left: "in {left}",
+  show_persons: "Personen",
+  wb_current: "Ladestrom",
+  rp_power: "Leistung oben", rp_power_pick: "Leistungssensor wählen", rp_power_change: "Ändern", rp_power_none: "Kein Leistungssensor", rp_power_hint: "Für den ganzen Raum, etwa ein Zähler an seiner Sicherung. Leistung und Verbrauch heute stehen dann oben im Popup.",
+  parcels_mine: "Pakete: nur meine", parcels_mine_hint: "Der Paket-Chip zeigt nur deine Pakete und die für alle. Braucht eine Person, die mit deinem Benutzer verknüpft ist.",
+  weather_temp: "Temperatur", weather_temp_auto: "Aus dem Wetter", weather_temp_hint: "Ein Sensor draußen für die Temperatur in Kopfzeile, Seitenleiste und Ruhebildschirm. Symbol und Vorhersage kommen weiter vom Wetter.",
+  room_climate: "Thermostat im Ring", room_climate_hint: "Für den Ring oben im Popup und, ohne Temperatursensor, für die Raumtemperatur.",
+  photos: "Fotos", photos_hint: "Ein Ordner oder Album aus den Medienquellen von Home Assistant, etwa Immich, Synology Photos oder eine Netzwerkfreigabe. Nachts mit „Nachts dunkler“ nur die Uhr.", photos_choose: "Ordner wählen", photos_folder: "Ordner", photos_pick: "Fotos für den Ruhebildschirm", photos_take: "Diesen Ordner nehmen", photos_count: "{n} Fotos", photos_unreachable: "Die Medienquellen lassen sich gerade nicht öffnen.", photos_every: "Foto wechseln alle", photos_sec: "{n} s", photos_order: "Reihenfolge", photos_random: "Zufällig", photos_newest: "Neueste zuerst",
+  tile_cols: "Spalten", cols_auto: "Auto", tile_cols_hint: "Auto richtet sich nach der Breite.",
+  room_pics: "Raumbilder", room_pics_hint: "Zeigt das Bild, das in Home Assistant am Bereich hinterlegt ist, hinter der Raumkarte. Räume ohne Bild bleiben, wie sie sind.",
+  moon_phase: "Mond",
 };
 
 Object.assign(EN, EN_POP);

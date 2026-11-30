@@ -545,3 +545,21 @@ test("Rooms tab follows the room order on Home until it has its own (A61)", asyn
   settings.s.containers.rooms = { order: ["office", "kitchen"], hidden: ["garden"], added: [], seps: {} };
   assert.deepEqual(settings.arrange("rooms", auto, undefined, sort).items, ["office", "kitchen", "hall", "living"]);
 });
+
+// Room pictures (A90): the area's picture reaches the model, uploaded ones in a smaller size for the card.
+test("the area's picture lands in the model, rooms without one have none", () => {
+  const h = house();
+  h.areas.kitchen.picture = "/api/image/serve/abc123/original";
+  const m = buildModel(h, {});
+  assert.equal(m.areaById.get("kitchen").picture, "/api/image/serve/abc123/original");
+  assert.equal(m.areaById.get("bedroom").picture, null);
+});
+
+test("room card picture: an uploaded picture in 512 px, other addresses as they are", async () => {
+  const { cardPicture } = await import(LIB + "model.js");
+  assert.equal(cardPicture("/api/image/serve/abc123/original"), "/api/image/serve/abc123/512x512");
+  assert.equal(cardPicture("/local/rooms/kitchen.jpg"), "/local/rooms/kitchen.jpg");
+  assert.equal(cardPicture("/api/image/serve/abc123/256x256"), "/api/image/serve/abc123/256x256");
+  assert.equal(cardPicture(null), null);
+  assert.equal(cardPicture(""), null);
+});

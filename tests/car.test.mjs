@@ -192,3 +192,71 @@ test("the end of charging as a moment gives minutes; durations and placeholders 
   assert.equal(chargeLeftMin(st("2", { unit_of_measurement: "h" }), "sensor.x"), 120);
   assert.equal(chargeLeftMin(st("65535", { unit_of_measurement: "min" }), "sensor.x"), null);
 });
+
+// #34: the plug of a Volkswagen from volkswagen_connect, and no "not plugged in" without a plug sensor.
+const { cableIn, plugKey } = await import(LIB + "car.js");
+const { ringPlugged } = await import(LIB + "wallbox.js");
+/** A Passat whose plug only comes as the raw EU Data Act field: no translation_key, diagnostic. */
+const vwPlug = (state, { platform = "volkswagen_connect" } = {}) => {
+  const hass = vw({ platform, extra: { "sensor.passat_ladezustand": ["charging_state", { state: "notReadyForCharging", attributes: {} }] } });
+  const id = "sensor.passat_charging_plug1_connectionstate";
+  hass.entities[id] = { entity_id: id, device_id: "passat", platform, entity_category: "diagnostic" };
+  hass.states[id] = { entity_id: id, state, attributes: { friendly_name: "Passat charging.plug1.connectionstate" } };
+  return hass;
+};
+
+test("a Volkswagen reads its plug from the connection state sensor", () => {
+  const hass = vwPlug("connected");
+  const s = carSlots(hass, "passat");
+  assert.equal(s.cable, "sensor.passat_charging_plug1_connectionstate");
+  assert.equal(cableIn(hass, s.cable), true);
+  assert.equal(plugKey(hass, s), "car_plugged", "the car popup says plugged in");
+  assert.equal(ringPlugged(hass, {}, { cstate: s.chargeState, ccable: s.cable }), true, "and so does the wallbox ring");
+  const off = vwPlug("disconnected");
+  assert.equal(cableIn(off, s.cable), false);
+  assert.equal(plugKey(off, carSlots(off, "passat")), "car_not_plugged");
+  assert.equal(ringPlugged(off, {}, { cstate: s.chargeState, ccable: s.cable }), false);
+  for (const st of ["unavailable", "unknown", "invalid"]) assert.equal(plugKey(vwPlug(st), s), "", st);
+});
+
+test("without a plug sensor the car popup says nothing about the plug, whatever the charging state", () => {
+  const hass = vw({ extra: { "sensor.passat_ladezustand": ["charging_state", { state: "notReadyForCharging", attributes: {} }] } });
+  const s = carSlots(hass, "passat");
+  assert.equal(s.cable, undefined);
+  assert.ok(s.chargeState);
+  assert.equal(plugKey(hass, s), "");
+  assert.equal(cableIn(hass, undefined), null);
+});
+
+test("the plug sensor by translation_key comes first, as a sensor (0.5.40) or a binary_sensor", () => {
+  const asSensor = vwPlug("disconnected");
+  asSensor.entities["sensor.passat_stecker"] = { entity_id: "sensor.passat_stecker", device_id: "passat", platform: "volkswagen_connect", translation_key: "plug_connection" };
+  asSensor.states["sensor.passat_stecker"] = { entity_id: "sensor.passat_stecker", state: "Connected", attributes: { raw_value: "PLUG_CONNECTION_STATE_CONNECTED" } };
+  const s = carSlots(asSensor, "passat");
+  assert.equal(s.cable, "sensor.passat_stecker");
+  assert.equal(plugKey(asSensor, s), "car_plugged");
+  const asBinary = vw({ extra: { "binary_sensor.passat_stecker": ["plug_connection", bin("off", "plug")] } });
+  assert.equal(carSlots(asBinary, "passat").cable, "binary_sensor.passat_stecker");
+  assert.equal(plugKey(asBinary, carSlots(asBinary, "passat")), "car_not_plugged");
+});
+
+test("another integration with the same connection state ending gets no plug from it", () => {
+  const hass = vwPlug("connected", { platform: "template" });
+  assert.equal(carSlots(hass, "passat").cable, undefined);
+});
+
+test("Stellantis and cars with a tracker keep their plug as before", () => {
+  const corsa = stellantis();
+  const s = carSlots(corsa, "corsa");
+  assert.equal(s.cable, "binary_sensor.corsa_ladekabel_angeschlossen");
+  assert.equal(plugKey(corsa, s), "car_plugged");
+  const named = fakeHass({
+    devices: { id3: { name: "ID.3" } },
+    entities: Object.fromEntries(["sensor.id3_reichweite", "sensor.id3_batteriestand", "device_tracker.id3", "binary_sensor.id3_ladekabel"].map((id) => [id, { device_id: "id3", platform: "some_other" }])),
+    states: { "sensor.id3_reichweite": km(310), "sensor.id3_batteriestand": pct(74), "device_tracker.id3": { state: "home", attributes: {} }, "binary_sensor.id3_ladekabel": bin("off", "plug") },
+  });
+  const n = carSlots(named, "id3");
+  assert.equal(n.cable, "binary_sensor.id3_ladekabel");
+  assert.equal(plugKey(named, n), "car_not_plugged");
+  assert.equal(carSlots(classic(), "id3").cable, undefined);
+});
