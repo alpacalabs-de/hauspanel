@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIB, fakeHass } from "./fake.mjs";
 
-const { adminRules, featureOff, ruleOff, mayView, hiddenFor, blockedCall, ruledHass } = await import(LIB + "rules.js");
+const { adminRules, panelRules, allRules, featureOff, ruleOff, mayView, hiddenFor, blockedCall, moreInfoOff, ruledHass } = await import(LIB + "rules.js");
 const { buildModel } = await import(LIB + "model.js");
 const { babyCamera } = await import(LIB + "baby.js");
 const { takeSettings, HOUSE_KEYS } = await import(LIB + "store.js");
@@ -125,4 +125,45 @@ test("Home Assistant's own dialog stays shut for what is out of sight or switche
   assert.equal(moreInfoOff(S, false, raw, "alarm_control_panel.home"), false);
   assert.equal(moreInfoOff({ adminRules: { off: ["alarm"] } }, false, raw, "alarm_control_panel.home"), true);
   assert.equal(moreInfoOff(S, true, raw, "lock.front"), false);
+});
+
+// A96: rules for all dashboards at once (`adminRulesAll`) count together with the ones for this dashboard.
+const BOTH = { adminRules: { exclude: ["lock.shed"], off: ["energy"] }, adminRulesAll: { exclude: ["camera.garden", "lock.shed"], off: ["locks", "nonsense"] } };
+
+test("both sets together: devices hidden in either, features off in either; each set stays apart for the settings", () => {
+  assert.deepEqual(adminRules(BOTH), { exclude: ["camera.garden", "lock.shed"], off: ["locks", "energy"] });
+  assert.deepEqual(allRules(BOTH), { exclude: ["camera.garden", "lock.shed"], off: ["locks"] });
+  assert.deepEqual(panelRules(BOTH), { exclude: ["lock.shed"], off: ["energy"] });
+  assert.deepEqual(adminRules({ adminRulesAll: { off: ["cameras"] } }), { exclude: [], off: ["cameras"] });
+  assert.deepEqual(adminRules({ adminRulesAll: null, adminRules: { exclude: ["light.a"] } }), { exclude: ["light.a"], off: [] });
+  assert.deepEqual(allRules({ adminRulesAll: "broken" }), { exclude: [], off: [] });
+});
+
+test("the rules for all dashboards hide and switch off for non-admins, never for admins", () => {
+  const all = { adminRulesAll: { exclude: ["camera.garden"], off: ["cameras", "alarm"] } };
+  assert.equal(mayView(all, false, "camera.garden"), false);
+  assert.equal(mayView(all, false, "camera.baby_room"), false, "cameras off for all dashboards");
+  assert.equal(mayView(all, true, "camera.garden"), true);
+  assert.equal(featureOff(all, false, "baby"), true);
+  assert.equal(featureOff(all, true, "alarm"), false);
+  assert.equal(ruleOff({ settings: { s: BOTH }, hass: { user: { is_admin: false } } }, "locks"), true);
+  assert.equal(ruleOff({ settings: { s: BOTH }, hass: { user: { is_admin: false } } }, "energy"), true);
+  assert.deepEqual([...hiddenFor(BOTH, false, ["camera.garden", "lock.shed", "lock.front"])], ["camera.garden", "lock.shed"]);
+  const raw = house();
+  assert.equal(blockedCall(BOTH, false, raw, "lock", "unlock", { entity_id: "lock.front" }), "locks");
+  assert.equal(blockedCall(all, false, raw, "alarm_control_panel", "alarm_disarm", { entity_id: "alarm_control_panel.home" }), "alarm");
+  assert.equal(moreInfoOff(all, false, raw, "camera.garden"), true);
+  assert.equal(moreInfoOff(all, true, raw, "camera.garden"), false);
+});
+
+test("the panel's view drops devices hidden for all dashboards too, and changes when only those change", () => {
+  const raw = as(house(), false);
+  const cache = {};
+  const view = ruledHass(raw, BOTH, cache);
+  assert.ok(!view.states["camera.garden"] && !view.states["lock.shed"] && view.states["lock.front"]);
+  const more = { ...BOTH, adminRulesAll: { exclude: ["camera.garden", "lock.front"], off: [] } };
+  const again = ruledHass(raw, more, cache);
+  assert.ok(!again.states["lock.front"] && !again.states["lock.shed"], "the new set counts at once");
+  assert.ok(again.states["camera.baby_room"]);
+  assert.equal(ruledHass(as(house(), true), BOTH).states["camera.garden"].state, "idle");
 });

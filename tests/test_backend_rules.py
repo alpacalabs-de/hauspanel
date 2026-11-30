@@ -145,5 +145,144 @@ class PersonalTest(unittest.TestCase):
         self.assertFalse(got["personal"])
 
 
+ALL = {"exclude": ["camera.hall"], "off": ["energy"]}
+
+
+class FakeRules:
+    def __init__(self, rules):
+        self.rules = rules
+        self.saves = 0
+
+    async def async_save(self, rules):
+        self.rules = rules
+        self.saves += 1
+
+
+def setup_all(personal=None, user="u1", rules=ALL):
+    """Three panels, each with its own rules, plus the rules for all of them."""
+    shared = {p: FakeStore({"look": {}, "adminRules": copy.deepcopy(RULES)}) for p in hp.PANELS}
+    ps = hp.PanelSettings(shared, FakeRules(copy.deepcopy(rules)))
+    for p in hp.PANELS:
+        ps.personal[(p, user)] = FakeStore(copy.deepcopy(personal), user) if personal is not None else None
+    return FakeHass(ps), ps, shared
+
+
+class Signals:
+    """Records the settings signals instead of sending them through Home Assistant."""
+
+    def __enter__(self):
+        self.sent = []
+        self._orig = hp.async_dispatcher_send
+        hp.async_dispatcher_send = lambda hass, signal, *args: self.sent.append(args)
+        return self
+
+    def __exit__(self, *exc):
+        hp.async_dispatcher_send = self._orig
+
+
+class AllPanelsTest(unittest.TestCase):
+    def test_with_rules_adds_the_rules_for_all_panels(self):
+        got = hp.with_rules({"a": 1, "adminRulesAll": {"off": []}}, {"adminRules": RULES}, ALL)
+        self.assertEqual(got, {"a": 1, "adminRules": RULES, "adminRulesAll": ALL})
+        self.assertEqual(hp.with_rules({"a": 1, "adminRulesAll": ALL}, {}), {"a": 1}, "not from the panel's file")
+
+    def test_every_panel_gets_them_also_with_an_own_copy(self):
+        hass, ps, shared = setup_all(personal={"look": {"accent": "rose"}})
+        conn = FakeConnection(admin=False)
+        for panel in hp.PANELS:
+            got = run(hp.ws_settings_get, hass, conn, {"panel": panel})
+            self.assertEqual(got["settings"]["adminRulesAll"], ALL)
+            self.assertEqual(got["settings"]["adminRules"], RULES)
+            self.assertTrue(got["personal"])
+
+    def test_non_admin_cannot_change_or_drop_them(self):
+        hass, ps, shared = setup_all()
+        conn = FakeConnection(admin=False)
+        with Signals() as sig:
+            run(hp.ws_settings_save, hass, conn, {"settings": {"look": {}, "adminRulesAll": {"exclude": [], "off": []}}})
+            run(hp.ws_settings_save, hass, conn, {"settings": {"look": {}, "adminRulesAll": None}})
+        self.assertEqual(ps.rules.rules, ALL)
+        self.assertEqual(ps.rules.saves, 0)
+        self.assertNotIn("adminRulesAll", shared[hp.PANEL_URL].data)
+        self.assertEqual(sig.sent, [], "nothing goes out to the other panels")
+
+    def test_admin_sets_keeps_and_clears_them_and_all_panels_hear_it(self):
+        hass, ps, shared = setup_all()
+        conn = FakeConnection(admin=True)
+        new = {"exclude": ["camera.hall", "camera.porch"], "off": []}
+        with Signals() as sig:
+            run(hp.ws_settings_save, hass, conn, {"panel": hp.PHONE_PANEL_URL, "settings": {"look": {}, "adminRulesAll": new}})
+        self.assertEqual(ps.rules.rules, new)
+        self.assertEqual({args[0] for args in sig.sent}, set(hp.PANELS))
+        for panel in hp.PANELS:
+            self.assertNotIn("adminRulesAll", shared[panel].data)
+        # The panel's own rules are left alone.
+        self.assertEqual(shared[hp.PHONE_PANEL_URL].data["adminRules"], RULES)
+        # Left out (an older frontend): they stay, nothing goes out to the other panels.
+        with Signals() as sig:
+            run(hp.ws_settings_save, hass, conn, {"settings": {"look": {}}})
+        self.assertEqual(ps.rules.rules, new)
+        self.assertEqual(ps.rules.saves, 1)
+        self.assertEqual(sig.sent, [])
+        with Signals():
+            run(hp.ws_settings_save, hass, conn, {"settings": {"look": {}, "adminRulesAll": None}})
+        self.assertIsNone(ps.rules.rules)
+        got = run(hp.ws_settings_get, hass, conn, {"panel": hp.SECURITY_PANEL_URL})
+        self.assertNotIn("adminRulesAll", got["settings"])
+
+    def test_never_kept_in_a_personal_copy(self):
+        hass, ps, shared = setup_all(personal={"look": {}})
+        conn = FakeConnection(admin=True)
+        new = {"exclude": [], "off": ["cameras"]}
+        with Signals():
+            run(hp.ws_settings_save, hass, conn, {"settings": {"look": {"accent": "teal"}, "adminRulesAll": new}})
+        own = ps.personal[(hp.PANEL_URL, "u1")]
+        self.assertEqual(own.data, {"look": {"accent": "teal"}})
+        self.assertEqual(ps.rules.rules, new)
+        # Switching an own copy on and off: never in the copy, always delivered.
+        hass, ps, shared = setup_all()
+        shared[hp.PANEL_URL].data["adminRulesAll"] = ALL  # left in a panel's file by an older version
+        orig = hp.SettingsStore
+        hp.SettingsStore = lambda hass, panel, user_id=None: FakeStore({}, user_id)
+        try:
+            got = run(hp.ws_settings_personal, hass, FakeConnection(admin=False), {"enabled": True})
+        finally:
+            hp.SettingsStore = orig
+        self.assertNotIn("adminRulesAll", ps.personal[(hp.PANEL_URL, "u1")].data)
+        self.assertEqual(got["settings"]["adminRulesAll"], ALL)
+
+    def test_subscribers_of_every_panel_get_them(self):
+        hass, ps, shared = setup_all(personal={"look": {"accent": "rose"}}, user="u2")
+        events = []
+
+        class Sub(FakeConnection):
+            def __init__(self, uid):
+                super().__init__(admin=False, uid=uid)
+                self.subscriptions = {}
+
+            def send_message(self, m):
+                events.append((self.user.id, m))
+
+        forwards = []
+        orig_connect, orig_event = hp.async_dispatcher_connect, hp.websocket_api.event_message
+        hp.async_dispatcher_connect = lambda hass, signal, fn: forwards.append(fn) or (lambda: None)
+        hp.websocket_api.event_message = lambda mid, payload: payload
+        try:
+            for panel in hp.PANELS:
+                for uid in ("u1", "u2"):
+                    hp.ws_settings_subscribe(hass, Sub(uid), {"id": 1, "panel": panel})
+            ps.rules.rules = {"exclude": [], "off": ["leave"]}
+            for panel in hp.PANELS:
+                for fn in forwards:
+                    fn(panel, None, 1)
+        finally:
+            hp.async_dispatcher_connect, hp.websocket_api.event_message = orig_connect, orig_event
+        self.assertEqual(len(events), 6, "both users on all three panels")
+        for uid, payload in events:
+            self.assertEqual(payload["settings"]["adminRulesAll"], {"exclude": [], "off": ["leave"]})
+            if uid == "u2":
+                self.assertEqual(payload["settings"]["look"], {"accent": "rose"}, "the own copy, with the rules")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,8 +1,9 @@
-// Rules for everyone: per dashboard, an admin hides devices and switches features off for everybody who is not a
-// Home Assistant admin. Admins always see and use everything. This keeps things out of reach on a family or kitchen
-// tablet; it is not real protection, Home Assistant has no rights per entity, so the devices stay reachable through
-// other dashboards and the app. The rules live in the panel's shared settings; the backend keeps them there even
-// when someone has their own copy, and only lets admins change them.
+// Rules for everyone: an admin hides devices and switches features off for everybody who is not a Home Assistant
+// admin. Admins always see and use everything. This keeps things out of reach on a family or kitchen tablet; it is
+// not real protection, Home Assistant has no rights per entity, so the devices stay reachable through other
+// dashboards and the app. Two sets come with the settings: `adminRules` for this dashboard (kept in the panel's shared
+// settings) and `adminRulesAll` for all dashboards at once (kept in their own store). What counts is both together.
+// The backend delivers both even to someone with their own copy, and only lets admins change them.
 import { domainOf } from "./util.js";
 
 /** The features an admin can switch off, in the order the settings show them. */
@@ -18,11 +19,24 @@ export const RULE_FEATURES = [
 ];
 const KEYS = new Set(RULE_FEATURES.map(([k]) => k));
 
-/** The rules of these settings, tidied: { exclude: [entity_id], off: [feature] }. */
-export function adminRules(s) {
-  const r = s?.adminRules || {};
+/** One set of rules, tidied: { exclude: [entity_id], off: [feature] }. */
+export function tidyRules(r) {
+  r = r && typeof r === "object" ? r : {};
   const ids = (l) => (Array.isArray(l) ? [...new Set(l.filter((x) => typeof x === "string" && x.includes(".")))] : []);
   return { exclude: ids(r.exclude), off: (Array.isArray(r.off) ? [...new Set(r.off)] : []).filter((k) => KEYS.has(k)) };
+}
+
+/** The rules for this dashboard only, tidied. */
+export const panelRules = (s) => tidyRules(s?.adminRules);
+
+/** The rules for all dashboards at once, tidied. */
+export const allRules = (s) => tidyRules(s?.adminRulesAll);
+
+/** The rules that count on this dashboard: both sets together (devices hidden in either, features off in either). */
+export function adminRules(s) {
+  const all = allRules(s);
+  const here = panelRules(s);
+  return { exclude: [...new Set([...all.exclude, ...here.exclude])], off: [...new Set([...all.off, ...here.off])] };
 }
 
 export const isAdminUser = (hass) => !!hass?.user?.is_admin;

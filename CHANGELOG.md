@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.26.0
+
+- **Rules for everyone** (*Settings → System*): devices and features can now be set for all dashboards at once, next to the rules for a single dashboard.
+
 ## 1.25.0
 
 - **Rules for everyone** (*Settings → System → Rules for everyone*): admins can hide devices, like certain cameras, and switch off features such as cameras, locks or the energy page for everybody who is not an admin, per dashboard.

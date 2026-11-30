@@ -28,7 +28,7 @@ import { xmasPrefs, xmasDevices, xmasEnabled, openXmasEdit, openChristmas, openX
 import { modeIds, openModesEdit } from "./modes.js";
 import { parcelsHaveOwners } from "./parcels.js";
 import { tempSensors } from "./weather.js";
-import { RULE_FEATURES, adminRules, ruleOff } from "./rules.js";
+import { RULE_FEATURES, allRules, panelRules, ruleOff } from "./rules.js";
 import { entityIcon, stateText } from "./domains.js";
 
 /** Soft surface of lit cards. */
@@ -857,32 +857,55 @@ export function openSettings(ctx) {
       change?.addEventListener("click", () => choosePin(ctx, (hash) => { setLock("pin", hash); ctx.toast(t("lock_set")); draw(); }));
       add("system", section(t("lock_label"), row(t("lock_who"), seg, t("lock_hint")), change ? row(t("lock_pin"), change) : null));
     }
-    // Rules for everyone: devices and features this panel keeps from people who are not admins. Only admins see it.
+    // Rules for everyone: devices and features kept from people who are not admins, on all dashboards at once
+    // (`adminRulesAll`) or only on this one (`adminRules`). Only admins see it.
     if (isAdmin) {
-      const r = adminRules(s);
-      const setRules = (fn) => { S.update((x) => { const cur = adminRules(x); fn(cur); x.adminRules = cur; }); draw(); };
-      const list = h("div", { class: "hp-rules-list" });
-      for (const id of r.exclude) {
-        const st = ctx.hass.states[id];
-        const minus = h("button", { class: "hp-round ghost", "aria-label": t("remove") }, icon("mdi:minus"));
-        minus.addEventListener("click", () => setRules((c) => { c.exclude = c.exclude.filter((x) => x !== id); }));
-        list.append(h("div", { class: "hp-add-row" },
-          h("div", { class: "hp-tile-icon" }, icon(entityIcon(ctx.hass, st))),
-          h("div", { class: "hp-add-text" }, h("div", {}, st?.attributes.friendly_name || id), h("small", {}, st ? `${id} · ${stateText(ctx.hass, st)}` : id)),
-          minus));
-      }
-      if (!r.exclude.length) list.append(h("p", { class: "hp-muted small" }, t("rules_none")));
-      const addB = h("button", { class: "hp-chip" }, icon("mdi:plus"), t("add_devices"));
-      addB.addEventListener("click", () => addDialog(ctx, {
-        container: "_rules", autoItems: r.exclude, entitiesOnly: true, title: t("rules_devices"),
-        onPick: (id) => setRules((c) => { if (!c.exclude.includes(id)) c.exclude.push(id); }),
-      }));
-      // A switch per feature: on = everybody has it, off = only admins.
-      const feats = RULE_FEATURES.map(([k, ic]) => row(h("span", {}, icon(ic), " ", t(`rules_f_${k}`)),
-        toggleSwitch(!r.off.includes(k), () => setRules((c) => { c.off = c.off.includes(k) ? c.off.filter((x) => x !== k) : [...c.off, k]; }))));
-      add("system", section(t("rules_title"), h("p", { class: "hp-muted small" }, t("rules_hint")),
-        h("div", { class: "hp-set-sub" }, t("rules_devices")), list, h("div", { class: "hp-set-row-end" }, addB),
-        h("div", { class: "hp-set-sub" }, t("rules_features")), h("p", { class: "hp-muted small" }, t("rules_features_hint")), ...feats));
+      const all = allRules(s);
+      // What is set for all dashboards shows in "Only this dashboard" as set, marked, and can't be changed there.
+      const fromAll = () => h("span", { class: "hp-rules-tag" }, icon("mdi:view-dashboard-variant-outline"), t("rules_all"));
+      const part = (key, r, inherited) => {
+        const setRules = (fn) => { S.update((x) => { const cur = key === "adminRulesAll" ? allRules(x) : panelRules(x); fn(cur); x[key] = cur; }); draw(); };
+        const list = h("div", { class: "hp-rules-list" });
+        const ids = inherited ? [...new Set([...inherited.exclude, ...r.exclude])] : r.exclude;
+        for (const id of ids) {
+          const st = ctx.hass.states[id];
+          let end;
+          if (inherited?.exclude.includes(id)) end = fromAll();
+          else {
+            end = h("button", { class: "hp-round ghost", "aria-label": t("remove") }, icon("mdi:minus"));
+            end.addEventListener("click", () => setRules((c) => { c.exclude = c.exclude.filter((x) => x !== id); }));
+          }
+          list.append(h("div", { class: "hp-add-row" },
+            h("div", { class: "hp-tile-icon" }, icon(entityIcon(ctx.hass, st))),
+            h("div", { class: "hp-add-text" }, h("div", {}, st?.attributes.friendly_name || id), h("small", {}, st ? `${id} · ${stateText(ctx.hass, st)}` : id)),
+            end));
+        }
+        if (!ids.length) list.append(h("p", { class: "hp-muted small" }, t("rules_none")));
+        const addB = h("button", { class: "hp-chip" }, icon("mdi:plus"), t("add_devices"));
+        addB.addEventListener("click", () => addDialog(ctx, {
+          container: key === "adminRulesAll" ? "_rulesAll" : "_rules", autoItems: ids, entitiesOnly: true, title: t("rules_devices"),
+          onPick: (id) => setRules((c) => { if (!c.exclude.includes(id)) c.exclude.push(id); }),
+        }));
+        // A switch per feature: on = everybody has it, off = only admins.
+        const feats = RULE_FEATURES.map(([k, ic]) => {
+          const label = h("span", {}, icon(ic), " ", t(`rules_f_${k}`));
+          if (inherited?.off.includes(k)) {
+            const sw = toggleSwitch(false, () => {});
+            sw.disabled = true;
+            return row(label, h("div", { class: "hp-rules-set" }, fromAll(), sw));
+          }
+          return row(label, toggleSwitch(!r.off.includes(k), () => setRules((c) => { c.off = c.off.includes(k) ? c.off.filter((x) => x !== k) : [...c.off, k]; })));
+        });
+        return [
+          h("div", { class: "hp-set-sub" }, t("rules_devices")), list, h("div", { class: "hp-set-row-end" }, addB),
+          h("div", { class: "hp-set-sub" }, t("rules_features")), h("p", { class: "hp-muted small" }, t("rules_features_hint")), ...feats,
+        ];
+      };
+      add("system", section(t("rules_title"), h("p", { class: "hp-muted small" }, t("rules_hint"), " ", t("rules_scope_hint")),
+        h("div", { class: "hp-rules-part" }, icon("mdi:view-dashboard-variant-outline"), t("rules_all")),
+        ...part("adminRulesAll", all, null),
+        h("div", { class: "hp-rules-part" }, icon("mdi:monitor-dashboard"), t("rules_here")),
+        ...part("adminRules", panelRules(s), all)));
     }
     // Back up and restore: the settings of this panel (yours or the shared ones, whichever you see) as a file.
     {
@@ -906,7 +929,13 @@ export function openSettings(ctx) {
         if (!data || typeof data.settings !== "object" || !("hauspanel" in data)) { ctx.toast(t("backup_bad")); return; }
         confirmDialog(ctx, { title: t("backup_import"), text: t("backup_import_confirm", { panel: panelTitle(data.panel || panelId), date: (data.exported || "").slice(0, 10) }), ok: t("backup_import_ok"), danger: true,
           onOk: () => {
-            S.update((x) => { for (const k of Object.keys(x)) delete x[k]; Object.assign(x, JSON.parse(JSON.stringify(data.settings))); }, "import");
+            // The rules for all dashboards are not this panel's: a backup leaves them as they are.
+            S.update((x) => {
+              const all = x.adminRulesAll;
+              for (const k of Object.keys(x)) delete x[k];
+              Object.assign(x, JSON.parse(JSON.stringify(data.settings)));
+              if (all === undefined) delete x.adminRulesAll; else x.adminRulesAll = all;
+            }, "import");
             ctx.toast(t("backup_done"));
             draw();
           } });

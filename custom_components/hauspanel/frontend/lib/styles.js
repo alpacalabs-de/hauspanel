@@ -1054,7 +1054,14 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-ruled > :first-child { opacity: 0.45; pointer-events: none; }
 .hp-ruled-hint { display: flex; align-items: center; gap: 4px; margin: -2px 0 8px; color: var(--hp-sub); font-size: 12px; }
 .hp-ruled-hint ha-icon { --mdc-icon-size: 14px; }
-.hp-rules-list { display: grid; gap: 6px; margin: 4px 0; }
+.hp-rules-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 4px 0; }
+.hp-rules-part { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; padding: 14px 2px 2px; border-top: 1px solid var(--hp-border); font-size: 15px; font-weight: 700; }
+.hp-rules-part:first-child { margin-top: 0; padding-top: 4px; border-top: 0; }
+.hp-rules-part ha-icon { --mdc-icon-size: 20px; color: var(--hp-accent); }
+.hp-rules-tag { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 3px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; color: var(--hp-sub); border: 1px solid var(--hp-border); white-space: nowrap; }
+.hp-rules-tag ha-icon { --mdc-icon-size: 13px; }
+.hp-rules-set { display: flex; align-items: center; gap: 8px; }
+.hp-rules-set .hp-switch:disabled { opacity: .5; }
 .hp-set-own { display: inline-block; margin-left: 4px; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--hp-accent, #6cc7b2) 22%, transparent); color: var(--hp-text); font-size: 11px; font-weight: 600; vertical-align: 1px; }
 .hp-sec-recent-head { display: flex; align-items: center; justify-content: space-between; }
 .hp-sec-recent-head .hp-sec-recent-pick { width: 32px; height: 32px; --mdc-icon-size: 17px; opacity: .7; margin: -6px 0; }
