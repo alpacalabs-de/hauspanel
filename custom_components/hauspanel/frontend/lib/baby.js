@@ -1,5 +1,6 @@
 // Baby monitor: the baby camera live without a time limit, a dimmed night view, room temperature and humidity,
 // and a strip of the last three hours showing when there was movement.
+import { ruleOff } from "./rules.js";
 import { h, icon, domainOf } from "./util.js";
 import { openSheet } from "./dialogs.js";
 import { liveVideo, openCameraFull } from "./camera.js";
@@ -8,6 +9,7 @@ import { num, stat, btn, since, clock, fmt } from "./popkit.js";
 
 /** The baby camera: chosen in Settings → Rooms & devices, else a camera with "baby" in its name; "" = off. */
 export function babyCamera(ctx) {
+  if (ruleOff(ctx, "baby")) return null;
   const set = ctx.settings?.s.baby?.camera;
   if (set === "") return null;
   if (set && ctx.hass.states[set]) return set;

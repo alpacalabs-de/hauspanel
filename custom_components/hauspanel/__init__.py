@@ -265,6 +265,40 @@ def _settings(hass: HomeAssistant) -> PanelSettings | None:
     return hass.data.get(DOMAIN)
 
 
+# "Rules for everyone": devices and features an admin keeps from users who are not admins, per panel. They always
+# live in the panel's shared settings, are never kept in a personal copy, and only admins may change them.
+RULES_KEY = "adminRules"
+
+
+def with_rules(data: dict[str, Any], shared: dict[str, Any]) -> dict[str, Any]:
+    """`data` (shared or a personal copy) with the panel's rules from `shared`, the way every screen gets it."""
+    out = {k: v for k, v in data.items() if k != RULES_KEY}
+    if shared.get(RULES_KEY) is not None:
+        out[RULES_KEY] = copy.deepcopy(shared[RULES_KEY])
+    return out
+
+
+def split_rules(sent: dict[str, Any], shared: dict[str, Any], is_admin: bool) -> tuple[dict[str, Any], Any]:
+    """What a save keeps: the settings without the rules, and the rules for the shared settings.
+
+    An admin's rules are taken as sent (null removes them); everybody else's are ignored and the stored ones stay.
+    Left out, they stay too, also for an admin: a screen still running an older frontend that does not know the key
+    must not wipe them with its next save.
+    """
+    data = {k: v for k, v in sent.items() if k != RULES_KEY}
+    rules = sent.get(RULES_KEY) if is_admin and RULES_KEY in sent else shared.get(RULES_KEY)
+    return data, copy.deepcopy(rules)
+
+
+def _put_rules(data: dict[str, Any], rules: Any) -> dict[str, Any]:
+    out = dict(data)
+    if rules is None:
+        out.pop(RULES_KEY, None)
+    else:
+        out[RULES_KEY] = rules
+    return out
+
+
 PANEL_FIELD = vol.Optional("panel", default=PANEL_URL)
 
 
@@ -278,7 +312,8 @@ async def ws_settings_get(
         connection.send_error(msg["id"], "not_loaded", "HausPanel is not set up")
         return
     store = await ps.async_for(hass, msg["panel"], connection.user.id)
-    connection.send_result(msg["id"], {"settings": store.data, "revision": store.revision, "personal": store.user_id is not None})
+    settings = with_rules(store.data, ps.shared[msg["panel"]].data)
+    connection.send_result(msg["id"], {"settings": settings, "revision": store.revision, "personal": store.user_id is not None})
 
 
 @websocket_api.websocket_command(
@@ -296,8 +331,17 @@ async def ws_settings_save(
     if ps is None:
         connection.send_error(msg["id"], "not_loaded", "HausPanel is not set up")
         return
-    store = await ps.async_for(hass, msg["panel"], connection.user.id)
-    await store.async_save(msg["settings"])
+    panel = msg["panel"]
+    shared = ps.shared[panel]
+    store = await ps.async_for(hass, panel, connection.user.id)
+    data, rules = split_rules(msg["settings"], shared.data, connection.user.is_admin)
+    if store is shared:
+        await store.async_save(_put_rules(data, rules))
+    else:
+        # A personal copy never keeps the rules; an admin who changed them changes the shared ones.
+        if rules != shared.data.get(RULES_KEY):
+            await shared.async_save(_put_rules(shared.data, rules))
+        await store.async_save(data)
     connection.send_result(msg["id"], {"revision": store.revision})
 
 
@@ -322,12 +366,12 @@ async def ws_settings_personal(
     if msg["enabled"] and own is None:
         own = SettingsStore(hass, panel, user_id)
         ps.personal[(panel, user_id)] = own
-        await own.async_save(copy.deepcopy(ps.shared[panel].data))
+        await own.async_save({k: v for k, v in copy.deepcopy(ps.shared[panel].data).items() if k != RULES_KEY})
     elif not msg["enabled"] and own is not None:
         ps.personal[(panel, user_id)] = None
         await own.async_remove()
     store = await ps.async_for(hass, panel, user_id)
-    connection.send_result(msg["id"], {"settings": store.data, "personal": store.user_id is not None})
+    connection.send_result(msg["id"], {"settings": with_rules(store.data, ps.shared[panel].data), "personal": store.user_id is not None})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "hauspanel/settings/subscribe", PANEL_FIELD: vol.In(PANELS)})
@@ -346,16 +390,15 @@ def ws_settings_subscribe(
         if changed != panel or ps is None:
             return
         own = ps.personal.get((panel, user_id))
-        # Someone else's own copy, or shared settings while this user has their own: not for this screen.
+        # Someone else's own copy: not for this screen. Shared settings while this user has their own: only
+        # their rules count here, so the own copy goes out again with them.
         if owner is not None and owner != user_id:
             return
-        if owner is None and own is not None:
-            return
-        store = own if owner else ps.shared[panel]
+        store = own if own is not None else ps.shared[panel]
         connection.send_message(
             websocket_api.event_message(
                 msg["id"],
-                {"settings": store.data, "revision": revision},
+                {"settings": with_rules(store.data, ps.shared[panel].data), "revision": revision},
             )
         )
 

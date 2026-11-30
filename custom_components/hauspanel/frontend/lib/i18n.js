@@ -101,6 +101,7 @@ const EN = {
   tile_cols: "Columns", cols_auto: "Auto", tile_cols_hint: "Auto follows the screen width.",
   room_pics: "Room pictures", room_pics_hint: "Shows the picture set on the area in Home Assistant behind the room card. Rooms without one stay as they are.",
   moon_phase: "Moon",
+  rules_title: "Rules for everyone", rules_hint: "These rules only apply to people who are not Home Assistant admins; admins always see and use everything. It is not real protection: Home Assistant has no rights per device, so these devices stay reachable through other dashboards and the Home Assistant app.", rules_devices: "Hidden devices", rules_none: "No device hidden.", rules_features: "Features", rules_features_hint: "Switch off what people who are not admins should not have here.", rules_by_admin: "Set by an admin", rules_f_cameras: "Cameras", rules_f_baby: "Baby monitor", rules_f_locks: "Opening locks, gates and garage doors", rules_f_alarm: "Arming and disarming the alarm", rules_f_remote: "Remote control", rules_f_leave: "Leaving home", rules_f_energy: "Energy", rules_f_personMap: "Map behind a person",
 };
 
 const DE = {
@@ -203,6 +204,7 @@ const DE = {
   tile_cols: "Spalten", cols_auto: "Auto", tile_cols_hint: "Auto richtet sich nach der Breite.",
   room_pics: "Raumbilder", room_pics_hint: "Zeigt das Bild, das in Home Assistant am Bereich hinterlegt ist, hinter der Raumkarte. Räume ohne Bild bleiben, wie sie sind.",
   moon_phase: "Mond",
+  rules_title: "Vorgaben für alle", rules_hint: "Diese Vorgaben gelten nur für Leute, die in Home Assistant keine Admins sind; Admins sehen und bedienen immer alles. Ein echter Schutz ist das nicht: Home Assistant kennt keine Rechte pro Gerät, die Geräte bleiben also über andere Dashboards und die Home-Assistant-App erreichbar.", rules_devices: "Ausgeblendete Geräte", rules_none: "Kein Gerät ausgeblendet.", rules_features: "Funktionen", rules_features_hint: "Schalte aus, was Leute ohne Admin-Rechte hier nicht haben sollen.", rules_by_admin: "Von einem Admin festgelegt", rules_f_cameras: "Kameras", rules_f_baby: "Babyphone", rules_f_locks: "Schlösser, Tore und Garagen öffnen", rules_f_alarm: "Alarmanlage scharf und unscharf schalten", rules_f_remote: "Fernbedienung", rules_f_leave: "Weggehen", rules_f_energy: "Energie", rules_f_personMap: "Karte hinter einer Person",
 };
 
 Object.assign(EN, EN_POP);

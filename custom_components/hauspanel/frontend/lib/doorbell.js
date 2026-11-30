@@ -1,4 +1,5 @@
 // Doorbell: when it rings, the camera opens full screen with a button to open the gate or door.
+import { ruleOff } from "./rules.js";
 import { h, icon, domainOf } from "./util.js";
 import { openCameraFull } from "./camera.js";
 import { t } from "./i18n.js";
@@ -58,6 +59,8 @@ export function bellCamera(ctx, bell) {
   return c && ctx.hass.states[c] ? c : autoCamera(ctx.hass, bell);
 }
 export function bellOpener(ctx, bell) {
+  // Opening the door switched off by an admin: no buzzer button anywhere.
+  if (ruleOff(ctx, "locks")) return null;
   const o = bellConfig(ctx).opener;
   if (o === "") return null;
   return o && ctx.hass.states[o] ? o : autoOpener(ctx.hass, bell);

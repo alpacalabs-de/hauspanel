@@ -1,4 +1,5 @@
 // Full player: artwork, progress, shuffle, repeat, volume, speaker choice and favourites.
+import { ruleOff } from "./rules.js";
 import { h, icon, supports, slider, entityName } from "./util.js";
 import { MEDIA, roundBtn } from "./domains.js";
 import { openSheet } from "./dialogs.js";
@@ -179,7 +180,7 @@ export function openPlayer(ctx, entityId) {
   if (lists) sheet.body.append(lists);
 
   // Only players with a remote get the switch; everything else stays exactly as it was.
-  const rc = remoteFor(ctx.hass, entityId);
+  const rc = ruleOff(ctx, "remote") ? null : remoteFor(ctx.hass, entityId);
   if (!rc) return;
   const remote = remoteView(ctx, entityId, rc);
   sheet.body.append(remote);

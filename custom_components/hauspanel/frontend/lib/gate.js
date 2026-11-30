@@ -1,5 +1,6 @@
 // Gate and garage door popup: a door that rolls up and down with the real state, "open for 12 min",
 // the camera of that place, the light, and open/close with two taps.
+import { ruleOff } from "./rules.js";
 import { h, icon, supports } from "./util.js";
 import { openSheet } from "./dialogs.js";
 import { liveVideo } from "./camera.js";
@@ -78,7 +79,7 @@ export function openGate(ctx, id) {
     sinceEl.textContent = st.state === "open" ? t("gate_open_since", { when: since(st.last_changed) }) : st.state === "closed" ? t("gate_closed_since", { when: since(st.last_changed) }) : "";
     // Doors that can't stop (many garage openers) keep open and close while moving, so there is always a way.
     const canStop = supports(st, 8);
-    openB.hidden = st.state === "open" || (moving && canStop);
+    openB.hidden = ruleOff(ctx, "locks") || st.state === "open" || (moving && canStop);
     closeB.hidden = st.state === "closed" || (moving && canStop);
     stopB.hidden = !moving || !canStop;
     if (sentAt && st.state !== sentFrom) sentAt = 0;

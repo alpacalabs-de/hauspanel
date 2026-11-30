@@ -1,4 +1,5 @@
 // What each kind of device looks like, what one tap does and which controls it gets.
+import { ruleOff, moreInfoOff, isAdminUser } from "./rules.js";
 import { h, icon, domainOf, supports, slider, clamp, kelvinCss, isUnavailable, fireHass, formatNumber, devEntities, devIndex } from "./util.js";
 import { isOn } from "./model.js";
 import { t } from "./i18n.js";
@@ -205,6 +206,11 @@ export function tapAction(ctx, entityId) {
       return true;
     case "lock":
       if (st.state === "jammed") return false;
+      // Unlocking switched off by an admin: locking still works, unlocking only says why not.
+      if (st.state !== "unlocked" && ruleOff(ctx, "locks")) {
+        ctx.toast?.(t("rules_by_admin"));
+        return true;
+      }
       ctx.confirm({
         title: entityIconTitle(hass, st),
         text: st.state === "locked" ? t("confirm_unlock") : t("confirm_lock"),
@@ -256,6 +262,9 @@ function lastClimateMode(st) {
 }
 
 export function openMoreInfo(node, entityId) {
+  // Not for what an admin keeps from this person: Home Assistant's dialog would show or unlock it after all.
+  const panel = node?.getRootNode?.()?.host;
+  if (panel?.settings && moreInfoOff(panel.settings.s, isAdminUser(panel.hass), panel.hass, entityId)) return panel.toast?.(t("rules_by_admin"));
   fireHass(node, "hass-more-info", { entityId });
 }
 
@@ -381,13 +390,13 @@ export function buildControls(ctx, entityId, mode = "card") {
     const unlock = big("mdi:lock-open-variant-outline", t("unlock"), "unlock", "open");
     const lock = big("mdi:lock-outline", t("lock"), "lock", "close");
     const row = h("div", { class: "hp-gate-row" }, unlock, lock);
-    if (supports(st0, 1)) row.append(big("mdi:door-open", t("open_action"), "open", "stop"));
+    if (supports(st0, 1) && !ruleOff(ctx, "locks")) row.append(big("mdi:door-open", t("open_action"), "open", "stop"));
     root.append(row);
     updaters.push((st) => {
       const busy = ["locking", "unlocking", "opening"].includes(st.state);
       unlock.classList.toggle("active", st.state === "unlocking");
       lock.classList.toggle("active", st.state === "locking");
-      unlock.disabled = !busy && (st.state === "unlocked" || st.state === "open");
+      unlock.disabled = ruleOff(ctx, "locks") || (!busy && (st.state === "unlocked" || st.state === "open"));
       lock.disabled = !busy && st.state === "locked";
     });
     updaters[updaters.length - 1](st0);
@@ -407,7 +416,7 @@ export function buildControls(ctx, entityId, mode = "card") {
       stop.hidden = !moving || !supports(st, COVER.STOP);
       open.classList.toggle("active", st.state === "opening");
       close.classList.toggle("active", st.state === "closing");
-      open.disabled = st.state === "open";
+      open.disabled = ruleOff(ctx, "locks") || st.state === "open";
       close.disabled = st.state === "closed";
     });
     updaters[updaters.length - 1](st0);

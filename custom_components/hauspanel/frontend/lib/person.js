@@ -1,6 +1,7 @@
 // Person popup (#63): where someone is (zone, address, distance from home) and what their phone's
 // Companion app reports (battery, Wi-Fi, steps, ringer, activity). Opened by a tap on a person in
 // the header. Optional: a faint map behind the big tile, from OpenStreetMap's raster tiles.
+import { ruleOff } from "./rules.js";
 import { h, icon } from "./util.js";
 import { openMoreInfo } from "./domains.js";
 import { openSheet } from "./dialogs.js";
@@ -265,6 +266,8 @@ export function openPerson(ctx, personId, color = "#f3b37a") {
   const onMap = btn("mdi:map-outline", t("pe_on_map"));
   onMap.addEventListener("click", () => { sheet.close(); openMoreInfo(ctx.root, personId); });
   const more = btn("mdi:home-assistant", t("more_short"));
+  // With the map switched off by an admin, no way to the map in Home Assistant either.
+  onMap.hidden = ruleOff(ctx, "personMap");
   const foot = h("div", { class: "hp-sheet-actions hp-app-foot hp-pr-foot" }, onMap, more);
   sheet.body.append(hero, stats, upd, foot);
 
@@ -272,7 +275,7 @@ export function openPerson(ctx, personId, color = "#f3b37a") {
   let mapKey = "";
   let mapBroken = false;
   const drawMap = (info) => {
-    const want = !!ctx.settings?.s?.personMap && info.lat != null && !mapBroken;
+    const want = !!ctx.settings?.s?.personMap && !ruleOff(ctx, "personMap") && info.lat != null && !mapBroken;
     const w = hero.clientWidth;
     const hh = hero.clientHeight;
     if (!want || !w || !hh) {

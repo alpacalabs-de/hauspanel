@@ -66,7 +66,7 @@ export function openDoor(ctx, bell) {
   foot.append(visBtn);
   const camBtn = btn("mdi:cctv", t("door_cameras"));
   camBtn.addEventListener("click", () => { sheet.close(); ctx.openCameraPlain?.(cam); });
-  foot.append(camBtn);
+  if (cam) foot.append(camBtn);
   sheet.body.append(media, strip, rings, foot);
 
   const update = (hs) => {

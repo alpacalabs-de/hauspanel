@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.25.0
+
+- **Rules for everyone** (*Settings → System → Rules for everyone*): admins can hide devices, like certain cameras, and switch off features such as cameras, locks or the energy page for everybody who is not an admin, per dashboard.
+
 ## 1.24.0
 
 - **Power per room** (*room popup → Customise*): pick several power sensors for a room, like a meter on each of its fuses. The popup adds them up, and today's use too when each of them has an energy sensor.

@@ -1,6 +1,6 @@
 // Settings sheet: changes show live on the dashboard behind it.
 import { h, icon, toggleSwitch } from "./util.js";
-import { openSheet, confirmDialog } from "./dialogs.js";
+import { openSheet, confirmDialog, addDialog } from "./dialogs.js";
 import { LAYOUTS, CAT_DEFAULTS } from "./layouts.js";
 import { SIDE_DEFAULTS, AGENDA_MAX, AGENDA_DAYS, sideCameras } from "./sidepanel.js";
 import { CAMS_PER_PAGE } from "./securitypanel.js";
@@ -28,6 +28,8 @@ import { xmasPrefs, xmasDevices, xmasEnabled, openXmasEdit, openChristmas, openX
 import { modeIds, openModesEdit } from "./modes.js";
 import { parcelsHaveOwners } from "./parcels.js";
 import { tempSensors } from "./weather.js";
+import { RULE_FEATURES, adminRules, ruleOff } from "./rules.js";
+import { entityIcon, stateText } from "./domains.js";
 
 /** Soft surface of lit cards. */
 export const CARD_COLORS = {
@@ -130,6 +132,10 @@ export function openSettings(ctx) {
   let tab = "home";
   const S = ctx.settings;
   const isAdmin = !!ctx.hass.user?.is_admin;
+  // A setting of a feature an admin switched off for everybody who is not one: shown greyed out, with a short hint.
+  const ruled = (el, feature) => (el && ruleOff(ctx, feature)
+    ? h("div", { class: "hp-ruled" }, el, h("small", { class: "hp-ruled-hint" }, icon("mdi:shield-account-outline"), " ", t("rules_by_admin")))
+    : el);
   // Which dashboard this is: HausPanel shows everything, MobilePanel and SecurityPanel only what they use.
   const panelId = ctx._panelId || "hauspanel";
   const kind = ctx._forceLayout === "phone" ? "phone" : ctx._forceLayout === "security" ? "security" : "main";
@@ -313,8 +319,8 @@ export function openSettings(ctx) {
         ? h("div", { class: "hp-set-row" }, h("div", { class: "hp-set-label" },
             h("span", {}, t("set_cams_motion"), " ", h("span", { class: "hp-set-own" }, t("only_you"))), motionSub), pickBtn)
         : null;
-      return section(t("set_cams"), h("p", { class: "hp-muted small" }, t("set_cams_hint")),
-        all.length ? h("div", { class: "hp-set-sub" }, t("set_cams_page")) : null, all.length ? fold(list, "cams") : null, motion);
+      return ruled(section(t("set_cams"), h("p", { class: "hp-muted small" }, t("set_cams_hint")),
+        all.length ? h("div", { class: "hp-set-sub" }, t("set_cams_page")) : null, all.length ? fold(list, "cams") : null, motion), "cameras");
     };
     if (kind === "main") {
       const lay = h("div", { class: "hp-layout-pick" });
@@ -451,7 +457,7 @@ export function openSettings(ctx) {
       row(t("show_date"), tog(["header", "date"], s.header.date)),
       row(t("show_weather"), tog(["header", "weather"], s.header.weather)),
       row(t("show_persons"), tog(["header", "persons"], s.header.persons !== false)),
-      row(t("pe_map"), tog(["personMap"], !!s.personMap), t("pe_map_hint")),
+      ruled(row(t("pe_map"), tog(["personMap"], !!s.personMap), t("pe_map_hint")), "personMap"),
       kind === "main" ? row(t("show_agenda"), tog(["header", "agenda"], s.header.agenda)) : null,
       kind !== "security" ? row(t("today_card"), tog(["todayCard"], s.todayCard), t("today_card_hint")) : null);
     if (kind === "security") add("home", headerSection);
@@ -460,10 +466,10 @@ export function openSettings(ctx) {
       const chipsSection = section(t("cat_chips"), h("p", { class: "hp-muted small" }, t("cat_chips_hint")),
         ...[["light", "mdi:lightbulb-outline", t("cat_light")], ["climate", "mdi:thermometer", t("climate")], ["shades", "mdi:blinds-horizontal", t("shades")], ["security", "mdi:shield-outline", t("security")],
           ["energy", "mdi:lightning-bolt-outline", t("energy")], ["today", "mdi:calendar-blank-outline", t("cat_today")], ["waste", "mdi:delete-variant", t("waste")], ["parcels", "mdi:package-variant-closed", t("parcels")], ["maint", "mdi:wrench-outline", t("maintenance")], ["leave", "mdi:home-export-outline", t("leave_chip")] ].map(([k, ic, label]) =>
-          row(h("span", {}, icon(ic), " ", label), toggleSwitch(cats[k], () => {
+          ruled(row(h("span", {}, icon(ic), " ", label), toggleSwitch(cats[k], () => {
             S.update((x) => { x.cats = { ...cats, [k]: !cats[k] }; });
             draw();
-          }))),
+          })), k)),
         // Modes: the chip only shows once switches or helpers are picked, so the picker sits right here.
         (() => {
           const picked = modeIds(s);
@@ -660,10 +666,10 @@ export function openSettings(ctx) {
             (v) => setPick((p) => { p.devices ||= {}; if (v) p.devices[d.stat_consumption] = v; else delete p.devices[d.stat_consumption]; }), true))));
         const open = h("button", { class: "hp-chip" }, icon("mdi:open-in-new"), t("set_energy_open"));
         open.addEventListener("click", () => { history.pushState(null, "", "/config/energy"); window.dispatchEvent(new CustomEvent("location-changed")); });
-        add("rooms", section(t("energy"), h("p", { class: "hp-muted small" }, t("set_energy_hint")),
+        add("rooms", ruled(section(t("energy"), h("p", { class: "hp-muted small" }, t("set_energy_hint")),
           ...rows,
           devRows.length ? h("div", { class: "hp-set-sub" }, t("set_energy_devices")) : null, ...foldRows(devRows, "energy"),
-          h("div", { class: "hp-set-row-end" }, open)));
+          h("div", { class: "hp-set-row-end" }, open)), "energy"));
       }
     }
 
@@ -704,10 +710,10 @@ export function openSettings(ctx) {
       room.addEventListener("change", () => setBaby("area", room.value));
       const test = h("button", { class: "hp-chip" }, icon("mdi:baby-face-outline"), t("baby_open"));
       test.addEventListener("click", () => { const c = babyCamera(ctx); if (c) openBaby(ctx, c); });
-      add("security", section(t("baby_title"), h("p", { class: "hp-muted small" }, t("baby_set_hint")),
+      add("security", ruled(section(t("baby_title"), h("p", { class: "hp-muted small" }, t("baby_set_hint")),
         row(t("doorbell_camera"), cam),
         cur ? row(t("room"), room) : null,
-        cur ? h("div", { class: "hp-set-row-end" }, test) : null));
+        cur ? h("div", { class: "hp-set-row-end" }, test) : null), "baby"));
     }
 
     // Calendars, lists, weather
@@ -850,6 +856,33 @@ export function openSettings(ctx) {
       const change = mode === "pin" ? h("button", { class: "hp-chip" }, icon("mdi:form-textbox-password"), t("lock_change_pin")) : null;
       change?.addEventListener("click", () => choosePin(ctx, (hash) => { setLock("pin", hash); ctx.toast(t("lock_set")); draw(); }));
       add("system", section(t("lock_label"), row(t("lock_who"), seg, t("lock_hint")), change ? row(t("lock_pin"), change) : null));
+    }
+    // Rules for everyone: devices and features this panel keeps from people who are not admins. Only admins see it.
+    if (isAdmin) {
+      const r = adminRules(s);
+      const setRules = (fn) => { S.update((x) => { const cur = adminRules(x); fn(cur); x.adminRules = cur; }); draw(); };
+      const list = h("div", { class: "hp-rules-list" });
+      for (const id of r.exclude) {
+        const st = ctx.hass.states[id];
+        const minus = h("button", { class: "hp-round ghost", "aria-label": t("remove") }, icon("mdi:minus"));
+        minus.addEventListener("click", () => setRules((c) => { c.exclude = c.exclude.filter((x) => x !== id); }));
+        list.append(h("div", { class: "hp-add-row" },
+          h("div", { class: "hp-tile-icon" }, icon(entityIcon(ctx.hass, st))),
+          h("div", { class: "hp-add-text" }, h("div", {}, st?.attributes.friendly_name || id), h("small", {}, st ? `${id} · ${stateText(ctx.hass, st)}` : id)),
+          minus));
+      }
+      if (!r.exclude.length) list.append(h("p", { class: "hp-muted small" }, t("rules_none")));
+      const addB = h("button", { class: "hp-chip" }, icon("mdi:plus"), t("add_devices"));
+      addB.addEventListener("click", () => addDialog(ctx, {
+        container: "_rules", autoItems: r.exclude, entitiesOnly: true, title: t("rules_devices"),
+        onPick: (id) => setRules((c) => { if (!c.exclude.includes(id)) c.exclude.push(id); }),
+      }));
+      // A switch per feature: on = everybody has it, off = only admins.
+      const feats = RULE_FEATURES.map(([k, ic]) => row(h("span", {}, icon(ic), " ", t(`rules_f_${k}`)),
+        toggleSwitch(!r.off.includes(k), () => setRules((c) => { c.off = c.off.includes(k) ? c.off.filter((x) => x !== k) : [...c.off, k]; }))));
+      add("system", section(t("rules_title"), h("p", { class: "hp-muted small" }, t("rules_hint")),
+        h("div", { class: "hp-set-sub" }, t("rules_devices")), list, h("div", { class: "hp-set-row-end" }, addB),
+        h("div", { class: "hp-set-sub" }, t("rules_features")), h("p", { class: "hp-muted small" }, t("rules_features_hint")), ...feats));
     }
     // Back up and restore: the settings of this panel (yours or the shared ones, whichever you see) as a file.
     {

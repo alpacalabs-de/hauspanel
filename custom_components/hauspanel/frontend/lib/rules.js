@@ -1,0 +1,121 @@
+// Rules for everyone: per dashboard, an admin hides devices and switches features off for everybody who is not a
+// Home Assistant admin. Admins always see and use everything. This keeps things out of reach on a family or kitchen
+// tablet; it is not real protection, Home Assistant has no rights per entity, so the devices stay reachable through
+// other dashboards and the app. The rules live in the panel's shared settings; the backend keeps them there even
+// when someone has their own copy, and only lets admins change them.
+import { domainOf } from "./util.js";
+
+/** The features an admin can switch off, in the order the settings show them. */
+export const RULE_FEATURES = [
+  ["cameras", "mdi:cctv"],
+  ["baby", "mdi:baby-face-outline"],
+  ["locks", "mdi:lock-outline"],
+  ["alarm", "mdi:shield-home-outline"],
+  ["remote", "mdi:remote"],
+  ["leave", "mdi:home-export-outline"],
+  ["energy", "mdi:lightning-bolt-outline"],
+  ["personMap", "mdi:map-outline"],
+];
+const KEYS = new Set(RULE_FEATURES.map(([k]) => k));
+
+/** The rules of these settings, tidied: { exclude: [entity_id], off: [feature] }. */
+export function adminRules(s) {
+  const r = s?.adminRules || {};
+  const ids = (l) => (Array.isArray(l) ? [...new Set(l.filter((x) => typeof x === "string" && x.includes(".")))] : []);
+  return { exclude: ids(r.exclude), off: (Array.isArray(r.off) ? [...new Set(r.off)] : []).filter((k) => KEYS.has(k)) };
+}
+
+export const isAdminUser = (hass) => !!hass?.user?.is_admin;
+
+/** Whether `feature` is off for this person: never for admins. No cameras means no baby monitor either. */
+export function featureOff(s, isAdmin, feature) {
+  if (isAdmin) return false;
+  const off = adminRules(s).off;
+  return off.includes(feature) || (feature === "baby" && off.includes("cameras"));
+}
+
+/** featureOff for a screen (the panel element or anything with settings and hass). */
+export const ruleOff = (ctx, feature) => featureOff(ctx?.settings?.s, isAdminUser(ctx?.hass), feature);
+
+/** Whether this person may see the entity on this dashboard: excluded devices and, with cameras off, every camera are not. */
+export function mayView(s, isAdmin, id) {
+  if (isAdmin) return true;
+  const r = adminRules(s);
+  if (r.exclude.includes(id)) return false;
+  return !(r.off.includes("cameras") && domainOf(id) === "camera");
+}
+
+/** The entities out of sight for this person, from a list of ids (all of `hass.states`, say). */
+export function hiddenFor(s, isAdmin, ids) {
+  if (isAdmin) return new Set();
+  return new Set(ids.filter((id) => !mayView(s, isAdmin, id)));
+}
+
+const GATES = ["garage", "gate"];
+
+/**
+ * The feature a service call belongs to when it is off for this person, else null: opening or unlocking locks,
+ * gates and garage doors (locking and closing stay allowed), and arming or disarming the alarm.
+ */
+export function blockedCall(s, isAdmin, hass, domain, service, data = {}) {
+  if (isAdmin) return null;
+  const ids = [].concat(data?.entity_id ?? []);
+  if (domain === "lock" && ["unlock", "open"].includes(service) && featureOff(s, false, "locks")) return "locks";
+  if (domain === "cover" && featureOff(s, false, "locks") && !["close_cover", "stop_cover"].includes(service)
+    && ids.some((id) => GATES.includes(hass?.states?.[id]?.attributes?.device_class))) return "locks";
+  if (domain === "alarm_control_panel" && service.startsWith("alarm_") && featureOff(s, false, "alarm")) return "alarm";
+  return null;
+}
+
+/**
+ * Whether Home Assistant's own dialog for an entity stays shut for this person: it would show what is out of sight,
+ * or unlock, open or disarm what an admin switched off.
+ */
+export function moreInfoOff(s, isAdmin, hass, id) {
+  if (isAdmin || !id) return false;
+  if (!mayView(s, false, id)) return true;
+  const d = domainOf(id);
+  if (featureOff(s, false, "locks") && (d === "lock" || (d === "cover" && GATES.includes(hass?.states?.[id]?.attributes?.device_class)))) return true;
+  return d === "alarm_control_panel" && featureOff(s, false, "alarm");
+}
+
+/**
+ * The panel's view of Home Assistant for this person: without the devices out of sight (in states and the registry),
+ * and with calls for switched-off features turned away (`onBlocked` says why). Admins get `hass` itself.
+ * `cache` keeps the filtered registry while it doesn't change, so the model isn't rebuilt on every state change.
+ */
+export function ruledHass(hass, s, cache = {}, onBlocked = () => {}) {
+  if (!hass || isAdminUser(hass)) return hass;
+  const r = adminRules(s);
+  if (!r.exclude.length && !r.off.length) return hass;
+  const sig = JSON.stringify(r);
+  const hide = (id) => !mayView(s, false, id);
+  const view = Object.assign(Object.create(Object.getPrototypeOf(hass)), hass);
+  if (cache.states !== hass.states || cache.sig !== sig) {
+    const out = {};
+    for (const id in hass.states) if (!hide(id)) out[id] = hass.states[id];
+    cache.states = hass.states;
+    cache.filteredStates = out;
+  }
+  if (cache.entities !== hass.entities || cache.sig !== sig) {
+    const out = {};
+    for (const id in hass.entities || {}) if (!hide(id)) out[id] = hass.entities[id];
+    cache.entities = hass.entities;
+    cache.filteredEntities = hass.entities ? out : hass.entities;
+  }
+  cache.sig = sig;
+  view.states = cache.filteredStates;
+  view.entities = cache.filteredEntities;
+  const call = hass.callService;
+  if (typeof call === "function") {
+    view.callService = (domain, service, data, ...rest) => {
+      const why = blockedCall(s, false, hass, domain, service, data);
+      if (why) {
+        onBlocked(why);
+        return Promise.resolve();
+      }
+      return call.call(hass, domain, service, data, ...rest);
+    };
+  }
+  return view;
+}

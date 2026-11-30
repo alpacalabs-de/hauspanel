@@ -1,0 +1,128 @@
+// Rules for everyone (A95): devices and features an admin keeps from people who are not admins, per dashboard.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { LIB, fakeHass } from "./fake.mjs";
+
+const { adminRules, featureOff, ruleOff, mayView, hiddenFor, blockedCall, ruledHass } = await import(LIB + "rules.js");
+const { buildModel } = await import(LIB + "model.js");
+const { babyCamera } = await import(LIB + "baby.js");
+const { takeSettings, HOUSE_KEYS } = await import(LIB + "store.js");
+
+const S = { adminRules: { exclude: ["camera.garden", "lock.shed"], off: ["locks", "energy"] } };
+const house = () => {
+  const hass = fakeHass({
+    states: { "camera.garden": "idle", "camera.baby_room": "idle", "lock.shed": "locked", "lock.front": "locked", "light.hall": "on",
+      "cover.garage": { state: "closed", attributes: { device_class: "garage" } }, "cover.blind": "open", "alarm_control_panel.home": "armed_away" },
+    areas: { hall: { area_id: "hall", name: "Hall" } },
+    entities: { "camera.garden": { area_id: "hall" }, "camera.baby_room": { area_id: "hall" }, "lock.shed": { area_id: "hall" }, "lock.front": { area_id: "hall" },
+      "light.hall": { area_id: "hall" }, "cover.garage": { area_id: "hall" }, "cover.blind": { area_id: "hall" }, "alarm_control_panel.home": { area_id: "hall" } },
+  });
+  hass.calls = [];
+  hass.callService = (d, s, data) => { hass.calls.push([d, s, data?.entity_id]); return Promise.resolve("sent"); };
+  return hass;
+};
+const as = (hass, admin) => ({ ...hass, user: { id: "u", is_admin: admin } });
+
+test("the rules are tidied: unknown features and broken ids fall out", () => {
+  assert.deepEqual(adminRules({}), { exclude: [], off: [] });
+  assert.deepEqual(adminRules({ adminRules: { exclude: ["light.a", "light.a", "nonsense", 3], off: ["cameras", "fly", "cameras"] } }), { exclude: ["light.a"], off: ["cameras"] });
+});
+
+test("a feature is never off for an admin, and no cameras means no baby monitor", () => {
+  assert.equal(featureOff(S, true, "locks"), false);
+  assert.equal(featureOff(S, false, "locks"), true);
+  assert.equal(featureOff(S, false, "remote"), false);
+  assert.equal(featureOff({ adminRules: { off: ["cameras"] } }, false, "baby"), true);
+  assert.equal(featureOff({ adminRules: { off: ["baby"] } }, false, "cameras"), false);
+  assert.equal(featureOff({}, false, "energy"), false);
+  assert.equal(ruleOff({ settings: { s: S }, hass: { user: { is_admin: false } } }, "energy"), true);
+  assert.equal(ruleOff({ settings: { s: S }, hass: { user: { is_admin: true } } }, "energy"), false);
+});
+
+test("which entities a non-admin may see: excluded ones not, and with cameras off no camera at all", () => {
+  assert.equal(mayView(S, false, "camera.garden"), false);
+  assert.equal(mayView(S, false, "camera.baby_room"), true);
+  assert.equal(mayView(S, true, "camera.garden"), true);
+  const off = { adminRules: { off: ["cameras"] } };
+  assert.equal(mayView(off, false, "camera.baby_room"), false);
+  assert.equal(mayView(off, false, "light.hall"), true);
+  assert.deepEqual([...hiddenFor(S, false, ["camera.garden", "lock.shed", "light.hall"])], ["camera.garden", "lock.shed"]);
+  assert.deepEqual([...hiddenFor(S, true, ["camera.garden"])], []);
+});
+
+test("the panel's view drops excluded devices from states, registry and the model, for non-admins only", () => {
+  const raw = house();
+  const admin = as(raw, true);
+  assert.equal(ruledHass(admin, S), admin);
+  const view = ruledHass(as(raw, false), S);
+  assert.ok(!view.states["camera.garden"] && !view.entities["camera.garden"] && !view.states["lock.shed"]);
+  assert.ok(view.states["camera.baby_room"] && view.states["lock.front"]);
+  assert.equal(view.user.is_admin, false);
+  const all = buildModel(view, {}).all;
+  assert.ok(!all.includes("camera.garden") && !all.includes("lock.shed") && all.includes("lock.front"));
+  assert.ok(buildModel(admin, {}).all.includes("camera.garden"));
+  // No rules: Home Assistant's own object, untouched.
+  const plain = as(raw, false);
+  assert.equal(ruledHass(plain, {}), plain);
+});
+
+test("the filtered registry stays the same object while nothing changes, so the model isn't rebuilt each time", () => {
+  const raw = as(house(), false);
+  const cache = {};
+  const a = ruledHass(raw, S, cache);
+  const b = ruledHass({ ...raw, states: { ...raw.states } }, S, cache);
+  assert.equal(a.entities, b.entities);
+  assert.notEqual(a.states, b.states);
+  const c = ruledHass(raw, { adminRules: { exclude: ["light.hall"] } }, cache);
+  assert.notEqual(c.entities, a.entities);
+  assert.ok(!c.entities["light.hall"] && c.entities["camera.garden"]);
+});
+
+test("opening locks, gates and garages and the alarm are turned away; locking and closing still go", async () => {
+  const raw = house();
+  const st = raw.states;
+  assert.equal(blockedCall(S, false, raw, "lock", "unlock", { entity_id: "lock.front" }), "locks");
+  assert.equal(blockedCall(S, false, raw, "lock", "open", { entity_id: "lock.front" }), "locks");
+  assert.equal(blockedCall(S, false, raw, "lock", "lock", { entity_id: "lock.front" }), null);
+  assert.equal(blockedCall(S, false, raw, "cover", "open_cover", { entity_id: ["cover.garage"] }), "locks");
+  assert.equal(blockedCall(S, false, raw, "cover", "close_cover", { entity_id: "cover.garage" }), null);
+  assert.equal(blockedCall(S, false, raw, "cover", "open_cover", { entity_id: "cover.blind" }), null);
+  assert.equal(blockedCall(S, true, raw, "lock", "unlock", { entity_id: "lock.front" }), null);
+  const alarm = { adminRules: { off: ["alarm"] } };
+  assert.equal(blockedCall(alarm, false, raw, "alarm_control_panel", "alarm_disarm", {}), "alarm");
+  assert.equal(blockedCall(S, false, raw, "alarm_control_panel", "alarm_disarm", {}), null);
+  assert.ok(st);
+  const why = [];
+  const view = ruledHass(as(raw, false), S, {}, (w) => why.push(w));
+  await view.callService("lock", "unlock", { entity_id: "lock.front" });
+  await view.callService("lock", "lock", { entity_id: "lock.front" });
+  assert.deepEqual(raw.calls, [["lock", "lock", "lock.front"]]);
+  assert.deepEqual(why, ["locks"]);
+});
+
+test("the baby monitor is gone when it or the cameras are off for this person", () => {
+  const hass = as(house(), false);
+  const ctx = (s) => ({ settings: { s }, hass: ruledHass(hass, s) });
+  assert.equal(babyCamera(ctx({})), "camera.baby_room");
+  assert.equal(babyCamera(ctx({ adminRules: { off: ["baby"] } })), null);
+  assert.equal(babyCamera(ctx({ adminRules: { off: ["cameras"] } })), null);
+  assert.equal(babyCamera({ settings: { s: { adminRules: { off: ["baby"] } } }, hass: as(house(), true) }), "camera.baby_room");
+});
+
+test("the rules are a house setting: taking the house from another panel takes them along", () => {
+  assert.ok(HOUSE_KEYS.includes("adminRules"));
+  assert.deepEqual(takeSettings({ look: {} }, S, "house").adminRules, S.adminRules);
+  assert.equal(takeSettings({ adminRules: S.adminRules }, {}, "house").adminRules, undefined);
+});
+
+test("Home Assistant's own dialog stays shut for what is out of sight or switched off", async () => {
+  const { moreInfoOff } = await import(LIB + "rules.js");
+  const raw = house();
+  assert.equal(moreInfoOff(S, false, raw, "camera.garden"), true);
+  assert.equal(moreInfoOff(S, false, raw, "lock.front"), true);
+  assert.equal(moreInfoOff(S, false, raw, "cover.garage"), true);
+  assert.equal(moreInfoOff(S, false, raw, "cover.blind"), false);
+  assert.equal(moreInfoOff(S, false, raw, "alarm_control_panel.home"), false);
+  assert.equal(moreInfoOff({ adminRules: { off: ["alarm"] } }, false, raw, "alarm_control_panel.home"), true);
+  assert.equal(moreInfoOff(S, true, raw, "lock.front"), false);
+});

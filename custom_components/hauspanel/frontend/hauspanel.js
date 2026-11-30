@@ -45,6 +45,7 @@ import { maybeWelcome } from "./lib/welcome.js";
 import { maybeXmasIntro } from "./lib/christmas.js";
 import { loadPrefs } from "./lib/userprefs.js";
 import { STYLES, loadFont } from "./lib/styles.js";
+import { ruledHass, ruleOff, adminRules } from "./lib/rules.js";
 
 const BUILT_IN_TABS = {
   home: { icon: "mdi:home-outline", label: "tab_home" },
@@ -94,7 +95,8 @@ class HausPanelElement extends HTMLElement {
    */
   set hass(hass) {
     const first = !this._hass;
-    this._hass = hass;
+    this._rawHass = hass;
+    this._hass = this._ruled(hass);
     if (first) return this._start();
     if (!this._ready || this._hassSoon) return;
     const run = () => {
@@ -106,6 +108,11 @@ class HausPanelElement extends HTMLElement {
     this._hassSoon = true;
     this._hassFrame = requestAnimationFrame(run);
     this._hassTimer = setTimeout(run, 250);
+  }
+
+  /** What this person may see and use here: without the devices and features an admin keeps from non-admins. */
+  _ruled(hass) {
+    return ruledHass(hass, this.settings.s, (this._ruleCache ||= {}), () => this.toast(t("rules_by_admin")));
   }
 
   set narrow(v) {
@@ -179,6 +186,8 @@ class HausPanelElement extends HTMLElement {
     // The person's own choices (motion in the room popup …) load with the panel's settings.
     const [, , prefs] = await Promise.all([this.settings.load(this._hass, this._panelId || "hauspanel"), loadEnergyPrefs(this), loadPrefs(this._hass)]);
     this.prefs = prefs;
+    this._rulesSig = JSON.stringify(adminRules(this.settings.s));
+    this._hass = this._ruled(this._rawHass);
     this.model = this._buildModel();
     this._sig = registrySignature(this._hass);
     this.agenda = new Agenda(this, () => this._agendaChanged());
@@ -259,7 +268,13 @@ class HausPanelElement extends HTMLElement {
   _settingsChanged(reason) {
     if (!this._ready) return;
     if (reason === "device") this._applyDevice(false);
-    if (JSON.stringify(this.settings.s.hide || {}) !== this._hideSig) this.model = this._buildModel();
+    const rules = JSON.stringify(adminRules(this.settings.s));
+    if (rules !== this._rulesSig) {
+      this._rulesSig = rules;
+      this._hass = this._ruled(this._rawHass);
+      this._sig = registrySignature(this._hass);
+      this.model = this._buildModel();
+    } else if (JSON.stringify(this.settings.s.hide || {}) !== this._hideSig) this.model = this._buildModel();
     this._rerenderSoon();
   }
 
@@ -537,7 +552,7 @@ class HausPanelElement extends HTMLElement {
     if (this.roomList().length) avail.push("rooms");
     if (m.media.length) avail.push("media");
     if (m.security.length) avail.push("security");
-    if (hasEnergy(this)) avail.push("energy");
+    if (hasEnergy(this) && !ruleOff(this, "energy")) avail.push("energy");
     for (const p of this.settings.s.pages) avail.push(`page:${p.id}`);
     return this.settings.arrange("dock", avail);
   }
@@ -597,7 +612,7 @@ class HausPanelElement extends HTMLElement {
       }
       return { groups, top, title: t("tab_media"), label: t("now_playing") };
     }
-    if (tab === "energy") {
+    if (tab === "energy" && !ruleOff(this, "energy")) {
       return { groups: [], top: energyView(this), title: t("tab_energy"), label: t("energy") };
     }
     if (tab === "security" && !this.editing) {

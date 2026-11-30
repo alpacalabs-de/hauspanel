@@ -1,4 +1,5 @@
 // Layouts and the building blocks they share: home status, scenes, room cards, room view, room menu.
+import { ruleOff } from "./rules.js";
 import { h, icon, formatNumber, formatTime, formatDate, bindTapHold, domainOf, entityName, isUnavailable, memo } from "./util.js";
 import { isOn, roomPresence, roomHasContent, dedupeGroups, countedLights, trackedOf, roomClimateTemp, cardPicture } from "./model.js";
 import { createTile, createSeparator, createScenePill } from "./tile.js";
@@ -200,7 +201,7 @@ export function homeCats(ctx) {
   const sec = m.security.length ? chip("security", "mdi:shield-outline", t("security"), () => (classicPopups(ctx) ? openSecuritySheet(ctx) : openSecurityOverview(ctx, () => openSecuritySheet(ctx)))) : null;
   const grid = ctx.energyPrefs?.energy_sources?.find((x) => x.type === "grid");
   const rate = gridRate(grid);
-  const energy = rate ? chip("energy", "mdi:lightning-bolt-outline", t("energy"), () => openEnergyFlow(ctx, rate)) : null;
+  const energy = rate && !ruleOff(ctx, "energy") ? chip("energy", "mdi:lightning-bolt-outline", t("energy"), () => openEnergyFlow(ctx, rate)) : null;
   const hasAgenda = ctx.agenda.calendars().length;
   const today = hasAgenda ? chip("today", "mdi:calendar-blank-outline", t("today"), () => openCalendar(ctx)) : null;
   // Waste: only when a waste calendar is there, and on Home only the day before and on the day of a pickup.
@@ -213,7 +214,7 @@ export function homeCats(ctx) {
   // Christmas: only when switched on (Settings → Home), and on Home only in Christmas time or while one of its devices is on.
   const xmasIds = () => xmasDevices(ctx.hass, xmasPrefs(ctx.settings.s));
   const xmas = xmasEnabled(ctx.settings.s) ? chip("xmas", "mdi:pine-tree", t("xm_title"), () => openChristmas(ctx)) : null;
-  const leave = chip("leave", "mdi:home-export-outline", t("leave_chip"), () => openLeave(ctx));
+  const leave = ruleOff(ctx, "leave") ? null : chip("leave", "mdi:home-export-outline", t("leave_chip"), () => openLeave(ctx));
   // Every window shade in the house: how many are open; the popup moves all or each.
   const allShades = m.all.filter((id) => isShade(ctx.hass, id));
   const shades = allShades.length ? chip("shades", "mdi:blinds-horizontal", t("shades"), () => ctx.openShades({ title: t("whole_house"), ids: allShades })) : null;

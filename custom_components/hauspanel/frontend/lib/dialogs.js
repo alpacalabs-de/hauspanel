@@ -233,14 +233,14 @@ function powerDeviceDialog(ctx, entityId) {
 }
 
 /** Add any device from any room to the current room or page. */
-export function addDialog(ctx, { container, autoItems, onPick, domains, title }) {
+export function addDialog(ctx, { container, autoItems, onPick, domains, title, entitiesOnly = false }) {
   const hass = ctx.hass;
   const search = h("input", { class: "hp-input", type: "search", placeholder: t("search") });
   const list = h("div", { class: "hp-add-list" });
   const SPECIAL = /^(app|prn|car|pol|bel|hpu|net|bby|wbx):/;
   const current = new Set(ctx.settings.arrange(container, autoItems, (k) => !!hass.states[k] || k.startsWith("sep:") || SPECIAL.test(k)).items);
   // Popup tiles (washer, car, baby monitor …) can go anywhere too: in their room's folder, and all together on top.
-  const specials = !domains && ctx.specialTiles ? ctx.specialTiles() : [];
+  const specials = !domains && !entitiesOnly && ctx.specialTiles ? ctx.specialTiles() : [];
   // Index once: big homes have thousands of entities, so rows are only built for what is shown.
   const groups = [...ctx.model.areas, ctx.model.unassigned].map((g) => ({
     g,

@@ -1,6 +1,7 @@
 // The overview popups behind the Home chips: security, light and climate with a ring at the top like the car and
 // heat pump, then calm rows; shades as windows under the sun. Each has a "List" button to the classic view,
 // and Settings → Look can switch back to the classic popups altogether.
+import { ruleOff } from "./rules.js";
 import { h, icon, domainOf, slider, toggleSwitch, entityName, formatTime } from "./util.js";
 import { isOn, hideMatcher, roomClimate } from "./model.js";
 import { openSheet } from "./dialogs.js";
@@ -136,6 +137,8 @@ export function openSecurityOverview(ctx, openClassic) {
   const modeBtns = modes.map(([svc, state, ic, label]) => {
     const b = h("button", { class: "hp-ov-mode" }, icon(ic), h("span", {}, t(label)));
     b.dataset.state = state;
+    // Arming and disarming switched off by an admin: the state stays, the buttons don't work.
+    if (ruleOff(ctx, "alarm")) { b.disabled = true; b.title = t("rules_by_admin"); }
     b.addEventListener("click", () => {
       const st = ctx.hass.states[alarmId];
       if (!st || st.state === state) return;
@@ -167,6 +170,7 @@ export function openSecurityOverview(ctx, openClassic) {
   const lockB = locks.length ? twoTap(btn("mdi:lock-outline", t("ov_lock_all"), "primary"), () => ctx.hass.callService("lock", "lock", { entity_id: locks.filter((id) => ctx.hass.states[id]?.state !== "locked") })) : null;
   const leaveB = btn("mdi:home-export-outline", t("leave_chip"));
   leaveB.addEventListener("click", () => { sheet.close(); openLeave(ctx); });
+  leaveB.hidden = ruleOff(ctx, "leave");
   const foot = h("div", { class: "hp-sheet-actions hp-app-foot" }, ...(lockB ? [lockB] : []), leaveB);
 
   const cams = cameraList(ctx).items;
