@@ -586,7 +586,7 @@ export default {
   reminder_lists: "Hatırlatma listeleri",
   none_found: "Hiçbiri bulunamadı.",
   weather_source: "Kaynak",
-  automatic: "Otomatik",
+  cal_color: "Renk", cal_color_auto: "Oto", automatic: "Otomatik",
   open_meteo: "Open-Meteo",
   pages: "Kendi sayfaların",
   pages_hint: "Cihazlarından oluşturduğun kendi koleksiyonların, ek sayfalar olarak gösterilir.",

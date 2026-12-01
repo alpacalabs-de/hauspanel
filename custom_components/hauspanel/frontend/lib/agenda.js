@@ -3,7 +3,7 @@ import { h, icon, sameDay, startOfDay, addDays, formatTime, formatDate } from ".
 import { openSheet } from "./dialogs.js";
 import { t } from "./i18n.js";
 
-const CAL_COLORS = ["#ffb547", "#5ac8fa", "#ff6b8b", "#7bd88f", "#b48cff", "#ff8f4d", "#4dd4c6", "#f5d547"];
+export const CAL_COLORS = ["#ffb547", "#5ac8fa", "#ff6b8b", "#7bd88f", "#b48cff", "#ff8f4d", "#4dd4c6", "#f5d547"];
 
 function parseCalDate(v) {
   if (!v) return null;
@@ -48,7 +48,10 @@ export class Agenda {
     return (sel ?? this.ctx.model.todos).filter((id) => this.ctx.hass.states[id]);
   }
 
+  /** The calendar's own colour from the settings (house setting calColors), otherwise one by its place. */
   color(calId) {
+    const own = this.ctx.settings?.s?.calColors?.[calId];
+    if (own) return own;
     const i = this.ctx.model.calendars.indexOf(calId);
     return CAL_COLORS[(i < 0 ? 0 : i) % CAL_COLORS.length];
   }

@@ -89,6 +89,34 @@ test("doors, windows and locks come from the car's own contacts", () => {
   assert.deepEqual(carOpenings(withDiag, "passat"), { open: ["car_door"], locks: 1, unlocked: 0 });
 });
 
+test("a car whose locks are only diagnostic sensors still shows them, without the bonnet (#34)", () => {
+  const diag = (hass, id, key, state, dc = "lock") => {
+    hass.entities[id] = { entity_id: id, device_id: "passat", platform: "volkswagen_connect", translation_key: key, entity_category: "diagnostic" };
+    hass.states[id] = bin(state, dc);
+  };
+  const hass = vw();
+  delete hass.entities["binary_sensor.passat_verriegelt"];
+  delete hass.states["binary_sensor.passat_verriegelt"];
+  diag(hass, "binary_sensor.passat_turschloss_vorne_links", "locked_state_front_left_door", "off");
+  diag(hass, "binary_sensor.passat_turschloss_vorne_rechts", "locked_state_front_right_door", "off");
+  diag(hass, "binary_sensor.passat_heckklappenschloss", "locked_state_tailgate", "off");
+  diag(hass, "binary_sensor.passat_motorhaubenschloss", "locked_state_front_engine_bonnet", "on");
+  assert.deepEqual(carOpenings(hass, "passat"), { open: [], locks: 3, unlocked: 0 }, "the bonnet lock is left out");
+  hass.states["binary_sensor.passat_turschloss_vorne_rechts"] = bin("on", "lock");
+  assert.deepEqual(carOpenings(hass, "passat"), { open: [], locks: 3, unlocked: 1 });
+  // Diagnostic door contacts still never count as open doors.
+  diag(hass, "binary_sensor.passat_tur_diag", "open_state_front_left_door", "on", "door");
+  assert.deepEqual(carOpenings(hass, "passat").open, []);
+  // Config entities are never read.
+  hass.entities["binary_sensor.passat_turschloss_vorne_rechts"].entity_category = "config";
+  assert.equal(carOpenings(hass, "passat").locks, 2);
+  // A plain bonnet lock does not count either.
+  const plain = vw();
+  plain.entities["binary_sensor.passat_motorhaube_lock"] = { entity_id: "binary_sensor.passat_motorhaube_lock", device_id: "passat", platform: "volkswagen_connect", translation_key: "bonnet_locked" };
+  plain.states["binary_sensor.passat_motorhaube_lock"] = bin("on", "lock");
+  assert.deepEqual(carOpenings(plain, "passat"), { open: [], locks: 1, unlocked: 0 });
+});
+
 test("a charge time of 65535 is no time at all", () => {
   assert.equal(chargeMinutes("65535"), null, "Volkswagen's placeholder");
   assert.equal(chargeMinutes("invalid"), null);

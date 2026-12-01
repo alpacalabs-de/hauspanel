@@ -495,7 +495,7 @@ export default {
   reminder_lists: "Påminnelselistor",
   none_found: "Inga hittades.",
   weather_source: "Källa",
-  automatic: "Automatisk",
+  cal_color: "Färg", cal_color_auto: "Auto", automatic: "Automatisk",
   open_meteo: "Open-Meteo",
   pages: "Egna sidor",
   pages_hint: "Dina egna samlingar av enheter, visade som extra sidor.",

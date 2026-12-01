@@ -594,7 +594,7 @@ export default {
   reminder_lists: "Списки напоминаний",
   none_found: "Ничего не найдено.",
   weather_source: "Источник",
-  automatic: "Автоматически",
+  cal_color: "Цвет", cal_color_auto: "Авто", automatic: "Автоматически",
   open_meteo: "Open-Meteo",
   pages: "Свои страницы",
   pages_hint: "Ваши собственные наборы устройств в виде отдельных страниц.",

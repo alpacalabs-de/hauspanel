@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.28.0
+
+- **Colour per calendar** (*Settings → Calendar and weather*): pick a fixed colour for each calendar, used for the dot before an event and in the month view. Automatic keeps the colour by its place, as before.
+- **Volkswagen cars**: the car popup reads the door locks from volkswagen_connect's diagnostic sensors when the car has no others, so Locked shows again, and the bonnet lock no longer counts.
+- **Phone fixes**: *Pick modes* in *Settings → Home* moves below its label instead of running off the screen, and long moon phase names in the weather popup take two lines instead of being cut.
+- **Step-by-step guide for Access**: the link in *Settings → Access* now leads to its own guide.
+
 ## 1.27.0
 
 - **Rules for everyone** (*Settings → Access*): the rules for all dashboards can be set per person, so one user gets a camera unblocked or another loses the locks. The rules moved from *Settings → System* to their own tab *Access* (admins only), laid out as who, where, hidden devices and features.

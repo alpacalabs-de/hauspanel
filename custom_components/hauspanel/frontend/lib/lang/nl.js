@@ -495,7 +495,7 @@ export default {
   reminder_lists: "Herinneringslijsten",
   none_found: "Niets gevonden.",
   weather_source: "Bron",
-  automatic: "Automatisch",
+  cal_color: "Kleur", cal_color_auto: "Auto", automatic: "Automatisch",
   open_meteo: "Open-Meteo",
   pages: "Eigen pagina's",
   pages_hint: "Je eigen verzamelingen apparaten, getoond als extra pagina's.",

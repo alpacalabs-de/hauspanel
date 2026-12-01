@@ -23,6 +23,7 @@ Short guides for the things people ask most. Every settings tab in HausPanel has
 8. [Colours and background](#look)
 9. [Calendars and weather](#agenda)
 10. [Own settings or shared ones](#own-settings)
+11. [Access: what people who are not admins may use](#access)
 
 ---
 
@@ -199,7 +200,7 @@ The **tick** ends edit mode. Arrangement and hiding are the same on every screen
 <a id="agenda"></a>
 ## 9. Calendars and weather
 
-**Settings → Calendar and weather**: which calendars and reminder lists show on Home and in the *Today* popup, and which weather entity is used. *Automatic* takes the first one Home Assistant has; with none HausPanel uses Open-Meteo for your home's location.
+**Settings → Calendar and weather**: which calendars and reminder lists show on Home and in the *Today* popup, and which weather entity is used. *Automatic* takes the first one Home Assistant has; with none HausPanel uses Open-Meteo for your home's location. Under each calendar you can pick its colour for the dot before an event; *Auto* gives each one a colour by its place.
 
 **Waste collection:** with [Waste Collection Schedule](https://github.com/mampfes/hacs_waste_collection_schedule), or any calendar whose name says Abfall, Müll, Waste, Trash or Bin (an ICS link from your town works too), a **Waste** chip shows on Home the day before and on the day of a pickup, for example *Tomorrow: Yellow bin*. A tap shows the next two weeks. Switch the chip off in *Settings → Home → Status chips*.
 
@@ -222,6 +223,20 @@ Each tab says at the top who a change applies to: this screen, only you, or ever
 **Take from another panel:** in the same place, pick a panel (for example MobilePanel) and **House settings** or **Everything**. House settings are what is hidden, when doors may be open, the cameras of the Security page, doorbell, baby monitor, calendars and weather; looks, order and Home stay. Everything copies all of it. Handy when one panel is set up just right.
 
 ![Settings → System](../images/guides/guide-system.png)
+
+---
+
+<a id="access"></a>
+## 11. Access: what people who are not admins may use
+
+**Settings → Access** is only there for Home Assistant admins. It hides devices or switches features off for everyone who is **not** an admin; admins always see and use everything.
+
+- **Who:** *Everyone (not admins)* sets the default. Pick a person to give them **own rules**: they start as a copy of the default, then unblock something for that person (a camera, say) or block more. *Back to default* drops them again.
+- **Where:** *All dashboards* holds on HausPanel, MobilePanel and SecurityPanel at once, *Only this dashboard* just here. Both apply together.
+- **Hidden devices:** add the devices that should not show, for example the cameras of the wall tablets.
+- **Features:** switch off cameras, baby monitor, opening locks and gates, arming the alarm, remote control, leaving home, energy or the map behind a person.
+
+It is not real protection: Home Assistant has no rights per device, so these devices stay reachable through other dashboards and the Home Assistant app.
 
 ---
 

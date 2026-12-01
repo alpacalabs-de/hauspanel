@@ -165,28 +165,32 @@ export const carCharging = (hass, s) => /^charging$|^laden$/i.test(hass.states[s
  * What stands open and what is unlocked, from the car's own contacts: a Volkswagen has no single
  * "doors" sensor but one per door, window, tailgate and bonnet, and its locks are binary sensors
  * (device class lock, so "on" means unlocked); Stellantis the same, with "doors" as its lock. Diagnostic
- * copies are left out, otherwise the same door would be counted twice. A tailgate or bonnet is named so.
+ * copies of doors and windows are left out, otherwise the same door would be counted twice. Locks come
+ * from the plain sensors; only a car without any (volkswagen_connect keeps its per-door locks under
+ * diagnostics) takes the diagnostic ones. A bonnet lock never counts: it often reports unlocked for good.
+ * A tailgate or bonnet is named so.
  */
 const TRUNK = /trunk|tailgate|kofferraum|heckklappe/i;
 const BONNET = /bonnet|hood|motorhaube/i;
 export function carOpenings(hass, dev) {
   const open = new Set();
-  let locks = 0;
-  let unlocked = 0;
+  const plain = [];
+  const diag = [];
   for (const e of Object.values(hass.entities || {})) {
-    if (e.device_id !== dev || e.entity_category || !e.entity_id.startsWith("binary_sensor.")) continue;
+    if (e.device_id !== dev || !e.entity_id.startsWith("binary_sensor.")) continue;
+    if (e.entity_category && e.entity_category !== "diagnostic") continue;
     const st = hass.states[e.entity_id];
     const dc = st?.attributes?.device_class;
+    const what = `${e.translation_key || ""} ${e.entity_id}`;
     if (dc === "lock") {
-      locks += 1;
-      if (st.state === "on") unlocked += 1;
-    } else if (st?.state === "on") {
-      const what = `${e.translation_key || ""} ${e.entity_id}`;
+      if (!BONNET.test(what)) (e.entity_category ? diag : plain).push(st);
+    } else if (!e.entity_category && st?.state === "on") {
       if (dc === "door") open.add(TRUNK.test(what) ? "car_trunk" : BONNET.test(what) ? "car_bonnet" : "car_door");
       else if (dc === "window") open.add("car_window");
     }
   }
-  return { open: [...open], locks, unlocked };
+  const locks = plain.length ? plain : diag;
+  return { open: [...open], locks: locks.length, unlocked: locks.filter((st) => st.state === "on").length };
 }
 
 /** Cars: a device with a range sensor and a location, or one from a known integration (Volkswagen, Stellantis). */

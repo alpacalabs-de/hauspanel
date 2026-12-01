@@ -28,6 +28,7 @@ import { xmasPrefs, xmasDevices, xmasEnabled, openXmasEdit, openChristmas, openX
 import { modeIds, openModesEdit } from "./modes.js";
 import { parcelsHaveOwners } from "./parcels.js";
 import { tempSensors } from "./weather.js";
+import { CAL_COLORS } from "./agenda.js";
 import { RULE_FEATURES, allRules, panelRules, ruleOff, tidyRules, userRules, withUserRules } from "./rules.js";
 import { entityIcon, stateText } from "./domains.js";
 
@@ -112,7 +113,7 @@ function section(title, ...children) {
 
 /** Step-by-step guides on GitHub, and the one that fits each settings tab. */
 const GUIDES = "https://github.com/alpacalabs-de/hauspanel/blob/main/docs/";
-const GUIDE_OF = { home: "edit", rooms: "areas", security: "security", look: "look", device: "wall-tablet", navigation: "pages", agenda: "agenda", hide: "hiding", system: "own-settings", access: "own-settings" };
+const GUIDE_OF = { home: "edit", rooms: "areas", security: "security", look: "look", device: "wall-tablet", navigation: "pages", agenda: "agenda", hide: "hiding", system: "own-settings", access: "access" };
 
 /** Icon colour per settings tab. */
 const TAB_COLORS = { security: "#ef5f67", home: "#6cc7b2", rooms: "#f6c945", look: "#f06fa5", device: "#4ea5f5", navigation: "#a985f5", agenda: "#f39c3c", hide: "#8f9bab", system: "#7f8ea3", access: "#5cc879" };
@@ -824,6 +825,30 @@ export function openSettings(ctx) {
     }
 
     // Calendars, lists, weather
+    // Each shown calendar gets its colour: automatic (by its place) or one of the calendar colours.
+    const calColorPick = (id) => {
+      const own = s.calColors?.[id] || "";
+      const set = (v) => {
+        S.update((x) => {
+          const m = { ...(x.calColors || {}) };
+          if (v) m[id] = v;
+          else delete m[id];
+          x.calColors = Object.keys(m).length ? m : null;
+        });
+        ctx.rerender?.();
+        draw();
+      };
+      const box = h("div", { class: "hp-calcolor", role: "group", "aria-label": t("cal_color") });
+      const auto = h("button", { class: `hp-calcolor-opt auto ${own ? "" : "active"}`, title: t("automatic"), "aria-label": t("automatic") }, t("cal_color_auto"));
+      auto.addEventListener("click", () => set(""));
+      box.append(auto);
+      for (const c of CAL_COLORS) {
+        const b = h("button", { class: `hp-calcolor-opt ${own === c ? "active" : ""}`, title: c, "aria-label": c, style: { background: c } }, own === c ? icon("mdi:check") : null);
+        b.addEventListener("click", () => set(c));
+        box.append(b);
+      }
+      return box;
+    };
     const pickList = (ids, key) => {
       const sel = s[key] ?? ids;
       const box = h("div", {});
@@ -839,6 +864,7 @@ export function openSettings(ctx) {
           ctx.agenda.refresh();
           draw();
         })));
+        if (key === "calendars" && on) box.append(calColorPick(id));
       }
       if (!ids.length) box.append(h("div", { class: "hp-muted small" }, t("none_found")));
       return box;

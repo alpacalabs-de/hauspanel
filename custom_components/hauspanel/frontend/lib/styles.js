@@ -1690,6 +1690,11 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-iconpick-opt { height: 52px; border-radius: 14px; display: grid; place-items: center; background: var(--hp-glass); border: 1px solid var(--hp-border); --mdc-icon-size: 24px; transition: transform .12s; }
 .hp-iconpick-opt.active { background: var(--hp-accent); color: #2b2125; border-color: transparent; }
 .hp-iconpick-opt:active { transform: scale(.94); }
+.hp-calcolor { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 10px; }
+.hp-calcolor-opt { width: 24px; height: 24px; border-radius: 50%; border: 0; display: grid; place-items: center; color: #fff; padding: 0; cursor: pointer; }
+.hp-calcolor-opt ha-icon { --mdc-icon-size: 16px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
+.hp-calcolor-opt.auto { width: auto; padding: 0 9px; border-radius: 12px; background: var(--hp-chip, rgba(255,255,255,.08)); color: var(--hp-text); font-size: 12px; }
+.hp-calcolor-opt.active { box-shadow: 0 0 0 2px var(--hp-sheet), 0 0 0 4px var(--hp-text); }
 .hp-accentpick { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 4px; }
 .hp-accentpick-opt { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: #fff; }
 .hp-accentpick-opt ha-icon { --mdc-icon-size: 18px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.35)); }
@@ -1717,6 +1722,10 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
   .hp-set-row:has(> .hp-seg) { flex-direction: column; align-items: stretch; gap: 8px; }
   .hp-set-row > .hp-seg { align-self: stretch; display: flex; flex-wrap: nowrap; }
   .hp-set-row > .hp-seg > button { flex: 1; }
+  /* A button next to a switch (Pick modes) goes below its label when both don't fit side by side. */
+  .hp-set-row:has(> .hp-notice-ctl > .hp-btn) { flex-wrap: wrap; row-gap: 8px; }
+  .hp-set-row:has(> .hp-notice-ctl > .hp-btn) > .hp-set-label { flex: 1 1 190px; }
+  .hp-set-row > .hp-notice-ctl:has(> .hp-btn) { margin-left: auto; }
 }
 /* ---------- popups behind the status chips ---------- */
 .hp-sheet.qsheet { width: min(520px, 100%); }
@@ -2907,7 +2916,9 @@ a.hp-parcel-row { color: inherit; text-decoration: none; }
 .hp-wx-facts > div { display: flex; flex-direction: column; align-items: center; min-width: 0; gap: 1px; }
 .hp-wx-facts ha-icon { --mdc-icon-size: 17px; opacity: .8; }
 .hp-wx-facts b { font-size: 13.5px; font-weight: 600; white-space: nowrap; }
-.hp-wx-facts .moonfact b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* Long phase names (Abnehmender Dreiviertelmond) take two lines instead of being cut. */
+.hp-wx-facts .moonfact { grid-column: span 2; }
+.hp-wx-facts .moonfact b { max-width: 100%; white-space: normal; text-align: center; line-height: 1.15; hyphens: auto; overflow-wrap: break-word; }
 .hp-wx-sky .moon.phase { box-shadow: none; }
 .hp-wx-sky .moon.phase svg { display: block; width: 100%; height: 100%; }
 .hp-wx-sky .moon.phase svg.south { transform: scaleX(-1); }

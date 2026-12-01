@@ -495,7 +495,7 @@ export default {
   reminder_lists: "Listy przypomnień",
   none_found: "Nic nie znaleziono.",
   weather_source: "Źródło",
-  automatic: "Automatycznie",
+  cal_color: "Kolor", cal_color_auto: "Auto", automatic: "Automatycznie",
   open_meteo: "Open-Meteo",
   pages: "Własne strony",
   pages_hint: "Twoje własne zbiory urządzeń, pokazywane jako dodatkowe strony.",
