@@ -200,7 +200,7 @@ Der **Haken** beendet den Bearbeiten-Modus. Anordnung und Ausgeblendetes sind au
 <a id="agenda"></a>
 ## 9. Kalender und Wetter
 
-**Einstellungen → Kalender und Wetter**: welche Kalender und Erinnerungslisten auf der Startseite und im Popup *Heute* erscheinen und welche Wetter-Entität genutzt wird. *Automatisch* nimmt die erste, die Home Assistant hat; ohne eine nutzt HausPanel Open-Meteo für den Standort deines Zuhauses. Unter jedem Kalender wählst du seine Farbe für den Punkt vor dem Termin; *Auto* gibt jedem eine Farbe nach seinem Platz.
+**Einstellungen → Kalender und Wetter**: welche Kalender und Erinnerungslisten auf der Startseite und im Popup *Heute* erscheinen und welche Wetter-Entität genutzt wird. *Automatisch* nimmt die erste, die Home Assistant hat; ohne eine nutzt HausPanel Open-Meteo für den Standort deines Zuhauses. Unter jedem Kalender wählst du seine Farbe für den Punkt vor dem Termin; *Auto* nimmt die Farbe, die der Kalender in Home Assistant hat, sonst eine nach seinem Platz.
 
 **Müllabfuhr:** Mit [Waste Collection Schedule](https://github.com/mampfes/hacs_waste_collection_schedule) oder einem Kalender, dessen Name Abfall, Müll, Tonne oder Waste enthält (ein ICS-Link deiner Gemeinde geht auch), erscheint am Vortag und am Abholtag ein Chip **Müll** auf der Startseite, zum Beispiel *Morgen: Gelbe Tonne*. Ein Tipp zeigt die nächsten zwei Wochen. Abschalten unter *Einstellungen → Startseite → Status-Chips*.
 
@@ -234,7 +234,7 @@ Jeder Reiter sagt oben, für wen eine Änderung gilt: diesen Bildschirm, nur dic
 - **Für wen:** *Alle (außer Admins)* ist der Standard. Wählst du eine Person, bekommt sie **eigene Vorgaben**: Sie starten als Kopie des Standards, danach gibst du für sie etwas frei (zum Beispiel eine Kamera) oder sperrst mehr. *Zurück zum Standard* nimmt sie wieder weg.
 - **Wo:** *Alle Dashboards* gilt in HausPanel, MobilePanel und SecurityPanel zugleich, *Nur dieses Dashboard* nur hier. Beides gilt zusammen.
 - **Ausgeblendete Geräte:** füge die Geräte hinzu, die nicht erscheinen sollen, zum Beispiel die Kameras der Wandtablets.
-- **Funktionen:** schalte Kameras, Babyphone, Schlösser und Tore öffnen, Alarmanlage, Fernbedienung, Weggehen, Energie oder die Karte hinter einer Person ab.
+- **Funktionen:** schalte Kameras, Babyphone, Schlösser und Tore öffnen, Alarmanlage, Fernbedienung, Weggehen, Energie, die Karte hinter einer Person oder das Ändern von Thermostaten ab.
 
 Ein echter Schutz ist das nicht: Home Assistant kennt keine Rechte pro Gerät, die Geräte bleiben über andere Dashboards und die Home-Assistant-App erreichbar.
 

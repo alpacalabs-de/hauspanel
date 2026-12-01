@@ -197,3 +197,20 @@ test("an admin who also gets the map of own rules is never affected; a non-admin
   assert.equal(mayView(u1, false, "camera.garden"), true, "the default's cameras off does not hold for them");
   assert.equal(featureOff(u1, false, "energy"), true);
 });
+
+test("thermostats can be switched off for people who are not admins; admins keep them (#70)", async () => {
+  const s = { adminRules: { off: ["climate"] } };
+  for (const svc of ["set_temperature", "set_preset_mode", "set_hvac_mode", "turn_off"]) {
+    assert.equal(blockedCall(s, false, {}, "climate", svc, { entity_id: "climate.kids" }), "climate", svc);
+    assert.equal(blockedCall(s, true, {}, "climate", svc, { entity_id: "climate.kids" }), null);
+  }
+  assert.equal(blockedCall({}, false, {}, "climate", "set_temperature", { entity_id: "climate.kids" }), null);
+  // Other features are not touched by it; the values stay visible, Home Assistant's dialog stays shut.
+  assert.equal(blockedCall(s, false, {}, "light", "turn_on", { entity_id: "light.x" }), null);
+  assert.equal(mayView(s, false, "climate.kids"), true);
+  assert.equal(moreInfoOff(s, false, {}, "climate.kids"), true);
+  assert.equal(moreInfoOff(s, true, {}, "climate.kids"), false);
+  const { thermostatPresets } = await import(LIB + "climate.js");
+  assert.deepEqual(thermostatPresets({ preset_modes: ["none", "eco", "comfort", "boost"] }), ["eco", "comfort", "boost"]);
+  assert.deepEqual(thermostatPresets({}), []);
+});

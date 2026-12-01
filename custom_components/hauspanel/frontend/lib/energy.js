@@ -5,6 +5,7 @@ import { t } from "./i18n.js";
 import { waterSources, waterPricePerLitre, toLitres, litresText, openWater } from "./water.js";
 import { meterReadings, readingText, readingLabel, openMeters } from "./meters.js";
 import { batteryKey, batterySoc, socText } from "./battery.js";
+import { livePower } from "./energyflow.js";
 
 const RANGES = ["day", "week", "month", "year"];
 const REFRESH_MS = 5 * 60 * 1000;
@@ -395,29 +396,50 @@ function consumers(ctx, data, mainPrice) {
     rest > 0.05 ? h("div", { class: "hp-en-rest" }, h("span", {}, t("not_measured")), h("span", {}, kwh(ctx, rest))) : null);
 }
 
-function liveRow(ctx, src) {
+/**
+ * The tiles of the "right now" row. With solar or a battery the house is grid plus solar plus battery,
+ * like the energy chip, and the grid gets its own tile; with the grid alone both are the same number,
+ * so only the house shows.
+ */
+export function liveTiles(src, prefs) {
   const items = [];
   const main = src.meters[0];
-  if (main?.rate) items.push({ ic: "mdi:home-lightning-bolt-outline", label: t("house_now"), id: main.rate });
-  for (const s of src.solar) {
-    if (!s.stat_rate) continue;
-    const label = solarName(ctx.hass, { energy: s.stat_energy_from, rate: s.stat_rate, name: s.name }, src.solar.length > 1);
-    items.push({ ic: "mdi:solar-power-variant-outline", label, id: s.stat_rate, solar: true });
+  const sun = src.solar.some((s) => s.stat_rate);
+  const batt = (prefs?.energy_sources || []).some((x) => x.type === "battery" && x.stat_rate);
+  if (main?.rate) {
+    if (sun || batt) {
+      items.push({ kind: "house", ic: "mdi:home-lightning-bolt-outline", label: "house_now", rate: main.rate });
+      items.push({ kind: "grid", ic: "mdi:transmission-tower", label: "grid_now", id: main.rate });
+    } else items.push({ kind: "grid", ic: "mdi:home-lightning-bolt-outline", label: "house_now", id: main.rate });
   }
-  for (const m of src.meters.slice(1)) if (m.rate) items.push({ ic: "mdi:heat-pump-outline", label: m.name, id: m.rate });
+  src.solar.forEach((s) => { if (s.stat_rate) items.push({ kind: "solar", ic: "mdi:solar-power-variant-outline", solar: s, id: s.stat_rate }); });
+  for (const m of src.meters.slice(1)) if (m.rate) items.push({ kind: "meter", ic: "mdi:heat-pump-outline", name: m.name, id: m.rate });
+  return items;
+}
+
+function liveRow(ctx, src) {
+  const items = liveTiles(src, ctx.energyPrefs).map((it) => ({
+    ...it,
+    label: it.kind === "solar"
+      ? solarName(ctx.hass, { energy: it.solar.stat_energy_from, rate: it.solar.stat_rate, name: it.solar.name }, src.solar.length > 1)
+      : it.kind === "meter" ? it.name : t(it.label),
+  }));
   if (!items.length) return null;
   const row = h("div", { class: "hp-en-now" });
   const els = items.map((it) => {
     const val = h("b", {});
-    const el = h("div", { class: `hp-en-now-item ${it.solar ? "solar" : ""}` }, icon(it.ic), h("div", {}, h("small", {}, it.label), val));
+    const el = h("div", { class: `hp-en-now-item ${it.kind === "solar" ? "solar" : ""}` }, icon(it.ic), h("div", {}, h("small", {}, it.label), val));
     el.val = val;
     row.append(el);
     return el;
   });
   row.update = (hass) => items.forEach((it, i) => {
-    const txt = watts(ctx, hass.states[it.id]);
+    // The house adds up grid, solar and battery like the energy chip.
+    const w = it.kind === "house" ? livePower(hass, ctx.energyPrefs, it.rate).house : null;
+    const st = it.kind === "house" ? (w == null ? null : { state: String(w), attributes: { unit_of_measurement: "W" } }) : hass.states[it.id];
+    const txt = watts(ctx, st);
     if (els[i].val.textContent !== txt) els[i].val.textContent = txt;
-    els[i].classList.toggle("active", Number(hass.states[it.id]?.state) > 0);
+    els[i].classList.toggle("active", Number(st?.state) > 0);
   });
   row.update(ctx.hass);
   ctx.live.push(row);

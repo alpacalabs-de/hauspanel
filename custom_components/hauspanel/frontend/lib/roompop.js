@@ -4,6 +4,7 @@ import { h, icon, domainOf, slider, toggleSwitch, lightColor, entityName } from 
 import { isOn, roomPresence, dedupeGroups, countedLights, trackedOf, tooHot } from "./model.js";
 import { entityIcon, tapAction, isShade } from "./domains.js";
 import { openSheet } from "./dialogs.js";
+import { sortable } from "./drag.js";
 import { openThermostat } from "./climate.js";
 import { t } from "./i18n.js";
 import { num, fmt, svgEl, since } from "./popkit.js";
@@ -591,6 +592,18 @@ export function openRoomPopup(ctx, areaId) {
 }
 
 /** Show, hide and add devices of a room; closing it rebuilds the room popup. */
+/**
+ * The room's full order after sorting only some of its entries: the sorted ones take the places the
+ * sortable entries had, separators and machine parts stay where they were.
+ */
+export function mergeOrder(all, sortableKeys, dropped) {
+  const set = new Set(sortableKeys);
+  const next = dropped.filter((k) => set.has(k));
+  const rest = sortableKeys.filter((k) => !next.includes(k));
+  const queue = [...next, ...rest];
+  return all.map((k) => (set.has(k) ? queue.shift() : k));
+}
+
 function openRoomEdit(ctx, areaId, cats, onDone) {
   const hass = ctx.hass;
   const area = ctx.model.areaById.get(areaId);
@@ -624,11 +637,19 @@ function openRoomEdit(ctx, areaId, cats, onDone) {
       // Shown lights can be left out of the counts, shown measuring sockets set to meter only, as in edit mode.
       const kind = shown ? editToggle(ctx, key) : null;
       const chip = kind ? editChip(ctx, key, kind, area.name, () => { changed = true; setTimeout(draw, 50); }) : null;
-      return h("div", { class: `hp-qrow ${shown ? "" : "off"}` }, h("span", { class: "hp-qrow-ic" }, icon(l.ic)), h("div", { class: "hp-qrow-text" }, h("b", {}, l.name), h("small", {}, l.sub)), chip, eye);
+      // Shown rows get a handle: drag them into order, like on the room page (#44).
+      return h("div", { class: `hp-qrow ${shown ? "" : "off"}`, dataset: shown ? { key } : {} }, shown ? h("span", { class: "hp-handle" }, icon("mdi:drag")) : null,
+        h("span", { class: "hp-qrow-ic" }, icon(l.ic)), h("div", { class: "hp-qrow-text" }, h("b", {}, l.name), h("small", {}, l.sub)), chip, eye);
     };
+    const visible = items.filter((k) => !parts.has(k) && !k.startsWith("sep:"));
+    const shownBox = h("div", { class: "hp-qlist-sort editing" }, ...visible.map((k) => row(k, true)));
+    sortable(shownBox, { handle: ".hp-handle", axis: "y", onDrop: (keys) => {
+      changed = true;
+      ctx.settings.setOrder(C, mergeOrder(items, visible, keys));
+    } });
     list.replaceChildren(
-      h("div", { class: "hp-label hp-ov-label" }, t("rp_shown"), h("span", { class: "hp-count" }, String(items.filter((k) => !parts.has(k) && !k.startsWith("sep:")).length))),
-      ...items.filter((k) => !parts.has(k) && !k.startsWith("sep:")).map((k) => row(k, true)),
+      h("div", { class: "hp-label hp-ov-label" }, t("rp_shown"), h("span", { class: "hp-count" }, String(visible.length))),
+      shownBox,
       ...(hidden.length ? [h("div", { class: "hp-label hp-ov-label" }, t("rp_hidden"), h("span", { class: "hp-count" }, String(hidden.length))), ...hidden.map((k) => row(k, false))] : []));
   };
   const add = h("button", { class: "hp-btn primary" }, icon("mdi:plus"), h("span", {}, t("add_devices")));

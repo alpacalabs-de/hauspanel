@@ -5,7 +5,7 @@ import { h, icon, formatTime } from "./util.js";
 import { openMoreInfo, roundBtn } from "./domains.js";
 import { openSheet } from "./dialogs.js";
 import { watts, formatWatts } from "./usage.js";
-import { carDevices, carName, carSlots, cableIn } from "./car.js";
+import { carDevices, carName, carSlots, cableIn, carCharging } from "./car.js";
 import { t } from "./i18n.js";
 import { svgEl, num, live, slotsOf, stat, hint, btn, twoTap, fmt, chargeLeftMin } from "./popkit.js";
 import { solarRates } from "./energy.js";
@@ -210,15 +210,29 @@ const carRing = (hass, dev) => {
  * With evcc, the car evcc itself reports at this charge point counts, because evcc is the one that
  * knows which car is plugged in: its charge level, range, charge limit and remaining time. A car
  * device from Home Assistant only comes along when it is clearly that same car (same name), so a
- * second car in the house no longer fills the ring. Without evcc, the first car as before.
+ * second car in the house no longer fills the ring. Without evcc, the one car that is at home and itself
+ * reports a plugged in cable or charging (pluggedCar); none or more than one leaves the ring empty (#49).
  * Gives back the entities the popup reads, plus that device and the name to show.
  */
+export function pluggedCar(hass) {
+  const found = carDevices(hass).filter((d) => {
+    const c = carSlots(hass, d);
+    // At home, or without a tracker (then the place can't be told).
+    const home = !c.tracker || hass.states[c.tracker]?.state === "home";
+    return home && (cableIn(hass, c.cable) === true || carCharging(hass, c));
+  });
+  return found.length === 1 ? found[0] : null;
+}
+
+/** The wallbox's icon: the one set on its power entity in Home Assistant, otherwise a charging station. */
+export const wallboxIcon = (hass, s) => hass.entities?.[s.power]?.icon || hass.entities?.[s.session]?.icon || "mdi:ev-station";
+
 export function wallboxCar(hass, s) {
   const evcc = !!(s.vsoc || s.vrange);
   const name = evcc ? evccVehicle(hass, s.vname) : null;
   const dev = (evcc
     ? (name ? carDevices(hass).find((d) => sameCar(carName(hass, d), name)) : null)
-    : carDevices(hass)[0]) || null;
+    : pluggedCar(hass)) || null;
   const c = dev ? carRing(hass, dev) : {};
   if (!evcc) return { ...c, dev, evcc, name: dev ? carName(hass, dev) : null };
   // evcc's own numbers first; the car's own sensors fill in only what evcc does not know.
@@ -326,7 +340,7 @@ export function openWallbox(ctx, dev) {
   const cable = svgEl("path", { d: "M78 70 C130 70 150 100 200 100 S 240 70 250 70", class: "cable" });
   const flow = svgEl("path", { d: "M78 70 C130 70 150 100 200 100 S 240 70 250 70", class: "flow" });
   svg.append(cable, flow);
-  const box = h("div", { class: "hp-wb-box" }, icon("mdi:ev-station"), h("small", {}, wallboxName(hass, dev)));
+  const box = h("div", { class: "hp-wb-box" }, icon(wallboxIcon(hass, s)), h("small", {}, wallboxName(hass, dev)));
   const ringC = 2 * Math.PI * 34;
   const ringSvg = svgEl("svg", { viewBox: "0 0 80 80", class: "hp-wb-ring" });
   ringSvg.append(svgEl("circle", { cx: 40, cy: 40, r: 34, class: "track" }));

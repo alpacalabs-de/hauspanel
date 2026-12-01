@@ -1,4 +1,5 @@
 // Sheets and dialogs: details, confirm, text input, add device, hidden items.
+import { linkList, linkSub, createLink } from "./links.js";
 import { h, icon, domainOf, entityName, once } from "./util.js";
 import { entityIcon, stateText, buildControls, hasControls, hasTilt, openMoreInfo, HAZARD, hazardInfo } from "./domains.js";
 import { usageBlock, meterSensors, deviceName, watts, applianceFor, applianceText } from "./usage.js";
@@ -237,8 +238,11 @@ export function addDialog(ctx, { container, autoItems, onPick, domains, title, e
   const hass = ctx.hass;
   const search = h("input", { class: "hp-input", type: "search", placeholder: t("search") });
   const list = h("div", { class: "hp-add-list" });
-  const SPECIAL = /^(app|prn|car|pol|bel|hpu|net|bby|wbx):/;
+  const SPECIAL = /^(app|prn|car|pol|bel|hpu|net|bby|wbx|lnk):/;
   const current = new Set(ctx.settings.arrange(container, autoItems, (k) => !!hass.states[k] || k.startsWith("sep:") || SPECIAL.test(k)).items);
+  // Links (#69) go on pages and the favourites like a device; a new one can be made right here.
+  const withLinks = !domains && !entitiesOnly;
+  const links = withLinks ? linkList(ctx.settings.s).map((l) => ({ key: l.key, name: l.name, icon: l.icon, sub: linkSub(l.url), area: null })) : [];
   // Popup tiles (washer, car, baby monitor …) can go anywhere too: in their room's folder, and all together on top.
   const specials = !domains && !entitiesOnly && ctx.specialTiles ? ctx.specialTiles() : [];
   // Index once: big homes have thousands of entities, so rows are only built for what is shown.
@@ -252,6 +256,7 @@ export function addDialog(ctx, { container, autoItems, onPick, domains, title, e
     ],
   })).filter((x) => x.items.length);
   if (specials.length) groups.unshift({ g: { id: "_popups", name: t("popup_tiles"), icon: "mdi:star-four-points-outline" }, items: specials.map((x) => ({ id: x.key, special: x, key: `${x.name} ${x.sub || ""}`.toLowerCase() })) });
+  if (links.length) groups.unshift({ g: { id: "_links", name: t("links"), icon: "mdi:link-variant" }, items: links.map((x) => ({ id: x.key, special: x, key: `${x.name} ${x.sub}`.toLowerCase() })) });
   const open = new Set();
   const LIMIT = 120;
 
@@ -318,7 +323,18 @@ export function addDialog(ctx, { container, autoItems, onPick, domains, title, e
   });
   render();
   const sheet = openSheet(ctx, { title: title || t("add_devices"), cls: "tall" });
-  sheet.body.append(search, list);
+  let newLink = null;
+  if (withLinks) {
+    newLink = h("button", { class: "hp-chip hp-add-link" }, icon("mdi:link-variant-plus"), t("link_add"));
+    newLink.addEventListener("click", async () => {
+      const key = await createLink(ctx);
+      if (!key) return;
+      onPick(key);
+      current.add(key);
+      ctx.toast?.(t("link_added"));
+    });
+  }
+  sheet.body.append(search, ...(newLink ? [newLink] : []), list);
   setTimeout(() => search.focus(), 80);
   return sheet;
 }

@@ -316,44 +316,87 @@ export function liveVideo(ctx, entityId, { controls = false, muted = true } = {}
 const MOVE = { move_up: "up", tilt_up: "up", move_down: "down", tilt_down: "down", move_left: "left", pan_left: "left", move_right: "right", pan_right: "right" };
 const MOVE_RX = /_(move_up|move_down|move_left|move_right|pan_left|pan_right|tilt_up|tilt_down)$/;
 export const CAM_DIRS = ["up", "left", "right", "down"];
+/** How long a tap turns a camera that moves until it is stopped (Reolink). */
+export const CAM_STEP_MS = 400;
 
 /**
  * What the camera popup can control on the camera's own device, found through the registry (so also when
  * those tiles are hidden): { move: { up, down, left, right } (button ids), lights: [...], sirens: [...] }.
  * Switches stay out: camera integrations have many (privacy, motion detection …). null without a device.
  */
-export function camControls(hass, camId) {
-  const dev = hass.entities?.[camId]?.device_id;
+/** Reolink: ptz_* buttons move until ptz_stop comes; guard_go_to is the home position. */
+const REOLINK_MOVE = { ptz_up: "up", ptz_down: "down", ptz_left: "left", ptz_right: "right" };
+
+/**
+ * The device a camera takes its controls from: picked under Settings → Security → Cameras
+ * (house setting camControl, for a Reolink camera shown through Frigate), otherwise its own.
+ */
+export const controlDevice = (hass, camId, picks = {}) => (picks?.[camId] && hass.devices?.[picks[camId]] ? picks[camId] : hass.entities?.[camId]?.device_id || null);
+
+/**
+ * What a camera can be steered with, from the entities of its device: move buttons (move_*, pan_*, tilt_*,
+ * Reolink's ptz_*, with ptz_stop to end a move), a home position (guard_go_to), presets (select ptz_preset),
+ * floodlights and sirens. Lights with an entity category (a status LED) are left out. Null without any.
+ */
+export function camControls(hass, camId, picks = {}) {
+  const dev = controlDevice(hass, camId, picks);
   if (!dev) return null;
   const move = {};
   const lights = [];
   const sirens = [];
+  let stop = null;
+  let home = null;
+  let presets = null;
   for (const e of Object.values(hass.entities || {})) {
     if (e.device_id !== dev || e.disabled_by || !hass.states[e.entity_id]) continue;
     const id = e.entity_id;
     const d = id.split(".")[0];
+    const tk = e.translation_key;
     if (d === "button") {
-      const key = MOVE[e.translation_key] ? e.translation_key : id.match(MOVE_RX)?.[1];
-      if (key && !move[MOVE[key]]) move[MOVE[key]] = id;
-    } else if (d === "light") lights.push(id);
+      if (tk === "ptz_stop") stop = id;
+      else if (tk === "guard_go_to") home = id;
+      else if (REOLINK_MOVE[tk]) { if (!move[REOLINK_MOVE[tk]]) move[REOLINK_MOVE[tk]] = id; }
+      else {
+        const key = MOVE[tk] ? tk : id.match(MOVE_RX)?.[1];
+        if (key && !move[MOVE[key]]) move[MOVE[key]] = id;
+      }
+    } else if (d === "select" && tk === "ptz_preset") presets = id;
+    else if (d === "light" && !e.entity_category) lights.push(id);
     else if (d === "siren") sirens.push(id);
   }
-  const found = Object.keys(move).length || lights.length || sirens.length;
-  return found ? { move, lights: lights.sort(), sirens: sirens.sort() } : null;
+  const found = Object.keys(move).length || home || presets || lights.length || sirens.length;
+  return found ? { move, stop, home, presets, lights: lights.sort(), sirens: sirens.sort() } : null;
+}
+
+/** Devices that have something to steer a camera with, for the picker in the settings: [{ id, name }]. */
+export function controlDevices(hass) {
+  const steer = (e) => (e.entity_id.startsWith("button.") && (MOVE[e.translation_key] || REOLINK_MOVE[e.translation_key] || e.translation_key === "guard_go_to" || MOVE_RX.test(e.entity_id)))
+    || (e.entity_id.startsWith("select.") && e.translation_key === "ptz_preset");
+  const ids = new Set(Object.values(hass.entities || {}).filter((e) => e.device_id && !e.disabled_by && steer(e)).map((e) => e.device_id));
+  return [...ids].map((d) => ({ id: d, name: hass.devices?.[d]?.name_by_user || hass.devices?.[d]?.name || d }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** The controls for the popup: a cross over the picture and chips for light and siren, live through update(hass). */
 function camControlEls(ctx, camId) {
-  const c = camControls(ctx.hass, camId);
+  const c = camControls(ctx.hass, camId, ctx.settings?.s?.camControl);
   if (!c) return { pad: null, chips: null, update: () => {} };
   const press = (id) => ctx.hass.callService("button", "press", { entity_id: id });
   let pad = null;
-  if (Object.keys(c.move).length) {
-    pad = h("div", { class: "hp-rc-pad hp-cam-pad" }, ...CAM_DIRS.filter((d) => c.move[d]).map((d) => {
+  if (Object.keys(c.move).length || c.home) {
+    const dirs = CAM_DIRS.filter((d) => c.move[d]).map((d) => {
       const b = h("button", { class: `hp-round ghost hp-rc-${d}`, "aria-label": t(`rc_${d}`) }, icon(`mdi:chevron-${d}`));
-      b.addEventListener("click", (e) => { e.stopPropagation(); press(c.move[d]); });
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        press(c.move[d]);
+        // A Reolink camera keeps turning until it is told to stop: one tap is a short step.
+        if (c.stop) setTimeout(() => press(c.stop), CAM_STEP_MS);
+      });
       return b;
-    }));
+    });
+    const home = c.home ? h("button", { class: "hp-round ghost hp-rc-ok", "aria-label": t("rc_home") }, icon("mdi:home-outline")) : null;
+    home?.addEventListener("click", (e) => { e.stopPropagation(); press(c.home); });
+    pad = h("div", { class: "hp-rc-pad hp-cam-pad" }, ...dirs, home);
   }
   const chips = [];
   const updaters = [];
@@ -371,6 +414,15 @@ function camControlEls(ctx, camId) {
       t("pk_tap_again"), () => ctx.hass.states[id]?.state !== "on");
     updaters.push((hs) => b.classList.toggle("active", hs.states[id]?.state === "on"));
     chips.push(b);
+  }
+  // Presets (Reolink): one chip each, the current one lit.
+  if (c.presets) {
+    for (const opt of ctx.hass.states[c.presets]?.attributes.options || []) {
+      const b = h("button", { class: "hp-chip hp-cam-ctl" }, icon("mdi:map-marker-outline"), h("span", {}, opt));
+      b.addEventListener("click", () => ctx.hass.callService("select", "select_option", { entity_id: c.presets, option: opt }));
+      updaters.push((hs) => b.classList.toggle("active", hs.states[c.presets]?.state === opt));
+      chips.push(b);
+    }
   }
   const update = (hs) => updaters.forEach((u) => u(hs));
   update(ctx.hass);

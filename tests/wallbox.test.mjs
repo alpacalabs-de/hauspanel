@@ -436,19 +436,32 @@ test("a car whose name evcc reports comes along, one with another name does not"
   assert.equal(car(null).name, null);
 });
 
-test("without evcc the first car fills the ring, as before", () => {
-  // A charge point without vehicle sensors of its own: Home Assistant's first car is the one.
+test("without evcc the car at home with its cable in fills the ring; none or two leave it empty (#49)", () => {
+  // A charge point without vehicle sensors of its own.
   const hass = evcc({ cars: CARS });
   for (const id of ["sensor.evcc_lp1_vehicle_soc", "sensor.evcc_lp1_vehicle_range"]) {
     delete hass.states[id];
     delete hass.entities[id];
   }
-  const c = wallboxCar(hass, wbSlots(hass, "lp1"));
+  const plug = (dev, state) => {
+    hass.states[`binary_sensor.${dev}_charger_connected`] = { entity_id: `binary_sensor.${dev}_charger_connected`, state, attributes: {} };
+    hass.entities[`binary_sensor.${dev}_charger_connected`] = { entity_id: `binary_sensor.${dev}_charger_connected`, device_id: dev, platform: "some_car" };
+  };
+  // No car reports a cable: no car, not just the first one.
+  assert.equal(wallboxCar(hass, wbSlots(hass, "lp1")).dev, null);
+  plug("passat", "off");
+  plug("id3", "on");
+  let c = wallboxCar(hass, wbSlots(hass, "lp1"));
   assert.equal(c.evcc, false);
-  assert.equal(c.dev, "passat");
-  assert.equal(c.battery, "sensor.passat_battery_level");
-  assert.equal(c.range, "sensor.passat_range");
-  assert.equal(c.name, "Passat GTE");
+  assert.equal(c.dev, "id3");
+  assert.equal(c.battery, "sensor.id3_battery_level");
+  assert.equal(c.name, "ID.3");
+  // Both plugged in: which one is at this wallbox can't be told.
+  plug("passat", "on");
+  assert.equal(wallboxCar(hass, wbSlots(hass, "lp1")).dev, null);
+  // One of them away from home does not count.
+  hass.states["device_tracker.passat"] = { entity_id: "device_tracker.passat", state: "not_home", attributes: {} };
+  assert.equal(wallboxCar(hass, wbSlots(hass, "lp1")).dev, "id3");
   // A SolaX has no car sensors of its own either, and no car in the house: nothing to show.
   const hac = solax({ power: 7400, mode: "Charging" });
   const sc = wallboxCar(hac, wbSlots(hac, "hac"));
@@ -545,4 +558,13 @@ test("minus and plus walk the Wattpilot's charging current between 6 and 16 A", 
   assert.equal(limitStep(wattpilot({ amps: 16 }), id, -1), 15);
   assert.equal(limitStep(wattpilot({ amps: 6 }), id, -1), null);
   assert.equal(limitStep(wattpilot({ amps: 6 }), id, 1), 7);
+});
+
+test("the wallbox icon comes from its power entity when one is set in Home Assistant (#49)", async () => {
+  const { wallboxIcon } = await import(LIB + "wallbox.js");
+  const hass = evcc({});
+  const s = wbSlots(hass, "lp1");
+  assert.equal(wallboxIcon(hass, s), "mdi:ev-station");
+  hass.entities[s.power] = { ...hass.entities[s.power], icon: "mdi:ev-plug-type2" };
+  assert.equal(wallboxIcon(hass, s), "mdi:ev-plug-type2");
 });

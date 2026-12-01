@@ -14,13 +14,19 @@ export const PHOTO_REFRESH_MS = 60 * 60 * 1000;
 export const PHOTO_PREPARE_SEC = 5;
 
 const HEIC = /hei[cf]/i;
+/**
+ * Media sources that hand out their own rendered picture when a photo is resolved, so a HEIC original
+ * still arrives as something the browser can draw (Immich serves its JPEG preview).
+ */
+const RENDERS = ["media-source://immich/"];
 
-/** A photo the browser can show: an image, not a folder, and not HEIC/HEIF (most browsers can't draw those). */
+/** A photo the browser can show: an image, not a folder, and not HEIC/HEIF (most browsers can't draw those) unless its source renders it. */
 export function isPhoto(item) {
   if (!item || item.can_expand) return false;
   const type = String(item.media_content_type || "");
   const image = type.startsWith("image/") || item.media_class === "image";
   if (!image) return false;
+  if (RENDERS.some((p) => String(item.media_content_id || "").startsWith(p))) return true;
   return !HEIC.test(type) && !/\.hei[cf]$/i.test(item.title || "") && !/\.hei[cf]($|[/?|])/i.test(item.media_content_id || "");
 }
 
@@ -49,6 +55,28 @@ export const nextPhoto = (len, i) => (len ? (i == null || i < 0 ? 0 : (i + 1) % 
 /** Seconds per photo from the device setting, with 60 s as fallback. */
 export const photoEvery = (dev) => (PHOTO_EVERY.includes(Number(dev?.saverPhotoEvery)) ? Number(dev.saverPhotoEvery) : 60);
 
+/** How many photos after the current one are looked at for a partner. */
+export const PAIR_LOOKAHEAD = 4;
+
+/**
+ * Photo pairs: a photo that stands across the screen (portrait on a landscape screen, landscape on a
+ * portrait one) gets a partner of the same shape from the next few, and the two share the screen.
+ * `ratios` are width/height of the photo and the ones after it; gives the position of the partner
+ * in `ratios` (1 or more), or -1 when the photo fills the screen alone or none fits.
+ */
+export function pairPartner(ratios, screenLandscape, on = true) {
+  if (!on || !ratios?.length) return -1;
+  const portrait = (r) => r > 0 && r < 0.95;
+  const landscape = (r) => r > 1.05;
+  const across = screenLandscape ? portrait : landscape;
+  if (!across(ratios[0])) return -1;
+  for (let i = 1; i < ratios.length && i <= PAIR_LOOKAHEAD; i++) if (across(ratios[i])) return i;
+  return -1;
+}
+
+/** Whether photo pairs are on for this screen (device setting saverPhotoPairs, on unless switched off). */
+export const photoPairsOn = (dev) => dev?.saverPhotoPairs !== false;
+
 /** Folders open in the browser sheet, photos are counted. */
 export const isFolder = (item) => !!item?.can_expand;
 
@@ -61,7 +89,9 @@ export function photoFrame(ctx) {
   const layers = [0, 1].map(() => {
     const back = h("img", { class: "hp-photo-back", alt: "", draggable: "false" });
     const front = h("img", { class: "hp-photo-front", alt: "", draggable: "false" });
-    return { el: h("div", { class: "hp-photo" }, back, front), back, front };
+    const a = h("img", { alt: "", draggable: "false" });
+    const b = h("img", { alt: "", draggable: "false" });
+    return { el: h("div", { class: "hp-photo" }, back, front, h("div", { class: "hp-photo-pair" }, a, b)), back, front, a, b };
   });
   const el = h("div", { class: "hp-photos" }, ...layers.map((l) => l.el));
   let cur = 0; // layer shown
@@ -87,6 +117,37 @@ export function photoFrame(ctx) {
     return list;
   };
 
+  // The signed address of one photo, loaded and decoded, with its shape.
+  const fetchPhoto = async (i) => {
+    const r = await ctx.hass.callWS({ type: "media_source/resolve_media", media_content_id: list[i].id });
+    const url = ctx.hass.hassUrl ? ctx.hass.hassUrl(r.url) : r.url;
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return { url, ratio: img.naturalHeight ? img.naturalWidth / img.naturalHeight : 0 };
+  };
+
+  // A photo across the screen looks for a partner of the same shape among the next few (pairPartner).
+  // The partner is moved up to come right after it, so nothing is skipped.
+  const findPartner = async (i, first) => {
+    const landscape = (el.clientWidth || window.innerWidth) >= (el.clientHeight || window.innerHeight);
+    if (!photoPairsOn(dev()) || list.length < 2 || pairPartner([first.ratio, first.ratio], landscape) < 0) return;
+    const got = [first];
+    for (let k = 1; k <= Math.min(PAIR_LOOKAHEAD, list.length - 1); k++) {
+      const j = (i + k) % list.length;
+      if (j === i) break;
+      try { got.push({ ...(await fetchPhoto(j)), j }); } catch { got.push({ ratio: 0, j }); }
+      const p = pairPartner(got.map((g) => g.ratio), landscape);
+      if (p > 0) {
+        const j2 = got[p].j;
+        const after = (i + 1) % list.length;
+        if (j2 !== after) [list[after], list[j2]] = [list[j2], list[after]];
+        next = { idx: after, url: first.url, pair: got[p].url, column: !landscape };
+        return;
+      }
+    }
+  };
+
   // Fetches the address of the photo after the current one and lets the browser load it. Skips photos that fail.
   const prepare = async () => {
     if (busy || next) return;
@@ -97,12 +158,9 @@ export function photoFrame(ctx) {
         const i = nextPhoto(list.length, idx);
         if (i == null) break;
         try {
-          const r = await ctx.hass.callWS({ type: "media_source/resolve_media", media_content_id: list[i].id });
-          const url = ctx.hass.hassUrl ? ctx.hass.hassUrl(r.url) : r.url;
-          const img = new Image();
-          img.src = url;
-          await img.decode();
-          next = { idx: i, url };
+          const first = await fetchPhoto(i);
+          next = { idx: i, url: first.url };
+          await findPartner(i, first);
           return;
         } catch {
           idx = i; // this one doesn't load: try the one after
@@ -120,6 +178,11 @@ export function photoFrame(ctx) {
     const layer = layers[1 - cur];
     layer.back.src = next.url;
     layer.front.src = next.url;
+    // Two photos side by side (landscape screen) or one above the other (portrait screen).
+    layer.el.classList.toggle("pair", !!next.pair);
+    layer.el.classList.toggle("column", !!next.column);
+    if (next.pair) { layer.a.src = next.url; layer.b.src = next.pair; }
+    else { layer.a.removeAttribute("src"); layer.b.removeAttribute("src"); }
     layer.el.classList.add("on");
     layers[cur].el.classList.remove("on");
     cur = 1 - cur;
@@ -147,6 +210,8 @@ export function photoFrame(ctx) {
         l.el.classList.remove("on");
         l.back.removeAttribute("src");
         l.front.removeAttribute("src");
+        l.a.removeAttribute("src");
+        l.b.removeAttribute("src");
       }
     },
     tick() {

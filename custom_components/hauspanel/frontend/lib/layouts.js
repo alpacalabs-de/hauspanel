@@ -1,4 +1,6 @@
 // Layouts and the building blocks they share: home status, scenes, room cards, room view, room menu.
+import { isLinkKey, linkOf, linkTile, linkList, linkSub, createLink } from "./links.js";
+import { fuelStations, fuelPrefs, fuelChipText, openFuel } from "./fuel.js";
 import { ruleOff } from "./rules.js";
 import { h, icon, formatNumber, formatTime, formatDate, bindTapHold, domainOf, entityName, isUnavailable, memo } from "./util.js";
 import { isOn, roomPresence, roomHasContent, dedupeGroups, countedLights, trackedOf, roomClimateTemp, cardPicture } from "./model.js";
@@ -60,7 +62,7 @@ const unifi = (ctx) => memo(ctx, "unifi", () => unifiNet(ctx.hass));
 const prints = (ctx, all) => memo(ctx, all ? "printersAll" : "printers", () => runningPrinters(ctx.hass, all ? { all: true } : undefined));
 const babyCam = (ctx) => memo(ctx, "babyCam", () => babyCamera(ctx));
 
-const exists = (ctx) => (k) => k.startsWith("sep:") || !!ctx.hass.states[k] || (k.startsWith("bby:") ? !!babyCam(ctx) : k.startsWith("wbx:") ? boxes(ctx).includes(k.slice(4)) : /^(app|prn|car|pol|bel|hpu|net):/.test(k) && !!ctx.hass.devices?.[k.slice(4)]);
+const exists = (ctx) => (k) => k.startsWith("sep:") || !!ctx.hass.states[k] || (isLinkKey(k) ? !!linkOf(ctx.settings.s, k) : false) || (k.startsWith("bby:") ? !!babyCam(ctx) : k.startsWith("wbx:") ? boxes(ctx).includes(k.slice(4)) : /^(app|prn|car|pol|bel|hpu|net):/.test(k) && !!ctx.hass.devices?.[k.slice(4)]);
 
 /** Lights and switches of a room, for counts, dots and the power button. */
 export function roomStats(ctx, area) {
@@ -167,9 +169,9 @@ export function statusBlock(ctx, { compact = false } = {}) {
  * The home at a glance: round category chips (light, climate, security, energy, today) and "All lights off".
  * Each chip leads to its page where there is one.
  */
-export const CAT_DEFAULTS = { light: true, climate: true, shades: true, security: true, energy: true, today: true, waste: true, parcels: true, maint: true, leave: true, modes: true, xmas: true };
+export const CAT_DEFAULTS = { light: true, climate: true, shades: true, security: true, energy: true, today: true, waste: true, parcels: true, fuel: false, maint: true, leave: true, modes: true, xmas: true };
 
-export const CAT_ORDER = ["light", "climate", "shades", "security", "energy", "today", "waste", "parcels", "maint", "leave", "modes", "xmas"];
+export const CAT_ORDER = ["light", "climate", "shades", "security", "energy", "today", "waste", "parcels", "fuel", "maint", "leave", "modes", "xmas"];
 
 export function homeCats(ctx) {
   const box = h("div", { class: "hp-cats" });
@@ -209,6 +211,8 @@ export function homeCats(ctx) {
   const waste = hasWaste ? chip("waste", "mdi:delete-variant", t("waste"), () => openWaste(ctx, ctx._waste?.list || [])) : null;
   // Parcels: only with a parcel integration, and on Home only while one is coming or just came.
   const parcels = hasParcels(ctx.hass) ? chip("parcels", "mdi:package-variant-closed", t("parcels"), () => openParcels(ctx)) : null;
+  // Fuel prices: only with the Tankerkönig integration, and off until switched on (Settings → Home → Status chips).
+  const fuel = fuelStations(ctx.hass).length ? chip("fuel", "mdi:gas-station", t("fuel"), () => openFuel(ctx)) : null;
   // Maintenance only shows up when something needs looking after.
   const maint = chip("maint", "mdi:wrench-outline", t("maintenance"), () => openMaintenanceSheet(ctx));
   // Christmas: only when switched on (Settings → Home), and on Home only in Christmas time or while one of its devices is on.
@@ -300,6 +304,7 @@ export function homeCats(ctx) {
       modes.val.textContent = modesText(hass, sum);
       modes.classList.toggle("active", !!sum?.on.length);
     }
+    if (fuel) fuel.val.textContent = fuelChipText(hass, fuelPrefs(ctx.settings.s));
     if (today) {
       const k = ctx.agenda.todayEvents().length;
       today.val.textContent = k ? t("n_events", { n: k }) : t("nothing_today");
@@ -627,6 +632,7 @@ export function overview(ctx, { container = "home", own = false, onAdd = null } 
     if (k.startsWith("room:")) return k === "room:_other" ? !!m.unassigned.tiles.length : !!m.areaById.get(k.slice(5));
     if (k.startsWith("bby:")) return !!babyCam(ctx);
     if (k.startsWith("wbx:")) return boxes(ctx).includes(k.slice(4));
+    if (isLinkKey(k)) return !!linkOf(ctx.settings.s, k);
     if (/^(app|prn|car|pol|bel|hpu|net|bby|wbx):/.test(k)) return !!ctx.hass.devices?.[k.slice(4)];
     return k.startsWith("sep:") || !!ctx.hass.states[k];
   };
@@ -643,6 +649,7 @@ export function overview(ctx, { container = "home", own = false, onAdd = null } 
     else if (key === "card:media") el = mediaCard(ctx, container);
     else if (key === "card:today") el = todayCardEl(ctx, container);
     else if (key.startsWith("sep:")) el = createSeparator(ctx, container, key, ctx.settings.sepTitle(container, key));
+    else if (isLinkKey(key)) el = linkTile(ctx, key, { container });
     else if (/^(app|prn|car|pol|bel|hpu|net|bby|wbx):/.test(key)) {
       el = deviceKeyTile(ctx, key, { container });
       ctx.live.push(el);
@@ -733,6 +740,15 @@ function openFavPicker(ctx, container) {
         out.push(addRow(k, ic, t(name), t(sub), have.has(k)));
       }
     }
+    // Links (#69): the ones there are, and a new one right here.
+    const newLink = h("button", { class: "hp-chip hp-add-link" }, icon("mdi:link-variant-plus"), t("link_add"));
+    newLink.addEventListener("click", async () => {
+      const key = await createLink(ctx);
+      if (key) { ctx.settings.add(container, key, []); setTimeout(draw, 60); }
+    });
+    out.push(h("div", { class: "hp-group-label" }, t("links")));
+    for (const l of linkList(ctx.settings.s)) out.push(addRow(l.key, l.icon, l.name, linkSub(l.url), have.has(l.key)));
+    out.push(newLink);
     for (const g of roomsByFloor(ctx)) {
       if (g.floor) out.push(h("div", { class: "hp-group-label" }, g.floor.name));
       for (const a of g.rooms) {
@@ -1203,7 +1219,7 @@ const HEAT_ONLY = (st) => !(st?.attributes.hvac_modes || []).some((m) => m === "
 
 /** Default place of a tile in a room: heating, shades, air conditioning, lights, sockets, the rest. */
 function tileRank(ctx, id) {
-  if (/^(app|prn|car|pol|bel|hpu|net|bby|wbx):/.test(id)) return 4;
+  if (/^(app|prn|car|pol|bel|hpu|net|bby|wbx|lnk):/.test(id)) return 4;
   const st = ctx.hass.states[id];
   const d = domainOf(id);
   if (d === "water_heater" || (d === "climate" && HEAT_ONLY(st))) return 0;
@@ -1240,6 +1256,7 @@ export function itemsBox(ctx, g, variant) {
   for (const key of items) {
     let el;
     if (key.startsWith("sep:")) el = createSeparator(ctx, g.container, key, ctx.settings.sepTitle(g.container, key));
+    else if (isLinkKey(key)) el = linkTile(ctx, key, { container: g.container, variant: variant === "list" ? "row" : "tile" });
     else if (/^(app|prn|car|pol|bel|hpu|net|bby|wbx):/.test(key)) el = deviceKeyTile(ctx, key, { container: g.container, variant: variant === "list" ? "row" : "tile" });
     else if (key === gkey) {
       el = createShadeGroupTile(ctx, { ids: grouped, areaName: g.areaName, container: g.container, key,

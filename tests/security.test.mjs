@@ -237,3 +237,16 @@ test("without a room, and under Other, the name stands alone", () => {
   const other = { areaById: new Map([["_other", { id: "_other", name: "Other" }]]), areaOf: { "binary_sensor.loose": "_other" } };
   assert.deepEqual(sv.secLabel(hass, other, "binary_sensor.loose"), { room: null, name: "Window" }, "\"Other\" is not a room");
 });
+
+test("the pills under the security banner: only what is open or unlocked, not what the popup hides (#71)", () => {
+  setRule("x", null);
+  assert.deepEqual(sv.openIds(hideCtx({})), ["cover.yard_gate", "binary_sensor.bath_window"]);
+  const hidden = { containers: { "home:security": { hidden: ["binary_sensor.bath_window"] } } };
+  assert.deepEqual(sv.openIds(hideCtx(hidden)), ["cover.yard_gate"]);
+  const hass = fakeHass({ states: {
+    "lock.front": "unlocked",
+    "binary_sensor.bath_window": { state: "off", attributes: { device_class: "window" } },
+  } });
+  // Locks first, a closed window stays out.
+  assert.deepEqual(sv.openIds(secCtx(hass, ["binary_sensor.bath_window", "lock.front"])), ["lock.front"]);
+});

@@ -1,5 +1,5 @@
 // Settings sheet: changes show live on the dashboard behind it.
-import { h, icon, toggleSwitch } from "./util.js";
+import { h, icon, toggleSwitch, domainOf, entityName } from "./util.js";
 import { openSheet, confirmDialog, addDialog } from "./dialogs.js";
 import { LAYOUTS, CAT_DEFAULTS } from "./layouts.js";
 import { SIDE_DEFAULTS, AGENDA_MAX, AGENDA_DAYS, sideCameras } from "./sidepanel.js";
@@ -20,15 +20,18 @@ import { batteryKey, batteryName, socSensors, deviceSoc } from "./battery.js";
 import { meterSensors, deviceName } from "./usage.js";
 import { doorbells, bellCameras, openers, bellEnabled, bellCamera, bellOpener, ringNow } from "./doorbell.js";
 import { SAVER_MINUTES, saverLayout } from "./screensaver.js";
-import { PHOTO_EVERY, PHOTO_ORDERS, photoEvery, openPhotoPicker } from "./photos.js";
-import { camModes } from "./nightview.js";
+import { PHOTO_EVERY, PHOTO_ORDERS, photoEvery, openPhotoPicker, photoPairsOn } from "./photos.js";
+import { camModes, NIGHT_ENTITY_DOMAINS } from "./nightview.js";
+import { controlDevices } from "./camera.js";
+import { linkList, linkSub, linkTarget, createLink } from "./links.js";
+import { fuelStations, fuelPrefs, FUEL_KINDS, FUEL_LABEL } from "./fuel.js";
 import { openDiagnostics } from "./diagnostics.js";
 import { lockMode, choosePin } from "./editlock.js";
 import { xmasPrefs, xmasDevices, xmasEnabled, openXmasEdit, openChristmas, openXmasIntro, seasonStart, seasonEnd } from "./christmas.js";
 import { modeIds, openModesEdit } from "./modes.js";
 import { parcelsHaveOwners } from "./parcels.js";
 import { tempSensors } from "./weather.js";
-import { CAL_COLORS } from "./agenda.js";
+import { CAL_COLORS, haCalColor, TODAY_MAX } from "./agenda.js";
 import { RULE_FEATURES, allRules, panelRules, ruleOff, tidyRules, userRules, withUserRules } from "./rules.js";
 import { entityIcon, stateText } from "./domains.js";
 
@@ -330,6 +333,7 @@ export function openSettings(ctx) {
           b.addEventListener("click", () => { S.setDevice("saverPhotoOrder", v); draw(); });
           return b;
         }))));
+        rows.push(row(t("photos_pairs"), toggleSwitch(photoPairsOn(dev), () => { S.setDevice("saverPhotoPairs", !photoPairsOn(dev)); draw(); }), t("photos_pairs_hint")));
       }
       return [...rows, dim, row(t("saver_preview"), tryBtn)];
     };
@@ -340,11 +344,23 @@ export function openSettings(ctx) {
       const rows = [row(t("nv_title"), toggleSwitch(on, () => { S.setDevice("night", !on); draw(); }), t("nv_hint"))];
       if (!on) return rows;
       const when = dev.nightWhen || "sun";
-      rows.push(row(t("nv_when"), h("div", { class: "hp-seg" }, [["sun", t("nv_sun")], ["time", t("nv_time")]].map(([v, label]) => {
+      rows.push(row(t("nv_when"), h("div", { class: "hp-seg" }, [["sun", t("nv_sun")], ["time", t("nv_time")], ["entity", t("nv_entity")]].map(([v, label]) => {
         const b = h("button", { class: when === v ? "active" : "" }, label);
         b.addEventListener("click", () => { S.setDevice("nightWhen", v); draw(); });
         return b;
-      })), when === "sun" ? t("nv_sun_hint") : null));
+      })), when === "sun" ? t("nv_sun_hint") : when === "entity" ? t("nv_entity_hint") : null));
+      if (when === "entity") {
+        // Switches and helpers that report on and off, by name.
+        const ids = Object.keys(ctx.hass.states).filter((id) => NIGHT_ENTITY_DOMAINS.includes(domainOf(id)))
+          .sort((a, b) => entityName(ctx.hass, a).localeCompare(entityName(ctx.hass, b)));
+        const sel = h("select", { class: "hp-select" }, h("option", { value: "" }, "–"),
+          ...ids.map((id) => h("option", { value: id }, `${entityName(ctx.hass, id)} (${id})`)));
+        sel.value = dev.nightEntity || "";
+        sel.addEventListener("change", () => S.setDevice("nightEntity", sel.value || null));
+        const r = row(t("nv_entity"), sel);
+        r.classList.add("stack");
+        rows.push(r);
+      }
       if (when === "time") {
         const from = h("input", { type: "time", class: "hp-input hp-nv-timein", value: dev.nightFrom || "22:00" });
         const to = h("input", { type: "time", class: "hp-input hp-nv-timein", value: dev.nightTo || "06:00" });
@@ -406,6 +422,7 @@ export function openSettings(ctx) {
       const all = [...items, ...hidden.filter((id) => !items.includes(id) && ctx.hass.states[id])];
       if (!all.length && !frigateCams(ctx.hass).length) return null;
       const nameOf = (id) => ctx.hass.states[id]?.attributes.friendly_name || id;
+      const devs = controlDevices(ctx.hass);
       const list = h("div", { class: "hp-qlist" }, ...all.map((id) => {
         const shown = items.includes(id);
         const sw = toggleSwitch(shown, () => {
@@ -414,8 +431,25 @@ export function openSettings(ctx) {
           else S.unhide(CAM_CONTAINER, id);
           draw();
         });
+        // Controls from another device, like a Reolink camera whose picture comes through Frigate (#59).
+        const ctl = devs.length ? (() => {
+          const own = ctx.hass.entities?.[id]?.device_id;
+          const ownName = ctx.hass.devices?.[own]?.name_by_user || ctx.hass.devices?.[own]?.name || nameOf(id);
+          const sel = h("select", { class: "hp-select hp-cam-ctlpick", "aria-label": t("cam_control") },
+            h("option", { value: "" }, t("set_energy_auto", { name: ownName })),
+            ...devs.filter((d) => d.id !== own).map((d) => h("option", { value: d.id }, d.name)));
+          sel.value = s.camControl?.[id] || "";
+          sel.addEventListener("click", (e) => e.stopPropagation());
+          sel.addEventListener("change", () => S.update((x) => {
+            const m = { ...(x.camControl || {}) };
+            if (sel.value) m[id] = sel.value;
+            else delete m[id];
+            x.camControl = Object.keys(m).length ? m : null;
+          }));
+          return h("label", { class: "hp-cam-ctlrow" }, h("small", {}, t("cam_control")), sel);
+        })() : null;
         return h("div", { class: `hp-qrow ${shown ? "" : "off"}` }, h("span", { class: "hp-qrow-ic" }, icon("mdi:cctv")),
-          h("div", { class: "hp-qrow-text" }, h("b", {}, nameOf(id))), sw);
+          h("div", { class: "hp-qrow-text" }, h("b", {}, nameOf(id)), shown ? ctl : null), sw);
       }));
       const motionSub = h("small", {}, "…");
       motionCamPref(ctx.hass).then((own) => {
@@ -559,21 +593,55 @@ export function openSettings(ctx) {
         row(t("glass"), tog(["look", "glass"], look.glass !== false), t("glass_hint")),
         row(t("ov_classic"), toggleSwitch(!!s.classicPopups, () => { S.update((x) => { x.classicPopups = !x.classicPopups; }); draw(); }), t("ov_classic_hint"))));
 
+    // The people in the header, each with a switch. Nothing picked means everyone, as before.
+    const personPick = () => {
+      const all = Object.keys(ctx.hass.states).filter((id) => id.startsWith("person.") && !ctx.hass.entities?.[id]?.hidden).sort();
+      if (all.length < 2) return null;
+      const pick = Array.isArray(s.headerPersons) && s.headerPersons.length ? s.headerPersons : null;
+      const list = h("div", { class: "hp-qlist" }, ...all.map((id) => {
+        const on = !pick || pick.includes(id);
+        return h("div", { class: `hp-qrow ${on ? "" : "off"}` }, h("span", { class: "hp-qrow-ic" }, icon("mdi:account-outline")),
+          h("div", { class: "hp-qrow-text" }, h("b", {}, ctx.hass.states[id]?.attributes.friendly_name || id)),
+          toggleSwitch(on, () => {
+            S.update((x) => {
+              const cur = new Set(Array.isArray(x.headerPersons) && x.headerPersons.length ? x.headerPersons : all);
+              if (on) cur.delete(id);
+              else cur.add(id);
+              const next = all.filter((p) => cur.has(p));
+              // Everyone on (or nobody left) is the same as no choice.
+              x.headerPersons = next.length && next.length < all.length ? next : null;
+            });
+            ctx.rerender?.();
+            draw();
+          }));
+      }));
+      return h("div", { class: "hp-set-sub-block" }, h("p", { class: "hp-muted small" }, t("persons_pick_hint")), list);
+    };
     // Header and Home
     // The iPhone header has no calendar buttons; the security screen has no Home page.
     const headerSection = section(t("header"),
       row(t("show_date"), tog(["header", "date"], s.header.date)),
       row(t("show_weather"), tog(["header", "weather"], s.header.weather)),
       row(t("show_persons"), tog(["header", "persons"], s.header.persons !== false)),
+      // Which people (#63): all by default; a choice here leaves Home Assistant alone.
+      s.header.persons !== false ? personPick() : null,
       ruled(row(t("pe_map"), tog(["personMap"], !!s.personMap), t("pe_map_hint")), "personMap"),
       kind === "main" ? row(t("show_agenda"), tog(["header", "agenda"], s.header.agenda)) : null,
-      kind !== "security" ? row(t("today_card"), tog(["todayCard"], s.todayCard), t("today_card_hint")) : null);
+      kind !== "security" ? row(t("today_card"), tog(["todayCard"], s.todayCard), t("today_card_hint")) : null,
+      // How many events and to-dos the card lists (#65).
+      kind !== "security" && s.todayCard ? row(t("side_agenda_count"), h("div", { class: "hp-seg" }, TODAY_MAX.map((v) => {
+        const cur = TODAY_MAX.includes(Number(s.todayMax)) ? Number(s.todayMax) : 3;
+        const b = h("button", { class: cur === v ? "active" : "" }, v ? String(v) : t("today_all"));
+        b.addEventListener("click", () => { S.update((x) => { x.todayMax = v === 3 ? null : v; }); ctx.rerender?.(); draw(); });
+        return b;
+      }))) : null);
     if (kind === "security") add("home", headerSection);
     if (kind !== "security") {
       const cats = { ...CAT_DEFAULTS, ...(s.cats || {}) };
       const chipsSection = section(t("cat_chips"), h("p", { class: "hp-muted small" }, t("cat_chips_hint")),
         ...[["light", "mdi:lightbulb-outline", t("cat_light")], ["climate", "mdi:thermometer", t("climate")], ["shades", "mdi:blinds-horizontal", t("shades")], ["security", "mdi:shield-outline", t("security")],
-          ["energy", "mdi:lightning-bolt-outline", t("energy")], ["today", "mdi:calendar-blank-outline", t("cat_today")], ["waste", "mdi:delete-variant", t("waste")], ["parcels", "mdi:package-variant-closed", t("parcels")], ["maint", "mdi:wrench-outline", t("maintenance")], ["leave", "mdi:home-export-outline", t("leave_chip")] ].map(([k, ic, label]) =>
+          ["energy", "mdi:lightning-bolt-outline", t("energy")], ["today", "mdi:calendar-blank-outline", t("cat_today")], ["waste", "mdi:delete-variant", t("waste")], ["parcels", "mdi:package-variant-closed", t("parcels")], ["maint", "mdi:wrench-outline", t("maintenance")], ["leave", "mdi:home-export-outline", t("leave_chip")],
+          ...(fuelStations(ctx.hass).length ? [["fuel", "mdi:gas-station", t("fuel")]] : []) ].map(([k, ic, label]) =>
           ruled(row(h("span", {}, icon(ic), " ", label), toggleSwitch(cats[k], () => {
             S.update((x) => { x.cats = { ...cats, [k]: !cats[k] }; });
             draw();
@@ -593,6 +661,30 @@ export function openSettings(ctx) {
         cats.parcels && parcelsHaveOwners(ctx.hass) ? h("div", { class: "hp-set-row" }, h("div", { class: "hp-set-label" },
           h("span", {}, icon("mdi:package-variant-closed"), " ", t("parcels_mine"), " ", h("span", { class: "hp-set-own" }, t("only_you"))), h("small", {}, t("parcels_mine_hint"))),
           toggleSwitch(!!ctx.prefs?.parcelsMine, () => { setPref(ctx, "parcelsMine", !ctx.prefs?.parcelsMine); draw(); ctx.rerender?.(); })) : null,
+        // Fuel: which fuel the chip shows, and which stations count (all unless picked).
+        cats.fuel && fuelStations(ctx.hass).length ? (() => {
+          const fp = fuelPrefs(s);
+          const setFuel = (fn) => { S.update((x) => { const f = { ...(x.fuel || {}) }; fn(f); x.fuel = f; }); ctx.rerender?.(); draw(); };
+          const kinds = h("div", { class: "hp-seg" }, FUEL_KINDS.map((k) => {
+            const b = h("button", { class: fp.kind === k ? "active" : "" }, FUEL_LABEL[k]);
+            b.addEventListener("click", () => setFuel((f) => { f.kind = k; }));
+            return b;
+          }));
+          const all = fuelStations(ctx.hass);
+          const list = h("div", { class: "hp-qlist" }, ...all.map((st) => {
+            const on = !fp.stations || fp.stations.includes(st.dev);
+            return h("div", { class: `hp-qrow ${on ? "" : "off"}` }, h("span", { class: "hp-qrow-ic" }, icon("mdi:gas-station")),
+              h("div", { class: "hp-qrow-text" }, h("b", {}, st.name)),
+              toggleSwitch(on, () => setFuel((f) => {
+                const cur = new Set(fp.stations || all.map((x) => x.dev));
+                if (on) cur.delete(st.dev);
+                else cur.add(st.dev);
+                const next = all.map((x) => x.dev).filter((d) => cur.has(d));
+                f.stations = next.length && next.length < all.length ? next : null;
+              })));
+          }));
+          return h("div", {}, row(t("fuel_kind"), kinds), h("div", { class: "hp-set-sub" }, t("fuel_stations")), list);
+        })() : null,
         // What the energy chip shows: the grid, or the whole house (grid, solar and battery together).
         cats.energy ? row(t("energy_chip_shows"), h("div", { class: "hp-seg" }, [["grid", t("grid")], ["house", t("ef_house")]].map(([v, label]) => {
           const b = h("button", { class: (s.energyChip === "house" ? "house" : "grid") === v ? "active" : "" }, label);
@@ -839,7 +931,10 @@ export function openSettings(ctx) {
         draw();
       };
       const box = h("div", { class: "hp-calcolor", role: "group", "aria-label": t("cal_color") });
-      const auto = h("button", { class: `hp-calcolor-opt auto ${own ? "" : "active"}`, title: t("automatic"), "aria-label": t("automatic") }, t("cal_color_auto"));
+      // Automatic takes the colour set in Home Assistant, when there is one; it shows as a dot.
+      const fromHa = haCalColor(ctx.agenda?.haColors?.[id]);
+      const auto = h("button", { class: `hp-calcolor-opt auto ${own ? "" : "active"}`, title: t("automatic"), "aria-label": t("automatic") },
+        fromHa ? h("i", { class: "hp-calcolor-ha", style: { background: fromHa } }) : null, t("cal_color_auto"));
       auto.addEventListener("click", () => set(""));
       box.append(auto);
       for (const c of CAL_COLORS) {
@@ -947,6 +1042,49 @@ export function openSettings(ctx) {
     add("navigation", section(t("visible_tabs"), h("p", { class: "hp-muted small" }, t("visible_tabs_hint")), tabBox));
     add("navigation", section(t("pages"), h("p", { class: "hp-muted small" }, t("pages_hint")), pages,
       h("p", { class: "hp-muted small" }, t("dock_hint"))));
+    // Links (#69): a name, an icon and where it goes; as a tile through Add devices, or as a tab here.
+    const setLink = (id, fn) => S.update((x) => {
+      const all = { ...(x.links || {}) };
+      const l = fn(all[id] ? { ...all[id] } : null);
+      if (l) all[id] = l;
+      else delete all[id];
+      x.links = Object.keys(all).length ? all : null;
+    });
+    const linkBox = h("div", {}, ...linkList(s).map((l) => {
+      const iconBtn = h("button", { class: "hp-round ghost", "aria-label": t("page_icon") }, icon(l.icon));
+      iconBtn.addEventListener("click", () => {
+        const pick = openSheet(ctx, { title: t("page_icon"), subtitle: l.name });
+        pick.body.append(h("div", { class: "hp-iconpick" }, ...[...new Set(["mdi:link-variant", "mdi:open-in-new", "mdi:view-dashboard-outline", "mdi:doorbell-video", ...PAGE_ICONS])].map((ic) =>
+          h("button", { class: `hp-iconpick-opt ${ic === l.icon ? "active" : ""}`, "aria-label": ic.slice(4), onclick: () => {
+            setLink(l.id, (x) => x && { ...x, icon: ic });
+            pick.close();
+            ctx.rerender?.();
+            draw();
+          } }, icon(ic)))));
+      });
+      const edit = h("button", { class: "hp-round ghost", "aria-label": t("rename") }, icon("mdi:pencil"));
+      edit.addEventListener("click", async () => {
+        const name = (await ctx.prompt(t("link_name"), l.name))?.trim();
+        if (!name) return;
+        const url = (await ctx.prompt(t("link_url"), l.url))?.trim();
+        if (!url) return;
+        if (!linkTarget(url)) { ctx.toast(t("link_bad")); return; }
+        setLink(l.id, (x) => x && { ...x, name, url });
+        ctx.rerender?.();
+        draw();
+      });
+      const del = h("button", { class: "hp-round ghost danger", "aria-label": t("remove") }, icon("mdi:delete-outline"));
+      del.addEventListener("click", () => ctx.confirm({ title: l.name, text: t("link_remove_q"), ok: t("remove"), danger: true,
+        onOk: () => { setLink(l.id, () => null); ctx.rerender?.(); draw(); } }));
+      const tab = toggleSwitch(l.tab, () => { setLink(l.id, (x) => x && { ...x, tab: !l.tab }); ctx.rerender?.(); draw(); });
+      return h("div", { class: "hp-set-row" },
+        h("div", { class: "hp-set-label" }, h("span", {}, icon(l.icon), " ", l.name), h("small", {}, linkSub(l.url))),
+        h("div", { class: "hp-row-btns" }, iconBtn, edit, del, h("small", { class: "hp-muted" }, t("link_as_tab")), tab));
+    }));
+    const addLinkBtn = h("button", { class: "hp-chip" }, icon("mdi:link-variant-plus"), t("link_add"));
+    addLinkBtn.addEventListener("click", async () => { if (await createLink(ctx)) { ctx.rerender?.(); draw(); } });
+    linkBox.append(addLinkBtn);
+    add("navigation", section(t("links"), h("p", { class: "hp-muted small" }, t("links_hint")), linkBox));
 
     // This device
     const startToggle = (scope) => toggleSwitch(defaultPanel[scope] === panelId, async () => {

@@ -150,7 +150,7 @@ test("camera controls: move buttons, light and siren of the same device, no swit
   });
   assert.deepEqual(camControls(hass, "camera.yard"), {
     move: { up: "button.yard_move_up", down: "button.yard_move_down", left: "button.yard_move_left", right: "button.yard_move_right" },
-    lights: ["light.yard_floodlight"], sirens: ["siren.yard_siren"],
+    stop: null, home: null, presets: null, lights: ["light.yard_floodlight"], sirens: ["siren.yard_siren"],
   });
 });
 
@@ -163,8 +163,53 @@ test("camera controls: TP-Link's pan/tilt by translation key, nothing without a 
       "camera.plain": { device_id: "p" }, "camera.loose": {},
     },
   });
-  assert.deepEqual(camControls(hass, "camera.c"), { move: { left: "button.c_pan_left", right: "button.schwenk_rechts", up: "button.c_tilt_up" }, lights: [], sirens: [] });
+  assert.deepEqual(camControls(hass, "camera.c"), { move: { left: "button.c_pan_left", right: "button.schwenk_rechts", up: "button.c_tilt_up" }, stop: null, home: null, presets: null, lights: [], sirens: [] });
   assert.equal(camControls(hass, "camera.plain"), null, "a camera device without controls");
   assert.equal(camControls(hass, "camera.loose"), null, "a camera without a device");
   assert.equal(camControls(hass, "camera.gone"), null);
+});
+
+test("camera controls: Reolink's ptz buttons, stop, home and presets; a status LED stays out (#59)", () => {
+  const hass = fakeHass({
+    states: {
+      "camera.drive": "idle", "button.drive_ptz_left": "unknown", "button.drive_ptz_right": "unknown", "button.drive_ptz_up": "unknown",
+      "button.drive_ptz_down": "unknown", "button.drive_ptz_stop": "unknown", "button.drive_guard_go_to": "unknown",
+      "select.drive_ptz_preset": { state: "Gate", attributes: { options: ["Gate", "Drive"] } },
+      "light.drive_status_led": "on", "light.drive_floodlight": "off",
+    },
+    entities: {
+      "camera.drive": { device_id: "r" },
+      "button.drive_ptz_left": { device_id: "r", translation_key: "ptz_left" }, "button.drive_ptz_right": { device_id: "r", translation_key: "ptz_right" },
+      "button.drive_ptz_up": { device_id: "r", translation_key: "ptz_up" }, "button.drive_ptz_down": { device_id: "r", translation_key: "ptz_down" },
+      "button.drive_ptz_stop": { device_id: "r", translation_key: "ptz_stop" }, "button.drive_guard_go_to": { device_id: "r", translation_key: "guard_go_to" },
+      "select.drive_ptz_preset": { device_id: "r", translation_key: "ptz_preset" },
+      "light.drive_status_led": { device_id: "r", entity_category: "config", translation_key: "status_led" },
+      "light.drive_floodlight": { device_id: "r", translation_key: "floodlight" },
+    },
+  });
+  assert.deepEqual(camControls(hass, "camera.drive"), {
+    move: { left: "button.drive_ptz_left", right: "button.drive_ptz_right", up: "button.drive_ptz_up", down: "button.drive_ptz_down" },
+    stop: "button.drive_ptz_stop", home: "button.drive_guard_go_to", presets: "select.drive_ptz_preset",
+    lights: ["light.drive_floodlight"], sirens: [],
+  });
+});
+
+test("camera controls from another device: a Reolink camera shown through Frigate (#59)", async () => {
+  const { controlDevices, controlDevice } = await import(LIB + "camera.js");
+  const hass = fakeHass({
+    states: { "camera.frigate_drive": "idle", "button.reo_ptz_left": "unknown", "button.reo_ptz_stop": "unknown", "camera.reo": "idle", "camera.other": "idle" },
+    entities: {
+      "camera.frigate_drive": { device_id: "frig" },
+      "button.reo_ptz_left": { device_id: "reo", translation_key: "ptz_left" }, "button.reo_ptz_stop": { device_id: "reo", translation_key: "ptz_stop" },
+      "camera.reo": { device_id: "reo" }, "camera.other": { device_id: "x" },
+    },
+  });
+  hass.devices = { frig: { name: "Frigate Drive" }, reo: { name: "Reolink Drive", name_by_user: "Drive PTZ" }, x: { name: "Other" } };
+  assert.equal(camControls(hass, "camera.frigate_drive"), null, "Frigate's device has nothing to steer with");
+  const picks = { "camera.frigate_drive": "reo" };
+  assert.equal(controlDevice(hass, "camera.frigate_drive", picks), "reo");
+  assert.deepEqual(camControls(hass, "camera.frigate_drive", picks).move, { left: "button.reo_ptz_left" });
+  // A picked device that is gone falls back to the camera's own.
+  assert.equal(controlDevice(hass, "camera.frigate_drive", { "camera.frigate_drive": "gone" }), "frig");
+  assert.deepEqual(controlDevices(hass), [{ id: "reo", name: "Drive PTZ" }]);
 });

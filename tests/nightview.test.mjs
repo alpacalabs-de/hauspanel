@@ -41,3 +41,18 @@ test("comes up after two quiet minutes at night, not with a popup open or on the
   assert.equal(nightDue({ ...base, night: false }), false);
   assert.equal(nightDue({ ...base, on: false }), false);
 });
+
+test("on a switch: night while it is on, unavailable or missing counts as day, no known end (#66)", () => {
+  const dev = { nightWhen: "entity", nightEntity: "input_boolean.good_night" };
+  const hs = (state) => ({ states: { "input_boolean.good_night": { state, attributes: {} }, "sun.sun": { state: "below_horizon", attributes: {} } } });
+  assert.equal(nightNow(dev, hs("on"), at(12)), true);
+  assert.equal(nightNow(dev, hs("off"), at(23)), false);
+  assert.equal(nightNow(dev, hs("unavailable"), at(23)), false);
+  assert.equal(nightNow(dev, hs("unknown"), at(2)), false);
+  assert.equal(nightNow({ nightWhen: "entity" }, hs("on"), at(2)), false);
+  assert.equal(nightNow({ ...dev, nightEntity: "switch.gone" }, hs("on"), at(2)), false);
+  assert.equal(nightEnds(dev, hs("on"), at(23)), null);
+  // Sun and time unchanged.
+  assert.equal(nightNow({}, hs("off"), at(12)), true);
+  assert.equal(nightNow({ nightWhen: "time", nightFrom: "22:00", nightTo: "06:00" }, hs("on"), at(12)), false);
+});

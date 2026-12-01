@@ -20,7 +20,8 @@ const SECURITY_BINARY = new Set(["door", "window", "garage_door", "opening", "lo
  * lib/warnings.js). They are no detector in the house, so they stay out of the security list: as a
  * notice (Settings → Home → Notices) and as a tile added by hand they work as before.
  */
-const WARNING_PLATFORMS = new Set(["nina"]);
+// Warnings, and Tankerkönig's "station open" sensor (device class opening), are not doors or windows.
+const WARNING_PLATFORMS = new Set(["nina", "tankerkoenig"]);
 
 /** "*" works as a wildcard; without one the text may appear anywhere. Case does not matter. */
 function patternTest(p) {
@@ -181,9 +182,11 @@ export function candidateEntities(hass) {
  * hidden in Home Assistant stays out, so users that only exist for automations or for another
  * dashboard don't show up as a person. Hiding happens before the cut, so they take no slot either.
  */
-export function visiblePersons(hass, max = 5) {
+export function visiblePersons(hass, max = 5, pick = null) {
+  // A choice in HausPanel (house setting headerPersons) narrows it down; empty or missing means everyone.
+  const only = Array.isArray(pick) && pick.length ? new Set(pick) : null;
   return Object.keys(hass.states || {})
-    .filter((id) => id.startsWith("person.") && !hass.entities?.[id]?.hidden)
+    .filter((id) => id.startsWith("person.") && !hass.entities?.[id]?.hidden && (!only || only.has(id)))
     .sort()
     .slice(0, max);
 }

@@ -563,3 +563,19 @@ test("room card picture: an uploaded picture in 512 px, other addresses as they 
   assert.equal(cardPicture(null), null);
   assert.equal(cardPicture(""), null);
 });
+
+test("people in the header picked in HausPanel; empty means everyone, hidden ones stay out, five at most (#63)", async () => {
+  const { visiblePersons } = await import(LIB + "model.js");
+  const { HOUSE_KEYS } = await import(LIB + "store.js");
+  const names = ["anna", "ben", "carl", "dora", "emil", "fritz", "tablet"];
+  const states = Object.fromEntries(names.map((n) => [`person.${n}`, "home"]));
+  const hass = { states, entities: { "person.tablet": { hidden: true } } };
+  assert.deepEqual(visiblePersons(hass, 5, ["person.ben", "person.anna"]), ["person.anna", "person.ben"]);
+  assert.deepEqual(visiblePersons(hass, 5, []), ["person.anna", "person.ben", "person.carl", "person.dora", "person.emil"]);
+  assert.deepEqual(visiblePersons(hass, 5, null), visiblePersons(hass));
+  // Picked, but hidden in Home Assistant: still out. A picked person that is gone does nothing.
+  assert.deepEqual(visiblePersons(hass, 5, ["person.tablet", "person.fritz", "person.gone"]), ["person.fritz"]);
+  // The five come after the choice.
+  assert.deepEqual(visiblePersons(hass, 5, names.slice(1).map((n) => `person.${n}`)), ["person.ben", "person.carl", "person.dora", "person.emil", "person.fritz"]);
+  assert.ok(HOUSE_KEYS.includes("headerPersons"));
+});

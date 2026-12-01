@@ -6,6 +6,7 @@ import { h, icon, domainOf } from "./util.js";
 import { openMoreInfo } from "./domains.js";
 import { openSheet } from "./dialogs.js";
 import { t } from "./i18n.js";
+import { ruleOff } from "./rules.js";
 import { svgEl, stat, hint, historyChart, moreButton, fmt } from "./popkit.js";
 
 const START = 135; // degrees, dial runs 270° clockwise
@@ -22,6 +23,12 @@ const arc = (from, to, r = R) => {
 };
 
 const MODE_IC = { off: "mdi:power", heat: "mdi:fire", cool: "mdi:snowflake", auto: "mdi:calendar-sync", heat_cool: "mdi:sun-snowflake-variant", dry: "mdi:water-percent", fan_only: "mdi:fan" };
+
+const PRESET_IC = { boost: "mdi:rocket-launch-outline", eco: "mdi:leaf", comfort: "mdi:sofa-outline", home: "mdi:home-outline", away: "mdi:home-export-outline",
+  sleep: "mdi:power-sleep", activity: "mdi:motion-sensor" };
+
+/** The presets a thermostat offers as chips: all of them except "none" (that is no preset at all). */
+export const thermostatPresets = (attrs) => (attrs?.preset_modes || []).filter((p) => p && p !== "none");
 
 export function openThermostat(ctx, entityId) {
   const hass = ctx.hass;
@@ -72,12 +79,20 @@ export function openThermostat(ctx, entityId) {
     modes.append(b);
     return b;
   });
-  const boost = (a0.preset_modes || []).includes("boost") ? h("button", { class: "hp-chip" }, icon("mdi:rocket-launch-outline"), t("th_boost")) : null;
-  boost?.addEventListener("click", () => {
-    const on = ctx.hass.states[entityId].attributes.preset_mode === "boost";
-    ctx.hass.callService("climate", "set_preset_mode", { entity_id: entityId, preset_mode: on ? (a0.preset_modes.find((p) => p !== "boost") || "none") : "boost" });
+  // Every preset (comfort, eco, sleep, boost …) as a chip, labelled the way Home Assistant names it (#70).
+  const presetBtns = thermostatPresets(a0).map((p) => {
+    const label = ctx.hass.formatEntityAttributeValue?.(st0, "preset_mode", p) || (p === "boost" ? t("th_boost") : p);
+    const b = h("button", { class: "hp-chip" }, icon(PRESET_IC[p] || "mdi:tune-variant"), label);
+    b.dataset.preset = p;
+    b.addEventListener("click", () => {
+      const cur = ctx.hass.states[entityId].attributes.preset_mode;
+      // Boost again goes back to the first other preset, as before; any other chip just picks itself.
+      const to = p === "boost" && cur === "boost" ? (a0.preset_modes.find((x) => x !== "boost") || "none") : p;
+      ctx.hass.callService("climate", "set_preset_mode", { entity_id: entityId, preset_mode: to });
+    });
+    modes.append(b);
+    return b;
   });
-  if (boost) modes.append(boost);
 
   // Room facts: humidity, windows
   const windows = Object.keys(hass.states).filter((id) => domainOf(id) === "binary_sensor" && ["window", "opening"].includes(hass.states[id].attributes.device_class)
@@ -95,7 +110,14 @@ export function openThermostat(ctx, entityId) {
   });
 
   const sheet = openSheet(ctx, { title: areaName || st0.attributes.friendly_name, subtitle: areaName ? st0.attributes.friendly_name : "", cls: "appliance thermostat" });
-  sheet.body.append(hero, modes, stats, hints, chart, h("div", { class: "hp-sheet-actions hp-app-foot" }, moreButton(ctx, sheet, entityId, openMoreInfo)));
+  // Switched off under Settings → Access (#70): the values stay, the controls are greyed out.
+  const ruled = ruleOff(ctx, "climate");
+  if (ruled) {
+    hero.classList.add("hp-ruled");
+    modes.classList.add("hp-ruled");
+  }
+  sheet.body.append(hero, modes, ...(ruled ? [h("p", { class: "hp-muted small hp-ruled-note" }, icon("mdi:lock-outline"), " ", t("rules_by_admin"))] : []),
+    stats, hints, chart, h("div", { class: "hp-sheet-actions hp-app-foot" }, ...(ruled ? [] : [moreButton(ctx, sheet, entityId, openMoreInfo)])));
 
   // Setting the target: drag on the dial or +/−; sent once the finger rests.
   let target = null;
@@ -175,7 +197,7 @@ export function openThermostat(ctx, entityId) {
     hints.replaceChildren(...list);
     hints.hidden = !list.length;
     modeBtns.forEach((b) => b.classList.toggle("active", b.dataset.mode === st.state));
-    boost?.classList.toggle("active", a.preset_mode === "boost");
+    presetBtns.forEach((b) => b.classList.toggle("active", b.dataset.preset === a.preset_mode));
   };
   update(hass);
   sheet.updaters.push(update);

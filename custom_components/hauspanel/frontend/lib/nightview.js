@@ -23,6 +23,8 @@ const toMin = (v) => {
  * or between two times of day (also across midnight, like 22:00 to 6:00).
  */
 export function nightNow(dev, hass, now = new Date()) {
+  // A switch or helper in Home Assistant: night while it is on; unavailable or missing counts as day.
+  if (dev?.nightWhen === "entity") return hass?.states?.[dev.nightEntity]?.state === "on";
   if ((dev?.nightWhen || "sun") === "time") {
     const from = toMin(dev.nightFrom ?? "22:00");
     const to = toMin(dev.nightTo ?? "06:00");
@@ -37,8 +39,12 @@ export function nightNow(dev, hass, now = new Date()) {
   return hr >= 22 || hr < 6;
 }
 
-/** When the night ends, as a Date: the next sunrise, or the end time. */
+/** Entities that can switch the night view: they report on and off. */
+export const NIGHT_ENTITY_DOMAINS = ["input_boolean", "switch", "binary_sensor"];
+
+/** When the night ends, as a Date: the next sunrise, or the end time. A switch has no known end (null). */
 export function nightEnds(dev, hass, now = new Date()) {
+  if (dev?.nightWhen === "entity") return null;
   if ((dev?.nightWhen || "sun") === "time") {
     const to = toMin(dev.nightTo ?? "06:00");
     if (to == null) return null;
@@ -178,6 +184,7 @@ export function nightView(ctx, root) {
     requestAnimationFrame(() => el?.classList.add("on"));
   };
 
+  let lastSwitch = null;
   const hide = () => {
     idle = 0;
     if (!el) return;
@@ -197,6 +204,12 @@ export function nightView(ctx, root) {
       return on() && (dev().nightSaver || "replace") === "replace" && nightNow(dev(), ctx.hass);
     },
     tick() {
+      // A switch going on brings the night view right away (not over a popup or in edit mode).
+      const d = dev();
+      const sw = d?.nightWhen === "entity" ? ctx.hass?.states?.[d.nightEntity]?.state === "on" : null;
+      const flipped = sw === true && lastSwitch === false;
+      lastSwitch = sw;
+      if (!el && flipped && on() && saverLayout(ctx.layout) && !ctx.sheets.size && !ctx.editing && !document.hidden) { show(); return; }
       if (el) {
         if (!forced && (!on() || !nightNow(dev(), ctx.hass) || ctx.sheets.size || ctx.editing || !saverLayout(ctx.layout))) return hide();
         const m = new Date().getSeconds() % 10;

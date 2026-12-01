@@ -17,6 +17,7 @@ export const RULE_FEATURES = [
   ["leave", "mdi:home-export-outline"],
   ["energy", "mdi:lightning-bolt-outline"],
   ["personMap", "mdi:map-outline"],
+  ["climate", "mdi:thermostat"],
 ];
 const KEYS = new Set(RULE_FEATURES.map(([k]) => k));
 
@@ -102,6 +103,8 @@ export function blockedCall(s, isAdmin, hass, domain, service, data = {}) {
   if (domain === "cover" && featureOff(s, false, "locks") && !["close_cover", "stop_cover"].includes(service)
     && ids.some((id) => GATES.includes(hass?.states?.[id]?.attributes?.device_class))) return "locks";
   if (domain === "alarm_control_panel" && service.startsWith("alarm_") && featureOff(s, false, "alarm")) return "alarm";
+  // Thermostats (#70): every climate call; the values stay visible.
+  if (domain === "climate" && featureOff(s, false, "climate")) return "climate";
   return null;
 }
 
@@ -114,6 +117,7 @@ export function moreInfoOff(s, isAdmin, hass, id) {
   if (!mayView(s, false, id)) return true;
   const d = domainOf(id);
   if (featureOff(s, false, "locks") && (d === "lock" || (d === "cover" && GATES.includes(hass?.states?.[id]?.attributes?.device_class)))) return true;
+  if (d === "climate" && featureOff(s, false, "climate")) return true;
   return d === "alarm_control_panel" && featureOff(s, false, "alarm");
 }
 

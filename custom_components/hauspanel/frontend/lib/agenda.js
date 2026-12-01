@@ -5,6 +5,34 @@ import { t } from "./i18n.js";
 
 export const CAL_COLORS = ["#ffb547", "#5ac8fa", "#ff6b8b", "#7bd88f", "#b48cff", "#ff8f4d", "#4dd4c6", "#f5d547"];
 
+/**
+ * Home Assistant's own colour names (entity settings → calendar colour, stored as options.calendar.color),
+ * with the value its default theme gives them, so they also work outside HA's CSS variables.
+ */
+const HA_COLORS = {
+  primary: "#03a9f4", accent: "#ff9800", red: "#f44336", pink: "#e91e63", purple: "#926bc7", "deep-purple": "#6e41ab",
+  indigo: "#3f51b5", blue: "#2196f3", "light-blue": "#03a9f4", cyan: "#00bcd4", teal: "#009688", green: "#4caf50",
+  "light-green": "#8bc34a", lime: "#cddc39", yellow: "#ffeb3b", amber: "#ffc107", orange: "#ff9800", "deep-orange": "#ff6f22",
+  brown: "#795548", "light-grey": "#bdbdbd", grey: "#9e9e9e", "dark-grey": "#606060", "blue-grey": "#607d8b", black: "#000000", white: "#ffffff",
+};
+
+/** A calendar colour from Home Assistant as a CSS colour: a theme name or #hex; anything else is null. */
+export function haCalColor(v) {
+  if (typeof v !== "string") return null;
+  const c = v.trim().toLowerCase();
+  if (HA_COLORS[c]) return `var(--${c}-color, ${HA_COLORS[c]})`;
+  return /^#([0-9a-f]{3}|[0-9a-f]{6})$/.test(c) ? c : null;
+}
+
+/** The colour of a calendar: picked in HausPanel, then set in Home Assistant, then one by its place. */
+export function calColor(calId, { own = {}, ha = {}, calendars = [] } = {}) {
+  if (own[calId]) return own[calId];
+  const fromHa = haCalColor(ha[calId]);
+  if (fromHa) return fromHa;
+  const i = calendars.indexOf(calId);
+  return CAL_COLORS[(i < 0 ? 0 : i) % CAL_COLORS.length];
+}
+
 function parseCalDate(v) {
   if (!v) return null;
   if (v.dateTime) return { date: new Date(v.dateTime), allDay: false };
@@ -31,6 +59,8 @@ export class Agenda {
     this.events = [];
     this.items = [];
     this._watch = new Map();
+    /** Calendar colours set in Home Assistant, by entity id. */
+    this.haColors = {};
     this._timer = setInterval(() => this.refresh(), 5 * 60 * 1000);
   }
 
@@ -48,12 +78,23 @@ export class Agenda {
     return (sel ?? this.ctx.model.todos).filter((id) => this.ctx.hass.states[id]);
   }
 
-  /** The calendar's own colour from the settings (house setting calColors), otherwise one by its place. */
+  /** The calendar's colour: picked in HausPanel (house setting calColors), set in Home Assistant, otherwise one by its place. */
   color(calId) {
-    const own = this.ctx.settings?.s?.calColors?.[calId];
-    if (own) return own;
-    const i = this.ctx.model.calendars.indexOf(calId);
-    return CAL_COLORS[(i < 0 ? 0 : i) % CAL_COLORS.length];
+    return calColor(calId, { own: this.ctx.settings?.s?.calColors || {}, ha: this.haColors, calendars: this.ctx.model.calendars });
+  }
+
+  /** Reads the colours Home Assistant keeps for the calendars (entity registry options; needs no admin). */
+  async loadColors() {
+    const ids = this.ctx.model?.calendars || [];
+    if (!ids.length || !this.ctx.hass?.callWS) return;
+    try {
+      const res = await this.ctx.hass.callWS({ type: "config/entity_registry/get_entries", entity_ids: ids });
+      const out = {};
+      for (const [id, e] of Object.entries(res || {})) if (e?.options?.calendar?.color) out[id] = e.options.calendar.color;
+      this.haColors = out;
+    } catch {
+      // Keep what we had.
+    }
   }
 
   /** Called on every hass update: refresh when a calendar or list changed. */
@@ -98,7 +139,7 @@ export class Agenda {
 
   async refresh() {
     const today = startOfDay(new Date());
-    const [events, items] = await Promise.all([this.fetchEvents(today, addDays(today, 14)), this.fetchItems()]);
+    const [events, items] = await Promise.all([this.fetchEvents(today, addDays(today, 14)), this.fetchItems(), this.loadColors()]);
     this.events = events;
     this.items = items;
     this.onChange();
@@ -291,6 +332,21 @@ export function openReminders(ctx) {
 }
 
 /** Card on Home with what is left of the day. */
+/** How many events and to-dos the Today card shows (house setting todayMax; 0 = all). */
+export const TODAY_MAX = [3, 5, 8, 0];
+
+/**
+ * What the Today card lists: at most `max` events and `max` to-dos (0 = all, unknown = 3),
+ * and how many are left over for "and n more".
+ */
+export function todayShown(evs, items, max) {
+  const n = TODAY_MAX.includes(Number(max)) ? Number(max) : 3;
+  const cut = (list) => (n ? list.slice(0, n) : [...list]);
+  const e = cut(evs || []);
+  const i = cut(items || []);
+  return { evs: e, items: i, more: (evs || []).length + (items || []).length - e.length - i.length };
+}
+
 export function todayCard(ctx) {
   const el = h("div", { class: "hp-today", role: "button", tabindex: "0" });
   el.addEventListener("click", (e) => {
@@ -307,9 +363,10 @@ export function todayCard(ctx) {
       return;
     }
     const body = h("div", { class: "hp-today-body" });
-    evs.slice(0, 3).forEach((e) => body.append(eventRow(ctx, e)));
-    items.slice(0, 3).forEach((i) => body.append(itemRow(ctx, i)));
-    const more = evs.length + items.length - Math.min(3, evs.length) - Math.min(3, items.length);
+    const shown = todayShown(evs, items, ctx.settings?.s?.todayMax);
+    shown.evs.forEach((e) => body.append(eventRow(ctx, e)));
+    shown.items.forEach((i) => body.append(itemRow(ctx, i)));
+    const more = shown.more;
     if (more > 0) body.append(h("div", { class: "hp-muted" }, t("and_more", { n: more })));
     el.append(body);
   };

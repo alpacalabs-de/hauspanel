@@ -141,6 +141,15 @@ export function chargeSwitch(hass) {
   return found.length === 1 ? found[0].entity_id : null;
 }
 /** How many minutes one charge runs, from the number entity on the switch's own device. */
+/**
+ * The hot water button: "Hot water now · 60 min" while it would start a charge of known length (EMS-ESP),
+ * "Back to auto" without a length while one runs. The length used to be a separate note with the same name (#28).
+ */
+export function boostLabel(on, minutes, fmtNum = String) {
+  if (on) return t("hp_boost_stop");
+  return minutes != null ? `${t("hp_boost")} · ${fmtNum(minutes)} min` : t("hp_boost");
+}
+
 const chargeMinutes = (hass, id) => {
   const dev = hass.entities?.[id]?.device_id;
   const e = dev && Object.values(hass.entities).find((x) => x.device_id === dev && CHARGE_TIME.test(x.entity_id));
@@ -261,7 +270,6 @@ export function openHeatPump(ctx, p) {
   const sheet = openSheet(ctx, { title: t("hp_title"), subtitle: area, cls: "appliance heatpump" });
   // Without a water heater (EMS-ESP) a charge switch does the same job, if there is exactly one.
   const chargeId = p.wh ? null : chargeSwitch(hass);
-  const chargeMin = chargeId ? chargeMinutes(hass, chargeId) : null;
   // Starting a charge takes two taps (a stray tap on a wall tablet would start one, and it can't
   // always be stopped again), going back to auto one.
   const boost = twoTap(btn("mdi:water-boiler", t("hp_boost")), () => ctx.hass.callService(...boostCall(ctx.hass, p, chargeId).call), t("pk_tap_again"),
@@ -310,13 +318,12 @@ export function openHeatPump(ctx, p) {
     const list = [];
     if (act === "alarm") list.push(hint("mdi:alert", t("hp_alarm"), true));
     if (["rod", "boost1", "boost2"].some((k) => partOn(hs, s, k))) list.push(hint("mdi:heating-coil", t("hp_rod_on"), true));
-    if (chargeMin != null) list.push(hint("mdi:timer-outline", `${t("hp_boost")} · ${fmt(hs, chargeMin, 0)} min`));
     hints.replaceChildren(...list);
     hints.hidden = !list.length;
     if (canBoost) {
       const on = chargeId ? hs.states[chargeId]?.state === "on" : hs.states[p.wh]?.attributes.operation_mode === "force_hot_water";
       boost.classList.toggle("lit", on);
-      if (!boost.classList.contains("armed")) boost.querySelector("span").textContent = on ? t("hp_boost_stop") : t("hp_boost");
+      if (!boost.classList.contains("armed")) boost.querySelector("span").textContent = boostLabel(on, chargeId ? chargeMinutes(hs, chargeId) : null, (n) => fmt(hs, n, 0));
       if (chargeId) boost.disabled = !live(hs, chargeId);
     }
   };

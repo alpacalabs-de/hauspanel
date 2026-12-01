@@ -200,7 +200,7 @@ The **tick** ends edit mode. Arrangement and hiding are the same on every screen
 <a id="agenda"></a>
 ## 9. Calendars and weather
 
-**Settings → Calendar and weather**: which calendars and reminder lists show on Home and in the *Today* popup, and which weather entity is used. *Automatic* takes the first one Home Assistant has; with none HausPanel uses Open-Meteo for your home's location. Under each calendar you can pick its colour for the dot before an event; *Auto* gives each one a colour by its place.
+**Settings → Calendar and weather**: which calendars and reminder lists show on Home and in the *Today* popup, and which weather entity is used. *Automatic* takes the first one Home Assistant has; with none HausPanel uses Open-Meteo for your home's location. Under each calendar you can pick its colour for the dot before an event; *Auto* takes the colour set on the calendar in Home Assistant, or else gives each one a colour by its place.
 
 **Waste collection:** with [Waste Collection Schedule](https://github.com/mampfes/hacs_waste_collection_schedule), or any calendar whose name says Abfall, Müll, Waste, Trash or Bin (an ICS link from your town works too), a **Waste** chip shows on Home the day before and on the day of a pickup, for example *Tomorrow: Yellow bin*. A tap shows the next two weeks. Switch the chip off in *Settings → Home → Status chips*.
 
@@ -234,7 +234,7 @@ Each tab says at the top who a change applies to: this screen, only you, or ever
 - **Who:** *Everyone (not admins)* sets the default. Pick a person to give them **own rules**: they start as a copy of the default, then unblock something for that person (a camera, say) or block more. *Back to default* drops them again.
 - **Where:** *All dashboards* holds on HausPanel, MobilePanel and SecurityPanel at once, *Only this dashboard* just here. Both apply together.
 - **Hidden devices:** add the devices that should not show, for example the cameras of the wall tablets.
-- **Features:** switch off cameras, baby monitor, opening locks and gates, arming the alarm, remote control, leaving home, energy or the map behind a person.
+- **Features:** switch off cameras, baby monitor, opening locks and gates, arming the alarm, remote control, leaving home, energy, the map behind a person or changing thermostats.
 
 It is not real protection: Home Assistant has no rights per device, so these devices stay reachable through other dashboards and the Home Assistant app.
 

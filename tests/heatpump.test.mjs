@@ -408,3 +408,12 @@ test("hot water button: starting takes two taps, back to auto one, both ways (#2
   wh.states["water_heater.wp"].attributes.operation_mode = "force_hot_water";
   assert.deepEqual(boostCall(wh, p, null), { start: false, call: ["water_heater", "set_operation_mode", { entity_id: "water_heater.wp", operation_mode: "auto" }] });
 });
+
+test("EMS-ESP hot water: the charge length sits in the button, not in a note of the same name (#28)", async () => {
+  const { boostLabel } = await import(LIB + "heatpump.js");
+  assert.equal(boostLabel(false, 60), `${t("hp_boost")} · 60 min`);
+  assert.equal(boostLabel(false, 45, (n) => `${n},0`), `${t("hp_boost")} · 45,0 min`);
+  assert.equal(boostLabel(false, null), t("hp_boost"));
+  // Running: back to auto, without a length.
+  assert.equal(boostLabel(true, 60), t("hp_boost_stop"));
+});

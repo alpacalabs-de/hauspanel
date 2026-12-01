@@ -60,7 +60,7 @@ const { saverPhotosOn } = await import(LIB + "screensaver.js");
 const item = (title, type, extra = {}) => ({ title, media_class: type.startsWith("image/") ? "image" : "video", media_content_type: type,
   media_content_id: `media-source://media_source/local/frame/${title}`, can_play: true, can_expand: false, ...extra });
 
-test("photos: only images, no folders, videos or HEIC/HEIF", () => {
+test("photos: only images, no folders, videos or HEIC/HEIF (except from Immich, which renders them)", () => {
   const kids = [
     item("IMG_20261101.jpg", "image/jpeg"),
     item("portrait.png", "image/png"),
@@ -73,9 +73,13 @@ test("photos: only images, no folders, videos or HEIC/HEIF", () => {
     { title: "Beach", media_class: "image", media_content_type: "image/heic", media_content_id: "media-source://immich/u|albums|a|b|IMG.HEIC|image/heic", can_expand: false },
     { title: "Lake", media_class: "image", media_content_type: "image/jpeg", media_content_id: "media-source://immich/u|albums|a|c|IMG.JPG|image/jpeg", can_expand: false },
   ];
-  assert.deepEqual(photoList(kids).map((p) => p.title), ["IMG_20261101.jpg", "portrait.png", "Lake"]);
+  assert.deepEqual(photoList(kids).map((p) => p.title), ["IMG_20261101.jpg", "portrait.png", "Beach", "Lake"]);
   assert.equal(isPhoto(null), false);
   assert.deepEqual(photoList(undefined), []);
+  // An Immich folder or video stays out, and a HEIC from another source too.
+  assert.equal(isPhoto({ title: "Trip", media_class: "directory", media_content_type: "", media_content_id: "media-source://immich/u|albums|a", can_expand: true }), false);
+  assert.equal(isPhoto({ title: "Clip", media_class: "video", media_content_type: "video/quicktime", media_content_id: "media-source://immich/u|albums|a|d|MOV.MOV|video/quicktime", can_expand: false }), false);
+  assert.equal(isPhoto(item("IMG_1234.HEIC", "image/heic", { media_content_id: "media-source://media_source/local/IMG_1234.HEIC|image/heic" })), false);
 });
 
 test("photos: newest first by name, random shows each once", () => {
@@ -108,4 +112,29 @@ test("photos: shown only with a folder, and not at night while the screensaver i
   assert.equal(saverPhotosOn(dev, true), false, "dimmed at night: just the dark clock");
   assert.equal(saverPhotosOn({ ...dev, saverDim: false }, true), true, "not dimmed: photos at night too");
   assert.equal(saverPhotosOn({ saver: 5 }, false), false);
+});
+
+test("photo pairs: two portrait photos on a landscape screen, two landscape ones on a portrait screen (#54)", async () => {
+  const { pairPartner, photoPairsOn, PAIR_LOOKAHEAD } = await import(LIB + "photos.js");
+  const P = 0.75;
+  const L = 1.5;
+  // Landscape screen: a portrait photo takes the next portrait one.
+  assert.equal(pairPartner([P, P], true), 1);
+  // Mixed: the landscape one in between is passed over.
+  assert.equal(pairPartner([P, L, L, P], true), 3);
+  // A landscape photo fills a landscape screen alone.
+  assert.equal(pairPartner([L, P, P], true), -1);
+  // No partner among the next few: alone.
+  assert.equal(pairPartner([P, L, L], true), -1);
+  assert.equal(pairPartner([P, ...Array(PAIR_LOOKAHEAD).fill(L), P], true), -1);
+  // Portrait screen: landscape photos pair, one above the other.
+  assert.equal(pairPartner([L, P, L], false), 2);
+  assert.equal(pairPartner([P, P], false), -1);
+  // A square-ish photo or one that did not load (0) never counts as across.
+  assert.equal(pairPartner([1, P], true), -1);
+  assert.equal(pairPartner([P, 0, P], true), 2);
+  // Switched off.
+  assert.equal(pairPartner([P, P], true, false), -1);
+  assert.equal(photoPairsOn({}), true);
+  assert.equal(photoPairsOn({ saverPhotoPairs: false }), false);
 });

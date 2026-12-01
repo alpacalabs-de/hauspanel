@@ -30,3 +30,34 @@ test("a parent that is not in the list (no use in this stretch) leaves the child
   near(notMeasured(10, [{ id: "sensor.oven", kwh: 3, parent: "sensor.kitchen_circuit" }]), 7);
   near(notMeasured(10, [{ id: "sensor.oven", kwh: 3, parent: "sensor.oven" }]), 7, "itself as parent is no parent");
 });
+
+// #67: the House tile adds up grid, solar and battery like the energy chip; the grid gets its own tile.
+const { liveTiles } = await import(LIB + "energy.js");
+const { livePower } = await import(LIB + "energyflow.js");
+
+test("live row: with solar and a battery the house is the sum and the grid has its own tile", () => {
+  const prefs = { energy_sources: [
+    { type: "grid", stat_rate: "sensor.grid_w" },
+    { type: "solar", stat_energy_from: "sensor.pv_kwh", stat_rate: "sensor.pv_w" },
+    { type: "battery", stat_energy_from: "sensor.b_out", stat_rate: "sensor.b_w" },
+  ] };
+  const src = { meters: [{ name: "Grid", rate: "sensor.grid_w" }], solar: [prefs.energy_sources[1]] };
+  assert.deepEqual(liveTiles(src, prefs).map((x) => x.kind), ["house", "grid", "solar"]);
+  const hass = { states: {
+    "sensor.grid_w": { state: "400", attributes: { unit_of_measurement: "W" } },
+    "sensor.pv_w": { state: "2000", attributes: { unit_of_measurement: "W" } },
+    // Charging: negative, taken off like in the chip.
+    "sensor.b_w": { state: "-600", attributes: { unit_of_measurement: "W" } },
+  } };
+  assert.equal(livePower(hass, prefs, "sensor.grid_w").house, 1800);
+});
+
+test("live row: the grid alone shows only the house, with the grid's number", () => {
+  const prefs = { energy_sources: [{ type: "grid", stat_rate: "sensor.grid_w" }] };
+  const tiles = liveTiles({ meters: [{ name: "Grid", rate: "sensor.grid_w" }], solar: [] }, prefs);
+  assert.deepEqual(tiles.map((x) => [x.kind, x.label, x.id]), [["grid", "house_now", "sensor.grid_w"]]);
+  // A battery alone is enough for the split; a second meter stays its own tile.
+  const withBatt = { energy_sources: [...prefs.energy_sources, { type: "battery", stat_rate: "sensor.b_w" }] };
+  assert.deepEqual(liveTiles({ meters: [{ rate: "sensor.grid_w" }, { name: "Heat pump", rate: "sensor.hp_w" }], solar: [] }, withBatt).map((x) => x.kind), ["house", "grid", "meter"]);
+  assert.deepEqual(liveTiles({ meters: [], solar: [] }, prefs), []);
+});

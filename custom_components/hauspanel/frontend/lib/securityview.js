@@ -456,6 +456,36 @@ export function openSecuritySheet(ctx) {
   });
 }
 
+/** What is open or unlocked right now, in the order of the popup: locks first, then alarm, gates, doors (#71). */
+export function openIds(ctx, hass = ctx.hass) {
+  const o = openSecurity(ctx, hass);
+  return [...o.unlocked, ...o.open];
+}
+
+/**
+ * The security page under its banner: a pill for everything that is open or unlocked, live, so it shows
+ * without opening the popup. Nothing open: no row. A pill is made once per thing and reused.
+ */
+function openRow(ctx) {
+  const row = h("div", { class: "hp-spill-row compact hp-sec-openrow" });
+  const pills = new Map();
+  let sig = null;
+  row.update = (hass) => {
+    const ids = openIds(ctx, hass);
+    const next = ids.join();
+    if (next === sig) return;
+    sig = next;
+    row.replaceChildren(...ids.map((id) => {
+      if (!pills.has(id)) pills.set(id, statusPill(ctx, id));
+      return pills.get(id);
+    }));
+    row.hidden = !ids.length;
+  };
+  row.update(ctx.hass);
+  ctx.live.push(row);
+  return row;
+}
+
 export function statusRow(ctx, { compact = false } = {}) {
   const s = statusItems(ctx);
   const row = h("div", { class: `hp-spill-row ${compact ? "compact" : ""}` });
@@ -618,7 +648,7 @@ export function securityView(ctx, summary, { status = true } = {}) {
     summary.classList.add("tappable");
     summary.addEventListener("click", () => ctx.openSecurityPopup());
   }
-  return h("div", { class: "hp-secview" }, summary, !summary && (status || !wall) ? statusRow(ctx) : null,
+  return h("div", { class: "hp-secview" }, summary, summary ? openRow(ctx) : null, !summary && (status || !wall) ? statusRow(ctx) : null,
     wall ? h("div", { class: "hp-label hp-secview-label" }, t("cameras"), h("span", { class: "hp-count" }, String(cams.length))) : null,
     wall);
 }

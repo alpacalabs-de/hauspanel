@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.29.0
+
+- **Photos in the screensaver**: HEIC photos from Immich show up now. Immich hands out its own rendered picture for them, so only HEIC files from other sources are skipped.
+- **Energy page** (*Right now*): the House tile shows the house's use, grid plus solar plus battery, like the energy chip, and the grid gets its own tile. The picker under *Settings → Rooms & devices → Energy* is called Grid right now.
+- **Night view on a switch** (*Settings → This screen → Night view*): besides sunset or a time, the night view can follow a switch or helper in Home Assistant, so a good night routine can send the tablet to sleep.
+- **Calendar colours**: a colour set on the calendar in Home Assistant is used as the default; a colour picked in HausPanel still wins.
+- **Today card** (*Settings → Home*): pick how many events and to-dos it shows, 3, 5, 8 or all.
+- **Security page**: doors, windows and locks that are open or unlocked show as pills right under the summary, without opening the popup.
+- **EMS-ESP hot water** (*heat pump popup*): the charge duration is shown in the hot water button instead of a separate note with the same name.
+- **Room popup → Customise**: devices can be sorted by dragging, like on the room page.
+- **Camera controls** (*camera popup*): Reolink pan and tilt buttons, its home position and presets show up, status lights are left out, and each camera can take its controls from another device, like a Reolink camera shown through Frigate (*Settings → Security → Cameras*).
+- **Wallbox popup**: the wallbox name gets two lines and the icon of its power entity, and without evcc the car shown is the one at home that reports a plugged in cable or charging, not just the first car.
+- **Photos in the screensaver** (*Settings → This screen → Screensaver*): two portrait photos side by side on a landscape screen, two landscape photos stacked on a portrait screen.
+- **People in the header** (*Settings → Home → Header*): pick which people show at the top, without hiding anyone in Home Assistant.
+- **Fuel prices** (*Settings → Home → Status chips*): with the Tankerkönig integration, a fuel chip shows the cheapest price of the fuel you pick, and a tap lists the stations with their prices and whether they are open.
+- **Links** (*own pages, favourites and the tab bar*): add a link with a name and an icon that opens another Home Assistant dashboard or an external address.
+- **Thermostat presets** (*thermostat popup*): all presets like comfort, eco or sleep show as chips. *Settings → Access* gets Change thermostats, to keep people who are not admins from changing them.
+
 ## 1.28.0
 
 - **Colour per calendar** (*Settings → Calendar and weather*): pick a fixed colour for each calendar, used for the dot before an event and in the month view. Automatic keeps the colour by its place, as before.

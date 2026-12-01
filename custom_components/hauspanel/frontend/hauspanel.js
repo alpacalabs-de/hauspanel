@@ -1,4 +1,5 @@
 // HausPanel: a dashboard for Home Assistant that builds itself.
+import { isLinkKey, linkOf, linkList, openLink } from "./lib/links.js";
 import { h, icon, formatTime, formatDate, fireHass, debounce, formatNumber, memoBox } from "./lib/util.js";
 import { buildModel, registrySignature, isOn, roomHasContent, visiblePersons, countedLights } from "./lib/model.js";
 import { Settings } from "./lib/store.js";
@@ -536,12 +537,14 @@ class HausPanelElement extends HTMLElement {
 
   tabLabel(key) {
     if (BUILT_IN_TABS[key]) return t(BUILT_IN_TABS[key].label);
+    if (isLinkKey(key)) return linkOf(this.settings.s, key)?.name || t("link");
     const p = this.settings.s.pages.find((x) => `page:${x.id}` === key);
     return p?.title || key;
   }
 
   tabIcon(key) {
     if (BUILT_IN_TABS[key]) return BUILT_IN_TABS[key].icon;
+    if (isLinkKey(key)) return linkOf(this.settings.s, key)?.icon || "mdi:link-variant";
     return this.settings.s.pages.find((x) => `page:${x.id}` === key)?.icon || "mdi:star-outline";
   }
 
@@ -554,6 +557,8 @@ class HausPanelElement extends HTMLElement {
     if (m.security.length) avail.push("security");
     if (hasEnergy(this) && !ruleOff(this, "energy")) avail.push("energy");
     for (const p of this.settings.s.pages) avail.push(`page:${p.id}`);
+    // Links picked as a tab (Settings → Navigation) open their target instead of a page.
+    for (const l of linkList(this.settings.s)) if (l.tab) avail.push(l.key);
     return this.settings.arrange("dock", avail);
   }
 
@@ -851,7 +856,7 @@ class HausPanelElement extends HTMLElement {
   /** Avatars of the people at home, with a dot for home or away. */
   _updatePersons() {
     if (!this._persons) return;
-    const ids = visiblePersons(this._hass);
+    const ids = visiblePersons(this._hass, 5, this.settings?.s?.headerPersons);
     const sig = ids.map((id) => `${id}${this._hass.states[id].state}${this._hass.states[id].attributes.entity_picture || ""}`).join("|");
     if (this._persons.dataset.sig === sig) return;
     this._persons.dataset.sig = sig;
@@ -875,6 +880,7 @@ class HausPanelElement extends HTMLElement {
       const b = h("button", { class: `hp-tab ${this.tab === key ? "active" : ""}`, dataset: { key } }, icon(this.tabIcon(key)), h("span", {}, this.tabLabel(key)));
       b.addEventListener("click", () => {
         if (this.editing) return;
+        if (isLinkKey(key)) { openLink(linkOf(this.settings.s, key)); return; }
         // Tapping a tab (also the current one) goes back to its first screen.
         this.tab = key;
         this.phoneRoom = null;

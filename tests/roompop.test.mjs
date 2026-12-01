@@ -77,3 +77,13 @@ test("room temperature: sauna first and heating second gives the heating, a pick
   hass.states["climate.bath_heating"].attributes.current_temperature = null;
   assert.equal(roomTempNum(hass, area), null);
 });
+
+test("room popup → Customise: sorting the shown devices keeps separators and machine parts in place (#44)", async () => {
+  const { mergeOrder } = await import(LIB + "roompop.js");
+  const all = ["light.a", "sep:1", "light.b", "app:washer", "switch.c"];
+  const sortable = ["light.a", "light.b", "switch.c"];
+  assert.deepEqual(mergeOrder(all, sortable, ["switch.c", "light.a", "light.b"]), ["switch.c", "sep:1", "light.a", "app:washer", "light.b"]);
+  // Nothing moved: nothing changes; a key that is not sortable is ignored.
+  assert.deepEqual(mergeOrder(all, sortable, sortable), all);
+  assert.deepEqual(mergeOrder(all, sortable, ["light.b", "sep:1"]), ["light.b", "sep:1", "light.a", "app:washer", "switch.c"]);
+});
