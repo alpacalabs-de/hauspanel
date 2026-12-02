@@ -20,6 +20,17 @@ ha-icon.hp-ic { --mdc-icon-size: 20px; display: inline-flex; flex: none; }
 .hp-root.light-bg { --hp-text: #2b2125; --hp-sub: rgba(43,33,37,.6); --hp-faint: rgba(43,33,37,.4); --hp-glass: rgba(255,255,255,.45); --hp-glass-2: rgba(255,255,255,.7); --hp-border: rgba(0,0,0,.08); }
 .hp-bg-base, .hp-bg-glow { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 .hp-bg-glow { transition: opacity 1.4s ease; }
+/* Weather effects (#92): behind everything, never in the way, off for reduced motion and in Lite. */
+.hp-wfx { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.hp-wfx i { position: absolute; top: -10%; display: block; animation-timing-function: linear; animation-iteration-count: infinite; }
+.hp-wfx.rain i, .hp-wfx.storm i { width: 1.5px; height: 46px; background: linear-gradient(transparent, rgba(190,215,255,.55)); animation-name: hp-rain; }
+.hp-wfx.snow i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,.85); filter: blur(.5px); animation-name: hp-snow; }
+.hp-wfx .flash { position: absolute; inset: 0; background: rgba(220,230,255,.5); opacity: 0; animation: hp-flash 11s infinite; }
+@keyframes hp-rain { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-40px, 115vh, 0); } }
+@keyframes hp-snow { 0% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(18px, 55vh, 0); } 100% { transform: translate3d(-12px, 112vh, 0); } }
+@keyframes hp-flash { 0%, 93%, 100% { opacity: 0; } 94% { opacity: .9; } 95% { opacity: .1; } 96.5% { opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { .hp-wfx { display: none; } }
+.hp-root.lite .hp-wfx { display: none; }
 .hp-header, .hp-main, .hp-dock, .hp-fab { position: relative; z-index: 1; }
 .hp-loading { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; justify-items: center; color: var(--hp-sub); z-index: 2; }
 .hp-loading ha-icon { --mdc-icon-size: 40px; color: var(--hp-accent); }
@@ -292,6 +303,11 @@ ha-icon.hp-ic { --mdc-icon-size: 20px; display: inline-flex; flex: none; }
 @media (max-width: 600px) { .hp-rc-pad.hp-cam-pad { grid-template-columns: repeat(3, 32px); grid-template-rows: repeat(3, 32px); right: 8px; bottom: 8px; padding: 3px; } .hp-cam-pad .hp-round.ghost { width: 32px; height: 32px; } }
 .hp-cam-ctlrow { display: flex; flex-direction: column; gap: 3px; margin: 4px 0 8px; }
 .hp-cam-ctlrow .hp-select { max-width: 100%; }
+.hp-camfull-ctl { position: absolute; right: 16px; bottom: 76px; z-index: 3; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; transition: opacity .4s; }
+.hp-camfull-ctl .hp-rc-pad.hp-cam-pad { position: static; }
+.hp-camfull-ctl .hp-cam-ctls { margin: 0; justify-content: flex-end; max-width: 60vw; }
+.hp-camfull.calm .hp-camfull-ctl { opacity: 0; pointer-events: none; }
+.hp-camfull.night .hp-camfull-ctl { filter: brightness(.7); }
 .hp-cam-ctls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .hp-cam-ctl.active { background: var(--hp-accent, #f4c244); color: #1d1a16; border-color: transparent; }
 .hp-cam-ctl.siren.active { background: var(--hp-red, #ef5f67); color: #fff; }
@@ -353,7 +369,12 @@ ha-icon.hp-ic { --mdc-icon-size: 20px; display: inline-flex; flex: none; }
 .hp-roomcard.pic:not(.lit) .hp-sub, .hp-roomcard.pic:not(.lit) .hp-roomcard-temp { color: rgba(255,255,255,.78); }
 .hp-roomcard.pic:not(.lit) .hp-tile-icon, .hp-roomcard.pic:not(.lit) .hp-power { background: rgba(0,0,0,.32); color: #fff; }
 .hp-roomcard.pic:not(.lit) .hp-dots i:not(.on) { background: rgba(255,255,255,.3); }
-.hp-roomcard.pic.lit { background-color: var(--hp-lit); background-image: linear-gradient(180deg, color-mix(in srgb, var(--hp-lit) 30%, transparent), color-mix(in srgb, var(--hp-lit) 90%, transparent) 62%, var(--hp-lit)), var(--hp-room-pic); }
+/* Light on (#74): the picture stays bright, a dark fade only under the text, white text, a warm edge and glow. */
+.hp-roomcard.pic.lit { color: #fff; background-color: #1e1a1f; background-image: linear-gradient(180deg, rgba(20,14,24,0) 30%, rgba(20,14,24,.72) 82%), var(--hp-room-pic);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--hp-lit) 85%, transparent), 0 0 22px color-mix(in srgb, var(--hp-lit) 45%, transparent); }
+.hp-roomcard.pic.lit .hp-sub, .hp-roomcard.pic.lit .hp-roomcard-temp { color: rgba(255,255,255,.85); }
+.hp-roomcard.pic.lit .hp-tile-icon, .hp-roomcard.pic.lit .hp-power { background: rgba(0,0,0,.32); color: var(--hp-lit); }
+.hp-roomcard.pic.lit .hp-dots i:not(.on) { background: rgba(255,255,255,.3); }
 .hp-shade-btn ha-icon { --mdc-icon-size: 18px; }
 .hp-roomcard-temp { display: flex; align-items: center; gap: 9px; }
 .hp-shade-info { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
@@ -536,6 +557,11 @@ ha-icon.hp-ic { --mdc-icon-size: 20px; display: inline-flex; flex: none; }
 
 /* ---------- sidebar layout ---------- */
 .hp-layout-sidebar { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 26px; padding-top: 0; overflow: hidden; }
+.hp-layout-sidebar.no-side { grid-template-columns: minmax(0, 1fr) !important; }
+.hp-side-mini { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.hp-side-mini .hp-clock { font-size: 28px; font-weight: 600; }
+.hp-side-tabs { margin: 10px 0 0; flex: none; }
+.hp-dock[hidden] { display: none !important; }
 .hp-side-panel { border-radius: 26px; background: var(--hp-glass); border: 1px solid var(--hp-border); padding: 22px 18px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; scrollbar-width: none; margin: 18px 0 96px; }
 .hp-side-panel .hp-clock { font-size: 50px; font-weight: 300; }
 .hp-side-panel .hp-status-big { font-size: 22px; margin-top: 4px; }
@@ -1694,6 +1720,16 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-iconpick-opt { height: 52px; border-radius: 14px; display: grid; place-items: center; background: var(--hp-glass); border: 1px solid var(--hp-border); --mdc-icon-size: 24px; transition: transform .12s; }
 .hp-iconpick-opt.active { background: var(--hp-accent); color: #2b2125; border-color: transparent; }
 .hp-iconpick-opt:active { transform: scale(.94); }
+.hp-mode-select { align-items: flex-start; padding: 10px 0; }
+.hp-mode-opts { margin-top: 8px; flex-wrap: wrap; }
+.hp-todocard { grid-row: span 2; cursor: default; gap: 6px; min-height: 0; overflow: hidden; }
+.hp-todo-head { display: flex; align-items: center; gap: 6px; margin: 0; }
+.hp-todo-head span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hp-todo-list { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; min-height: 0; flex: 1; }
+.hp-todo-item { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: 14px; cursor: pointer; --mdc-icon-size: 18px; }
+.hp-todo-item.done { opacity: .5; text-decoration: line-through; cursor: default; }
+.hp-todo-input { margin: 2px 0 4px; }
+.hp-todo-done { align-self: flex-start; }
 .hp-add-link { align-self: flex-start; margin: 4px 0 10px; }
 .hp-ruled { opacity: .45; pointer-events: none; filter: grayscale(.4); }
 .hp-ruled-note { text-align: center; margin: -4px 0 8px; }
@@ -2035,9 +2071,20 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-pe-map, .hp-pe-loc, .hp-pe-attr { display: none; }
 .hp-pe-hero.mapped { padding-bottom: 22px; }
 .hp-pe-hero.mapped .hp-pe-where { padding-right: 64px; }
-.hp-pe-hero.mapped .hp-pe-map { display: block; position: absolute; inset: 0; z-index: -2; overflow: hidden; opacity: .7; }
-.hp-pe-map img { position: absolute; width: 256px; height: 256px; max-width: none; user-select: none; pointer-events: none; filter: grayscale(1) invert(1) brightness(.62) contrast(1.15) sepia(.25) hue-rotate(250deg); }
-.hp-pe-hero.mapped::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(90deg, rgba(30,26,31,.94) 0%, rgba(30,26,31,.82) 42%, rgba(30,26,31,.35) 78%, rgba(30,26,31,.15) 100%); }
+.hp-pe-hero.mapped .hp-pe-map { display: block; position: absolute; inset: 0; z-index: -2; overflow: hidden; opacity: .92; }
+/* Brighter, with more contrast (#75); the dark fade only behind the text on the left. */
+.hp-pe-map img { position: absolute; width: 256px; height: 256px; max-width: none; user-select: none; pointer-events: none; filter: grayscale(.85) invert(1) brightness(.9) contrast(1.35) sepia(.15) hue-rotate(250deg); }
+.hp-pe-hero.mapped::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(90deg, rgba(30,26,31,.9) 0%, rgba(30,26,31,.62) 38%, rgba(30,26,31,0) 64%); }
+/* The big map */
+.hp-sheet.person-map .hp-sheet-body { display: flex; flex-direction: column; padding: 0; }
+.hp-pm-view { position: relative; flex: 1; min-height: 360px; overflow: hidden; border-radius: 16px; background: #1b1d22; touch-action: none; cursor: grab; }
+.hp-pm-tiles img { position: absolute; width: 256px; height: 256px; max-width: none; user-select: none; pointer-events: none; filter: grayscale(.6) invert(1) brightness(.9) contrast(1.25) hue-rotate(200deg); }
+.hp-pm-zone { position: absolute; transform: translate(-50%, -50%); border-radius: 50%; border: 2px solid rgba(255,180,71,.85); background: rgba(255,180,71,.14); pointer-events: none; display: grid; place-items: center; }
+.hp-pm-zone span { font-size: 11px; font-weight: 600; color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.8); white-space: nowrap; }
+.hp-pm-person { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; border: 3px solid #fff; background: #f3b37a center / cover; color: #1e2833; display: grid; place-items: center; font-weight: 700; box-shadow: 0 2px 10px rgba(0,0,0,.5); pointer-events: none; }
+.hp-pm-person.me { width: 44px; height: 44px; margin: -22px 0 0 -22px; border-color: var(--hp-accent); z-index: 1; }
+.hp-pm-ctl { position: absolute; right: 12px; top: 12px; display: flex; flex-direction: column; gap: 8px; z-index: 2; }
+.hp-pm-attr { position: absolute; right: 6px; bottom: 4px; font-size: 10px; color: #fff; background: rgba(0,0,0,.45); padding: 1px 6px; border-radius: 6px; z-index: 2; text-decoration: none; }
 .hp-pe-hero.mapped .hp-pe-zone, .hp-pe-hero.mapped .hp-pe-addr, .hp-pe-hero.mapped .hp-pe-dist { text-shadow: 0 1px 6px rgba(20,14,20,.8); }
 .hp-pe-hero.mapped .hp-pe-loc { display: block; position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; z-index: -1; pointer-events: none; }
 .hp-pe-loc i { position: absolute; border-radius: 50%; }

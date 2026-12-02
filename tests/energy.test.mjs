@@ -61,3 +61,16 @@ test("live row: the grid alone shows only the house, with the grid's number", ()
   assert.deepEqual(liveTiles({ meters: [{ rate: "sensor.grid_w" }, { name: "Heat pump", rate: "sensor.hp_w" }], solar: [] }, withBatt).map((x) => x.kind), ["house", "grid", "meter"]);
   assert.deepEqual(liveTiles({ meters: [], solar: [] }, prefs), []);
 });
+
+test("energy costs from Home Assistant's cost statistics; without them the current price, as before (#67)", async () => {
+  const { meterCost, avgPrice } = await import(LIB + "energy.js");
+  // A dynamic tariff: HA counted 8.27 for 30 kWh, the price right now is 0.3146.
+  assert.equal(meterCost(8.27, 30, 0.3146), 8.27);
+  near(avgPrice(8.27, 30), 8.27 / 30);
+  // No cost statistic: price now times kWh.
+  near(meterCost(null, 30, 0.3), 9);
+  assert.equal(meterCost(null, 30, null), null);
+  assert.equal(meterCost(Number.NaN, 10, 0.2), 2);
+  assert.equal(avgPrice(5, 0), null);
+  assert.equal(avgPrice(null, 10), null);
+});

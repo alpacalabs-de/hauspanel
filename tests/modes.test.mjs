@@ -60,3 +60,21 @@ test("only switches and helpers are kept, in their order", () => {
   assert.deepEqual(modeIds({}), []);
   assert.deepEqual(modeIds(undefined), []);
 });
+
+test("dropdown helpers are modes too: never 'on', the chip shows their option (#83)", async () => {
+  const { modeIds, modesSummary, modesText, isDropdown } = await import(LIB + "modes.js");
+  assert.deepEqual(modeIds({ modes: ["input_select.house_mode", "select.heat_mode", "input_boolean.guest", "light.x"] }),
+    ["input_select.house_mode", "select.heat_mode", "input_boolean.guest"]);
+  const hass = fakeHass({ states: {
+    "input_select.house_mode": { state: "Holiday", attributes: { options: ["Home", "Holiday"] } },
+    "input_boolean.guest": { state: "off", attributes: { friendly_name: "Guest mode" } },
+  } });
+  delete hass.formatEntityState;
+  const sum = modesSummary(hass, ["input_select.house_mode", "input_boolean.guest"]);
+  assert.deepEqual(sum.on, []);
+  assert.deepEqual(sum.picks, ["input_select.house_mode"]);
+  assert.equal(modesText(hass, sum), "Holiday");
+  hass.states["input_boolean.guest"].state = "on";
+  assert.equal(modesText(hass, modesSummary(hass, ["input_select.house_mode", "input_boolean.guest"])), "Guest mode");
+  assert.ok(isDropdown("select.x") && !isDropdown("switch.x"));
+});

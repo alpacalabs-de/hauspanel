@@ -2,7 +2,7 @@
 // and large, the rest small, locks and gates, and the alarm. A tap shows the normal Home for two minutes.
 import { h, icon, formatTime, formatDate, domainOf, entityName } from "./util.js";
 import { t } from "./i18n.js";
-import { liveVideo, snapshotUrl, trackAspect } from "./camera.js";
+import { liveVideo, snapshotUrl, trackAspect, openCameraFull } from "./camera.js";
 import { statusItems, cameraList, isAlert, secLabel, secIcon } from "./securityview.js";
 import { saverLayout } from "./screensaver.js";
 import { stateText } from "./domains.js";
@@ -110,7 +110,13 @@ export function nightView(ctx, root) {
     const bigBox = big.length ? h("div", { class: `hp-nv-big n${big.length}` }, big.map((id) => {
       const v = liveVideo(ctx, id);
       players.push(v);
-      const cam = h("div", { class: "hp-nv-cam" }, v, h("span", { class: "hp-nv-live" }, "LIVE"), h("span", { class: "hp-nv-name" }, entityName(hass, id)));
+      const cam = h("div", { class: "hp-nv-cam", role: "button", tabindex: "0" }, v, h("span", { class: "hp-nv-live" }, "LIVE"), h("span", { class: "hp-nv-name" }, entityName(hass, id)));
+      // A tap on a large camera opens it full screen, with its controls (#80), instead of bringing Home back.
+      cam.addEventListener("click", (e) => {
+        e.stopPropagation();
+        idle = 0;
+        openCameraFull(ctx, id, big, { cls: "night" });
+      });
       sizers.push(trackAspect(cam, v, { fit: "contain" }));
       return h("div", { class: "hp-nv-cell" }, cam);
     })) : null;

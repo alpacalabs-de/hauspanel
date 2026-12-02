@@ -587,3 +587,36 @@ test("rooms hidden in the room list stay out of the climate overview and chip (#
   assert.deepEqual(shownAreas(model, {}).map((a) => a.id), ["living", "tech", "garden"]);
   assert.deepEqual(shownAreas(undefined, {}), []);
 });
+
+test("hidden by label: on the entity or its device, everywhere or only from security (#72, #79)", async () => {
+  const { hideMatcher, securityLabelHidden, buildModel } = await import(LIB + "model.js");
+  const hass = fakeHass({
+    areas: { hall: { area_id: "hall", name: "Hall" } },
+    devices: { d1: { area_id: "hall", labels: ["inner"] } },
+    states: {
+      "binary_sensor.kitchen_door": { state: "on", attributes: { device_class: "door" } },
+      "binary_sensor.bath_door": { state: "on", attributes: { device_class: "door" } },
+      "binary_sensor.front_door": { state: "on", attributes: { device_class: "door" } },
+    },
+    entities: {
+      "binary_sensor.kitchen_door": { area_id: "hall", labels: ["inner"] },
+      "binary_sensor.bath_door": { device_id: "d1" },
+      "binary_sensor.front_door": { area_id: "hall" },
+    },
+  });
+  // No labels picked: nothing changes.
+  assert.equal(hideMatcher(hass, {})("binary_sensor.kitchen_door"), "");
+  assert.equal(securityLabelHidden(hass, {})("binary_sensor.kitchen_door"), false);
+  // Only security: out of security, still in the room.
+  const sec = { labels: { inner: "security" } };
+  assert.equal(hideMatcher(hass, sec)("binary_sensor.kitchen_door"), "");
+  const byLabel = securityLabelHidden(hass, sec);
+  assert.deepEqual(["binary_sensor.kitchen_door", "binary_sensor.bath_door", "binary_sensor.front_door"].filter((id) => !byLabel(id)), ["binary_sensor.front_door"]);
+  assert.ok(buildModel(hass, sec).all.includes("binary_sensor.kitchen_door"));
+  // Everywhere: gone, also through the device's label.
+  const all = { labels: { inner: "all" } };
+  assert.equal(hideMatcher(hass, all)("binary_sensor.kitchen_door"), "label");
+  assert.equal(hideMatcher(hass, all)("binary_sensor.bath_door"), "label");
+  assert.equal(hideMatcher(hass, all)("binary_sensor.front_door"), "");
+  assert.ok(!buildModel(hass, all).all.includes("binary_sensor.bath_door"));
+});

@@ -568,3 +568,19 @@ test("the wallbox icon comes from its power entity when one is set in Home Assis
   hass.entities[s.power] = { ...hass.entities[s.power], icon: "mdi:ev-plug-type2" };
   assert.equal(wallboxIcon(hass, s), "mdi:ev-plug-type2");
 });
+
+test("without evcc the wallbox takes the Kia that is plugged in, not the smart that says False (#49)", async () => {
+  const { pluggedCar } = await import(LIB + "wallbox.js");
+  const { fakeHass } = await import("./fake.mjs");
+  const pct = (v) => ({ state: String(v), attributes: { unit_of_measurement: "%" } });
+  const km = (v) => ({ state: String(v), attributes: { unit_of_measurement: "km" } });
+  const e = (key) => ({ device_id: "ev3", platform: "kia_uvo", translation_key: key });
+  const hass = fakeHass({
+    states: { "sensor.ev3_ev_battery_level": pct(71), "sensor.ev3_total_driving_range": km(400), "binary_sensor.ev3_ev_battery_plug": "on", "device_tracker.ev3_location": "home",
+      "sensor.smart_battery_level": pct(40), "sensor.smart_range": km(120), "sensor.smart_charger_connected": "False", "device_tracker.smart": "home" },
+    entities: { "sensor.ev3_ev_battery_level": e("ev_battery_percentage"), "sensor.ev3_total_driving_range": e("total_driving_range"),
+      "binary_sensor.ev3_ev_battery_plug": e("ev_battery_is_plugged_in"), "device_tracker.ev3_location": e("location"),
+      "sensor.smart_battery_level": { device_id: "smart" }, "sensor.smart_range": { device_id: "smart" }, "sensor.smart_charger_connected": { device_id: "smart" }, "device_tracker.smart": { device_id: "smart" } },
+  });
+  assert.equal(pluggedCar(hass), "ev3");
+});

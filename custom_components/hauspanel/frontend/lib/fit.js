@@ -194,9 +194,15 @@ export function planTiles(items, W, H, { gap = 12, cols = 0 } = {}) {
 }
 
 /** A fixed number of columns per device (A89): 2 to 6, anything else is "auto" (0). */
+/**
+ * The column choice for a view (#77): Home takes tileCols, room pages tileColsRoom, which falls back to
+ * tileCols until it is set (so a choice from before holds for both).
+ */
+export const colsFor = (dev, room) => (room ? dev?.tileColsRoom ?? dev?.tileCols ?? "auto" : dev?.tileCols ?? "auto");
+
 export const fixedCols = (v) => (Number.isInteger(Number(v)) && Number(v) >= 2 && Number(v) <= 6 ? Number(v) : 0);
 
-export function fitToScreen(main, { editing = false, size = "auto", height = "normal", cols = "auto" } = {}) {
+export function fitToScreen(main, { editing = false, size = "auto", height = "normal", cols = "auto", colsRoom = cols } = {}) {
   const scroller = main.querySelector(".hp-side-main") || main.querySelector(".hp-layout");
   // The room list on the left reaches down to the bottom of the screen.
   if (scroller) scroller.style.setProperty("--hp-avail", `${scroller.clientHeight}px`);
@@ -229,7 +235,7 @@ export function fitToScreen(main, { editing = false, size = "auto", height = "no
     cs = getComputedStyle(grid);
   }
   // A fixed number of columns, also while editing and with a fixed size (then the height stays as chosen).
-  const n = fixedCols(cols);
+  const n = fixedCols(grid.closest(".hp-room-view") ? colsRoom : cols);
   if (n) grid.style.gridTemplateColumns = `repeat(${n}, minmax(0, 1fr))`;
   // A fixed size is kept as chosen, even if that means scrolling; only "fill screen" fits everything.
   if (editing || !auto) return;

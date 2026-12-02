@@ -1,10 +1,11 @@
 // HausPanel: a dashboard for Home Assistant that builds itself.
+import { weatherLayer, fxKind, fxOn } from "./lib/weatherfx.js";
 import { isLinkKey, linkOf, linkList, openLink } from "./lib/links.js";
 import { h, icon, formatTime, formatDate, fireHass, debounce, formatNumber, memoBox } from "./lib/util.js";
-import { buildModel, registrySignature, isOn, roomHasContent, visiblePersons, countedLights } from "./lib/model.js";
+import { setHueGroups, buildModel, registrySignature, isOn, roomHasContent, visiblePersons, countedLights, securityLabelHidden } from "./lib/model.js";
 import { Settings } from "./lib/store.js";
 import { renderHome, renderRooms, renderPage, specialTiles, byHomeOrder } from "./lib/layouts.js";
-import { SIDE_DEFAULTS } from "./lib/sidepanel.js";
+import { SIDE_DEFAULTS, sideShownOn } from "./lib/sidepanel.js";
 import { sortable } from "./lib/drag.js";
 import { confirmDialog, promptDialog, detailsDialog, addDialog, hiddenDialog, toast } from "./lib/dialogs.js";
 import { Agenda, openCalendar, openReminders, todayCard } from "./lib/agenda.js";
@@ -31,7 +32,7 @@ import { openRoomPopup } from "./lib/roompop.js";
 import { openBaby, isBabyCam } from "./lib/baby.js";
 import { loadPlugLinks } from "./lib/usage.js";
 import { securityView, cameraEditor, openSecuritySheet, setSecAllowSource, openSecurity } from "./lib/securityview.js";
-import { fitToScreen } from "./lib/fit.js";
+import { colsFor, fitToScreen } from "./lib/fit.js";
 import { loadEnergyPrefs, hasEnergy, energyView, withEnergyPicks } from "./lib/energy.js";
 import { startUpdateCheck, codeVersion } from "./lib/update.js";
 import { screensaver } from "./lib/screensaver.js";
@@ -172,13 +173,14 @@ class HausPanelElement extends HTMLElement {
     const style = h("style", {}, STYLES);
     this._bgBase = h("div", { class: "hp-bg-base" });
     this._bgGlow = h("div", { class: "hp-bg-glow" });
+    this._wfx = weatherLayer();
     this._header = h("header", { class: "hp-header" });
     this._main = h("main", { class: "hp-main" });
     this._dock = h("nav", { class: "hp-dock" });
     this._fab = h("button", { class: "hp-fab" });
     this._fab.addEventListener("click", () => this.toggleEdit());
     this.layer = h("div", { class: "hp-layer" });
-    this._rootEl = h("div", { class: "hp-root" }, this._bgBase, this._bgGlow, this._header, this._main, this._dock, this._fab, this.layer);
+    this._rootEl = h("div", { class: "hp-root" }, this._bgBase, this._bgGlow, this._wfx, this._header, this._main, this._dock, this._fab, this.layer);
     this._rootEl.append(h("div", { class: "hp-loading" }, icon("mdi:view-dashboard-variant"), t("loading")));
     this.shadowRoot.append(style, this._rootEl);
     bindEdgeSwipe(this._main, () => this.isPhone && !!this.phoneRoom && !this.editing, () => this.back());
@@ -259,10 +261,18 @@ class HausPanelElement extends HTMLElement {
     this._updateGlow();
     this._updatePersons();
     this._weatherPill?.update();
+    this._updateWeatherFx();
+  }
+
+  /** Rain, snow or a storm behind the dashboard, when switched on under Look (#92). */
+  _updateWeatherFx() {
+    const on = fxOn(this.settings.s.look, this.lite) && this.layout !== "security";
+    this._wfx.set(on ? fxKind(this.weather?.current()?.condition) : null);
   }
 
   _buildModel() {
-    this._hideSig = JSON.stringify(this.settings.s.hide || {});
+    this._hideSig = JSON.stringify(this.settings.s.hide || {}) + (this.settings.s.hueGroups ? "|hue" : "");
+    setHueGroups(this.settings.s.hueGroups);
     return buildModel(this._hass, this.settings.s.hide);
   }
 
@@ -275,7 +285,7 @@ class HausPanelElement extends HTMLElement {
       this._hass = this._ruled(this._rawHass);
       this._sig = registrySignature(this._hass);
       this.model = this._buildModel();
-    } else if (JSON.stringify(this.settings.s.hide || {}) !== this._hideSig) this.model = this._buildModel();
+    } else if (JSON.stringify(this.settings.s.hide || {}) + (this.settings.s.hueGroups ? "|hue" : "") !== this._hideSig) this.model = this._buildModel();
     this._rerenderSoon();
   }
 
@@ -428,6 +438,15 @@ class HausPanelElement extends HTMLElement {
 
   toast(text) {
     toast(this, text);
+  }
+
+  /** A tab from the bar or the sidebar list: a link opens its target, everything else switches. */
+  openTab(key) {
+    if (this.editing) return;
+    if (isLinkKey(key)) { openLink(linkOf(this.settings.s, key)); return; }
+    this.tab = key;
+    this.phoneRoom = null;
+    this.rerender();
   }
 
   goTab(tab) {
@@ -650,7 +669,9 @@ class HausPanelElement extends HTMLElement {
   /** Security entities that are not hidden on the security page. */
   securityItems() {
     const m = this.model;
-    return m.security.filter((id) => !(this.settings.cont(`security:${m.areaOf[id] || "_other"}`).hidden || []).includes(id));
+    // A label hidden "only from security" (or everywhere) keeps it out here too (#79).
+    const byLabel = securityLabelHidden(this._hass, this.settings.s.hide);
+    return m.security.filter((id) => !byLabel(id) && !(this.settings.cont(`security:${m.areaOf[id] || "_other"}`).hidden || []).includes(id));
   }
 
   _securitySummary() {
@@ -708,7 +729,7 @@ class HausPanelElement extends HTMLElement {
       }
     }
     this._main.replaceChildren(view);
-    if (layout === "security" && !this.editing) this._dock.replaceChildren(securityBar(this, (i) => this.goSecurityPage(i)));
+    if (layout === "security" && !this.editing) { this._dock.hidden = false; this._dock.replaceChildren(securityBar(this, (i) => this.goSecurityPage(i))); }
     else this._renderDock(tabs);
     this._fab.replaceChildren(icon(this.editing ? "mdi:check" : "mdi:pencil-outline"), h("span", {}, this.editing ? t("done") : t("edit")));
     this._fab.classList.toggle("locked", !this.editing && !showChangeButtons(this));
@@ -718,6 +739,7 @@ class HausPanelElement extends HTMLElement {
     this._lastWhere = where;
     this._updateGlow();
     this._updatePersons();
+    this._updateWeatherFx();
     this._fit();
   }
 
@@ -725,7 +747,7 @@ class HausPanelElement extends HTMLElement {
   _fit() {
     cancelAnimationFrame(this._fitFrame);
     if (this.isPhone || this.layout === "security") return; // phones scroll; the security layout sizes itself
-    this._fitFrame = requestAnimationFrame(() => fitToScreen(this._main, { editing: this.editing, size: this.settings.device.tileSize, height: this.settings.device.tileHeight, cols: this.settings.device.tileCols }));
+    this._fitFrame = requestAnimationFrame(() => fitToScreen(this._main, { editing: this.editing, size: this.settings.device.tileSize, height: this.settings.device.tileHeight, cols: colsFor(this.settings.device, false), colsRoom: colsFor(this.settings.device, true) }));
   }
 
   _applyLook() {
@@ -875,6 +897,11 @@ class HausPanelElement extends HTMLElement {
   _renderDock(tabs) {
     const dock = this._dock;
     dock.replaceChildren();
+    // Tabs in the Panel layout's sidebar (#93): no bar at the bottom, unless editing or the sidebar is hidden here.
+    const side = { ...SIDE_DEFAULTS, ...(this.settings.s.side || {}) };
+    const inSide = side.tabs && this.layout === "sidebar" && !this.narrow && !this.editing && sideShownOn(side, this.tab);
+    dock.hidden = !!inSide;
+    if (inSide) return;
     const box = h("div", { class: "hp-dock-tabs", dataset: { container: "dock" } });
     for (const key of tabs.items) {
       const b = h("button", { class: `hp-tab ${this.tab === key ? "active" : ""}`, dataset: { key } }, icon(this.tabIcon(key)), h("span", {}, this.tabLabel(key)));

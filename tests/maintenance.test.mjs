@@ -82,3 +82,18 @@ test("a name that merely contains 'ink', like Starlink, is no ink cartridge (#89
   const { consumables } = quietAndWorn(hass, { now: NOW });
   assert.deepEqual(consumables.map((x) => x.id).sort(), ["sensor.hp_officejet", "sensor.printer_ink_black", "sensor.robot_mop_left"]);
 });
+
+test("maintenance rows take the room from the device when the sensor has none (#87)", async () => {
+  const { roomOf } = await import(LIB + "catsheets.js");
+  const hass = fakeHass({
+    areas: { cellar: { area_id: "cellar", name: "Cellar" } },
+    devices: { d1: { area_id: "cellar" } },
+    entities: { "sensor.smoke_battery": { device_id: "d1", entity_category: "diagnostic" }, "sensor.loose": {} },
+    states: { "sensor.smoke_battery": "8", "sensor.loose": "1" },
+  });
+  const ctx = { hass, model: { areaById: new Map(), areaOf: {} } };
+  assert.equal(roomOf(ctx, "sensor.smoke_battery"), "Cellar");
+  assert.equal(roomOf(ctx, "sensor.loose"), "");
+  ctx.model = { areaById: new Map([["kitchen", { name: "Kitchen" }]]), areaOf: { "sensor.smoke_battery": "kitchen" } };
+  assert.equal(roomOf(ctx, "sensor.smoke_battery"), "Kitchen");
+});

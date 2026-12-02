@@ -65,3 +65,13 @@ test("fixed columns: too many cards scroll at the lowest height instead of addin
 test("column setting: 2 to 6, anything else is auto", () => {
   assert.deepEqual(["2", 3, "6", "auto", undefined, "7", "1", "x"].map(fixedCols), [2, 3, 6, 0, 0, 0, 0, 0]);
 });
+
+test("columns for Home and room pages apart; rooms follow Home until set (#77)", async () => {
+  const { colsFor } = await import(LIB + "fit.js");
+  assert.equal(colsFor({}, false), "auto");
+  assert.equal(colsFor({}, true), "auto");
+  assert.equal(colsFor({ tileCols: "4" }, true), "4", "a choice from before holds for both");
+  assert.equal(colsFor({ tileCols: "4", tileColsRoom: "3" }, true), "3");
+  assert.equal(colsFor({ tileCols: "4", tileColsRoom: "3" }, false), "4");
+  assert.equal(colsFor({ tileColsRoom: "auto", tileCols: "5" }, true), "auto");
+});

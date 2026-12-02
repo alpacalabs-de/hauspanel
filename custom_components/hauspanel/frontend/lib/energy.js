@@ -96,6 +96,9 @@ function sources(ctx) {
         to: i === 0 ? (s.stat_energy_to || s.flow_to?.[0]?.stat_energy_to || null) : null,
         priceEntity: f.entity_energy_price,
         priceNumber: f.number_energy_price,
+        // What Home Assistant counts as money for this meter (#67): its own cost entity, or the cost sensor it
+        // makes for the meter, "<meter>_cost" (homeassistant/components/energy/sensor.py).
+        costStat: f.stat_cost || `${f.stat_energy_from}_cost`,
         rate: gridRate(s),
       });
     });
@@ -105,6 +108,7 @@ function sources(ctx) {
     from: s.stat_energy_from,
     priceEntity: s.entity_energy_price,
     priceNumber: s.number_energy_price,
+    costStat: s.stat_cost || `${s.stat_energy_from}_cost`,
     unit: ctx.hass.states[s.stat_energy_from]?.attributes.unit_of_measurement || "kWh",
   }));
   const battery = prefs.energy_sources.filter((x) => x.type === "battery" && (x.stat_energy_from || x.stat_energy_to)).map((s) => ({
@@ -116,6 +120,18 @@ function sources(ctx) {
   for (const m of meters) if (!m.rate) m.rate = devices.find((d) => d.stat_consumption === m.from)?.stat_rate || null;
   return { meters, solar, devices, gas, battery };
 }
+
+/**
+ * The money for one meter over a stretch of time: Home Assistant's own cost statistic when there is one
+ * (a dynamic tariff counted hour by hour), otherwise the current price times the amount; null without either.
+ */
+export function meterCost(statCost, amount, priceNow) {
+  if (statCost != null && Number.isFinite(statCost)) return statCost;
+  return priceNow != null ? priceNow * amount : null;
+}
+
+/** The average paid per kWh (cost / kWh), or null when nothing was used. */
+export const avgPrice = (cost, amount) => (cost != null && amount > 0.001 ? cost / amount : null);
 
 function price(ctx, m) {
   if (m.priceNumber != null) return Number(m.priceNumber);
@@ -224,14 +240,18 @@ async function loadData(ctx, range, offset) {
   const gasIds = src.gas.map((g) => g.from);
   const water = waterSources(ctx.hass, ctx.energyPrefs);
   const waterIds = water.map((w) => w.from);
-  const [raw, rawPrev, gasRaw, waterRaw, waterPrev] = await Promise.all([
+  const costIds = [...src.meters.map((m) => m.costStat), ...src.gas.map((g) => g.costStat)];
+  const [raw, rawPrev, gasRaw, waterRaw, waterPrev, costRaw] = await Promise.all([
     fetchChanges(ctx, ids, sp.start, sp.end, sp.period),
     fetchChanges(ctx, mainIds, prev.start, prevEnd, sp.period),
     gasIds.length ? fetchChanges(ctx, gasIds, sp.start, sp.end, sp.period, false) : Promise.resolve({}),
     // Water stays in the meter's own unit (the price is per that unit); litres are worked out for showing.
     waterIds.length ? fetchChanges(ctx, waterIds, sp.start, sp.end, sp.period, false) : Promise.resolve({}),
     waterIds.length ? fetchChanges(ctx, waterIds, prev.start, prevEnd, sp.period, false) : Promise.resolve({}),
+    // Money stays money: no unit conversion. A statistic that isn't there simply has no rows.
+    fetchChanges(ctx, costIds, sp.start, sp.end, sp.period, false).catch(() => ({})),
   ]);
+  const costOf = (id) => (costRaw[id]?.length ? sum(series(costRaw, id, sp.buckets)) : null);
   const waterOf = (r, buckets) => {
     const native = water.map((w) => series(r, w.from, buckets));
     return {
@@ -268,7 +288,8 @@ async function loadData(ctx, range, offset) {
     parent: d.included_in_stat || null,
     kwh: sum(series(raw, d.stat_consumption, sp.buckets)),
   })).filter((d) => d.kwh > 0.005).sort((a, b) => b.kwh - a.kwh);
-  return { src, sp, cur, before, devices, water, waterCur, waterBefore };
+  const costs = { meters: src.meters.map((m) => costOf(m.costStat)), gas: src.gas.map((g) => costOf(g.costStat)) };
+  return { src, sp, cur, before, devices, water, waterCur, waterBefore, costs };
 }
 
 // ---------------------------------------------------------------- drawing
@@ -493,7 +514,15 @@ export function energyView(ctx) {
     const { cur, before, src: s } = data;
     const mainPrice = s.meters.length ? price(ctx, s.meters[0]) : null;
     const meterKwh = cur.imp.map(sum);
-    const cost = sum(s.meters.map((m, i) => (price(ctx, m) ?? 0) * meterKwh[i]));
+    // Money from Home Assistant's cost statistics where there are some (#67), else the current price times kWh.
+    const costs = data.costs || { meters: [], gas: [] };
+    const meterCosts = s.meters.map((m, i) => meterCost(costs.meters[i], meterKwh[i], price(ctx, m)));
+    const cost = sum(meterCosts.map((c) => c ?? 0));
+    const fromStats = costs.meters.some((c) => c != null);
+    // Nothing used yet (or no statistic): the current price, as before.
+    const avgPaid = fromStats ? avgPrice(cost, sum(meterKwh)) : null;
+    const avg = avgPaid ?? mainPrice;
+    const priceLine = avg != null ? `${money(ctx, avg)}/kWh${avgPaid != null && mainPrice != null ? ` · ${t("price_now", { p: money(ctx, mainPrice) })}` : ""}` : null;
     const solar = sum(cur.sol);
     const exported = sum(cur.exp);
     const self = sum(cur.self);
@@ -503,7 +532,7 @@ export function energyView(ctx) {
     const cmp = diff == null ? null : t(st.range === "day" ? "vs_yesterday" : "vs_before", { p: `${diff > 0 ? "+" : "−"}${formatNumber(ctx.hass, Math.abs(diff * 100), 0)} %` });
     const cards = [
       card("use", "mdi:lightning-bolt-outline", t("consumption"), kwh(ctx, cur.use), cmp),
-      card("cost", "mdi:currency-eur", t("costs"), money(ctx, cost), mainPrice != null ? `${money(ctx, mainPrice)}/kWh` : null),
+      card("cost", "mdi:currency-eur", t("costs"), money(ctx, cost), priceLine),
     ];
     if (s.solar.length) {
       cards.push(card("solar", "mdi:solar-power-variant-outline", t("solar"), kwh(ctx, solar), exported > 0.01 ? t("fed_in", { v: kwh(ctx, exported) }) : null));
@@ -514,7 +543,7 @@ export function energyView(ctx) {
       const g = s.gas[0];
       const gasTotal = sum(s.gas.flatMap((x, i) => (x.unit === g.unit ? cur.gas[i] : [])));
       const gasText = /kwh/i.test(g.unit) ? kwh(ctx, gasTotal) : `${formatNumber(ctx.hass, gasTotal, gasTotal < 10 ? 2 : 1)} ${g.unit}`;
-      const gasCost = (price(ctx, g) ?? 0) * gasTotal;
+      const gasCost = sum(s.gas.map((x, i) => (x.unit === g.unit ? meterCost(costs.gas[i], sum(cur.gas[i]), price(ctx, x)) ?? 0 : 0)));
       cards.push(card("gas", "mdi:fire", t("gas"), gasText, gasCost > 0 ? money(ctx, gasCost) : null));
     }
     if (data.waterCur) {
@@ -540,7 +569,7 @@ export function energyView(ctx) {
     }
     if (s.meters.length > 1) {
       s.meters.forEach((m, i) => cards.push(card(`meter m${i}`, i === 0 ? "mdi:home-lightning-bolt-outline" : "mdi:heat-pump-outline", m.name, kwh(ctx, meterKwh[i]),
-        price(ctx, m) != null ? money(ctx, meterKwh[i] * price(ctx, m)) : null)));
+        meterCosts[i] != null ? money(ctx, meterCosts[i]) : null)));
     }
     // What the meters count themselves, whatever period is picked above.
     const readings = meterReadings(ctx.hass, ctx.energyPrefs);
@@ -551,7 +580,7 @@ export function energyView(ctx) {
       rcard.addEventListener("click", () => openMeters(ctx, readings));
       cards.push(rcard);
     }
-    body.replaceChildren(h("div", { class: "hp-en-cards" }, cards), chart(ctx, data, st.range), consumers(ctx, data, mainPrice));
+    body.replaceChildren(h("div", { class: "hp-en-cards" }, cards), chart(ctx, data, st.range), consumers(ctx, data, avg));
     requestAnimationFrame(() => shrinkToFit(body.querySelectorAll(".hp-en-card .hp-en-big")));
   }
   draw();

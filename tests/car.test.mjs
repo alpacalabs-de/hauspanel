@@ -288,3 +288,51 @@ test("Stellantis and cars with a tracker keep their plug as before", () => {
   assert.equal(plugKey(named, n), "car_not_plugged");
   assert.equal(carSlots(classic(), "id3").cable, undefined);
 });
+
+// #49: a Kia EV3 from kia_uvo, next to a smart whose plug is a sensor saying True/False.
+const kiaHouse = (platform = "kia_uvo", plug = "on") => {
+  const e = (id, key, dev = "ev3") => ({ device_id: dev, platform, translation_key: key, entity_id: id });
+  return fakeHass({
+    states: {
+      "sensor.ev3_ev_battery_level": pct(71), "sensor.ev3_car_battery_level": pct(88), "sensor.ev3_total_driving_range": km(402),
+      "binary_sensor.ev3_ev_battery_plug": bin(plug, "plug"), "binary_sensor.ev3_ev_battery_charge": bin("off", "battery_charging"),
+      "device_tracker.ev3_location": "home",
+      "sensor.smart_battery_level": pct(40), "sensor.smart_range": km(120), "sensor.smart_charger_connected": "False", "device_tracker.smart": "home",
+    },
+    entities: {
+      "sensor.ev3_ev_battery_level": e("sensor.ev3_ev_battery_level", "ev_battery_percentage"),
+      "sensor.ev3_car_battery_level": e("sensor.ev3_car_battery_level", "car_battery_percentage"),
+      "sensor.ev3_total_driving_range": e("sensor.ev3_total_driving_range", "total_driving_range"),
+      "binary_sensor.ev3_ev_battery_plug": e("binary_sensor.ev3_ev_battery_plug", "ev_battery_is_plugged_in"),
+      "binary_sensor.ev3_ev_battery_charge": e("binary_sensor.ev3_ev_battery_charge", "ev_battery_is_charging"),
+      "device_tracker.ev3_location": e("device_tracker.ev3_location", "location"),
+      "sensor.smart_battery_level": { device_id: "smart", platform: "smart_hello" }, "sensor.smart_range": { device_id: "smart", platform: "smart_hello" },
+      "sensor.smart_charger_connected": { device_id: "smart", platform: "smart_hello" }, "device_tracker.smart": { device_id: "smart", platform: "smart_hello" },
+    },
+  });
+};
+
+test("a Kia or Hyundai from kia_uvo: drive battery not the 12 V one, plug, charging, range, place (#49)", () => {
+  const hass = kiaHouse();
+  assert.ok(carDevices(hass).includes("ev3"));
+  const s = carSlots(hass, "ev3");
+  assert.equal(s.battery, "sensor.ev3_ev_battery_level");
+  assert.equal(s.cable, "binary_sensor.ev3_ev_battery_plug");
+  assert.equal(s.charging, "binary_sensor.ev3_ev_battery_charge");
+  assert.equal(s.range, "sensor.ev3_total_driving_range");
+  assert.equal(s.tracker, "device_tracker.ev3_location");
+  // A plug sensor that says True or False.
+  assert.equal(carSlots(hass, "smart").cable, "sensor.smart_charger_connected");
+  assert.equal(cableIn(hass, "sensor.smart_charger_connected"), false);
+  hass.states["sensor.smart_charger_connected"].state = "True";
+  assert.equal(cableIn(hass, "sensor.smart_charger_connected"), true);
+});
+
+test("without its EV battery a kia_uvo car never takes the 12 V battery; another platform is read by name (#49)", () => {
+  const hass = kiaHouse();
+  delete hass.states["sensor.ev3_ev_battery_level"];
+  delete hass.entities["sensor.ev3_ev_battery_level"];
+  assert.notEqual(carSlots(hass, "ev3").battery, "sensor.ev3_car_battery_level");
+  const other = kiaHouse("some_car");
+  assert.equal(carSlots(other, "ev3").cable, undefined, "no translation keys read for an unknown platform");
+});

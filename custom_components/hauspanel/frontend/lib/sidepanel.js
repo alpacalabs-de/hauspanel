@@ -10,7 +10,10 @@ import { t } from "./i18n.js";
 
 // scenesBig: one large scene button per row instead of two small ones. cameras: the chosen camera.* ids, in order.
 // agendaMax: how many events (0 = as many as fit next to the rest). agendaDays: how far ahead, 1 = today only.
-export const SIDE_DEFAULTS = { weather: true, agenda: true, status: true, scenes: true, scenesBig: false, onnow: false, rooms: false, camera: false, cameras: [], agendaMax: 0, agendaDays: 14 };
+export const SIDE_DEFAULTS = { weather: true, agenda: true, status: true, scenes: true, scenesBig: false, onnow: false, rooms: false, camera: false, cameras: [], agendaMax: 0, agendaDays: 14, hideOn: [], tabs: false };
+/** Whether the Panel layout's sidebar shows on this tab (side.hideOn lists the tabs without it, #86). */
+export const sideShownOn = (side, tab) => !(side?.hideOn || []).includes(String(tab || "home").startsWith("page:") ? tab : String(tab || "home"));
+
 export const AGENDA_MAX = [0, 3, 5, 8, 12];
 export const AGENDA_DAYS = [1, 3, 7, 14];
 

@@ -39,3 +39,13 @@ test("header: people on by default, a screen setting (not part of the house)", a
   assert.equal(DEFAULT_SETTINGS.header.persons, true);
   assert.equal(HOUSE_KEYS.includes("header"), false);
 });
+
+test("sidebar per page: hidden on the picked tabs only; tabs in the sidebar off by default (#86, #93)", async () => {
+  const { sideShownOn, SIDE_DEFAULTS } = await import(LIB + "sidepanel.js");
+  assert.equal(sideShownOn({}, "home"), true);
+  assert.equal(sideShownOn({ hideOn: ["security"] }, "security"), false);
+  assert.equal(sideShownOn({ hideOn: ["security"] }, "home"), true);
+  assert.equal(sideShownOn({ hideOn: ["page:abc"] }, "page:abc"), false);
+  assert.equal(sideShownOn({ hideOn: ["home"] }, undefined), false);
+  assert.deepEqual([SIDE_DEFAULTS.tabs, SIDE_DEFAULTS.hideOn], [false, []]);
+});

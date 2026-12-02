@@ -4,6 +4,7 @@
 import { ruleOff } from "./rules.js";
 import { h, icon, domainOf, slider, toggleSwitch, entityName, formatTime } from "./util.js";
 import { isOn, hideMatcher, roomClimate, shownAreas } from "./model.js";
+import { openClimateSheet } from "./catsheets.js";
 import { openSheet } from "./dialogs.js";
 import { hazardInfo, entityIcon } from "./domains.js";
 import { snapshotUrl } from "./camera.js";
@@ -557,6 +558,9 @@ function openRoomLights(ctx, r) {
 /** Soft temperature tint: below the house's middle cool, above warm. */
 const tempTone = (v, mid) => (v == null ? "" : v < mid - 1.2 ? "cool" : v < mid - 0.4 ? "mild" : v > mid + 0.8 ? "hot" : v > mid + 0.3 ? "warm" : "even");
 
+/** What a tap on a room in the climate overview does: "list" (several thermostats), "one", or "temp" (none). */
+export const roomClimateTap = (cl) => (cl.length > 1 ? "list" : cl.length === 1 ? "one" : "temp");
+
 export function openClimateOverview(ctx, climates, openClassic) {
   const hass = ctx.hass;
   const sheet = openSheet(ctx, { title: t("climate"), subtitle: "", cls: "appliance ov-clim", actions: listButton(() => { sheet.close(); openClassic(); }) });
@@ -591,16 +595,21 @@ export function openClimateOverview(ctx, climates, openClassic) {
     const list = h("div", { class: "hp-ov-list-rows" });
     const rows = g.rooms.map((a) => {
       const cl = climOf(a);
-      const r = row({ ic: "mdi:thermometer", onClick: () => (cl[0] ? openThermostat(ctx, cl[0]) : a.temperature && ctx.openDetails(a.temperature)) });
+      // Several thermostats in a room (#Fabrizio): a tap lists them all; one opens it as before.
+      const tap = roomClimateTap(cl);
+      const r = row({ ic: "mdi:thermometer", onClick: () => (tap === "list" ? openClimateSheet(ctx, cl, { title: a.name }) : tap === "one" ? openThermostat(ctx, cl[0]) : a.temperature && ctx.openDetails(a.temperature)) });
       const big = h("b", { class: "hp-ov-temp" });
       r.right.append(big);
       r.upd = (hs, mid) => {
         const v = readT(hs, a);
         const heat = heating(hs, a);
-        const st = cl[0] && hs.states[cl[0]];
+        // The target of the thermostat that stands for the room (roomClimate, A85), the count when there are several.
+        const lead = cl.length > 1 ? roomClimate(hs, cl, ctx.settings.s.roomClimate?.[a.id]) || cl[0] : cl[0];
+        const st = lead && hs.states[lead];
         const target = st && st.state !== "off" ? st.attributes.temperature : null;
         r.name.textContent = a.name;
-        r.sub.textContent = [heat ? t("heating_now") : st?.state === "off" ? t("off") : null, target != null ? t("ov_target", { v: fmt(hs, target, 1) }) : null].filter(Boolean).join(" · ") || "–";
+        r.sub.textContent = [heat ? t("heating_now") : st?.state === "off" ? t("off") : null, target != null ? t("ov_target", { v: fmt(hs, target, 1) }) : null,
+          cl.length > 1 ? t("n_thermostats", { n: cl.length }) : null].filter(Boolean).join(" · ") || "–";
         big.textContent = v != null ? `${fmt(hs, v, 1)}°` : "–";
         r.dataset.tone = tempTone(v, mid);
         r.classList.toggle("heat", heat);

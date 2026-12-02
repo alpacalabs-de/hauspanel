@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.30.0
+
+- **Maintenance popup**: every entry shows its room, taken from the device when the sensor itself has none.
+- **Room pictures**: with the light on, the room card keeps its picture bright with a warm edge instead of covering it.
+- **Modes chip**: dropdown helpers (input_select, select) can be modes too. The chip shows the chosen option and the popup lists all options to pick from.
+- **Kia and Hyundai cars** (kia_uvo): the car and wallbox popups find them, with the drive battery rather than the 12 V one, plug, charging and range. Plug sensors that report True or False are understood too.
+- **Columns** (*Settings → This screen → Tile size*): separate column counts for Home and for room pages.
+- **Hide by label** (*Settings → Hiding*): pick labels from Home Assistant. Anything with one of them on the entity or its device is left out, everywhere or only from security, the maintenance popup included.
+- **Energy costs** (*energy page*): costs come from Home Assistant's cost statistics when there are some, so dynamic tariffs are counted hour by hour. The price line shows the average paid, with the current price as a hint, and the biggest consumers use the average; gas likewise.
+- **Camera controls in full screen**: pan, tilt, presets, light and siren also in the full-screen camera view, fading out after a few seconds; in the night view a tap on a large camera opens it.
+- **To-do list card** (*edit mode → Home*): a card for one to-do list, to tick off items and add new ones right on Home.
+- **Sidebar per page** (*Settings → This screen → Sidebar*): pick the pages where the Panel layout's sidebar is hidden, like Security for full-width cameras.
+- **Tabs in the sidebar** (*Settings → This screen → Sidebar*): in the Panel layout the tabs can sit in the sidebar, and the bar at the bottom goes away.
+- **Weather effects** (*Settings → Look*): light rain, snow or a flash now and then behind the dashboard, following the weather. Off by default and in Lite mode.
+- **Person popup**: the map behind the card is brighter, and *On the map* opens a large map in HausPanel with the zones and the other people.
+- **Integrations worth adding** (*Settings → Worth a look*): a list of integrations HausPanel knows that aren't set up yet, with what they bring and a link to add them. Entries can be dismissed.
+- **Climate overview**: a room with several thermostats lists all of them on a tap, and the climate card on Home opens the climate popup instead of a single thermostat.
+- **Hue rooms and zones** (*Settings → Rooms & devices*): a new switch shows the lights of Hue rooms and zones as lights of their own in the light chip, both light popups and the rooms. Off by default, since they then count next to their lamps.
+
 ## 1.29.1
 
 - **Leaving home and weather heads-up**: Tankerkönig and NINA status sensors no longer count as open windows or doors, and the rain, storm and frost heads-up leaves out what is hidden under *Settings → Hiding*.

@@ -230,3 +230,20 @@ test("map tiles: the point lands where it should, only the tiles the box shows",
   assert.equal(tileUrl(under), "https://tile.openstreetmap.org/15/17604/10746.png");
   assert.ok(Math.abs(metersPerPixel(0, 15) - 4.777) < 0.01);
 });
+
+test("the big map: tile ↔ position, the middle of the box, zones as circles (#75)", async () => {
+  const { tileXY, tileToLatLon, pixelOf, zoneCircles, metersPerPixel } = await import(LIB + "person.js");
+  const p = tileXY(52.52, 13.405, 15);
+  const back = tileToLatLon(p.x, p.y, 15);
+  assert.ok(Math.abs(back.lat - 52.52) < 1e-9 && Math.abs(back.lon - 13.405) < 1e-9);
+  const mid = pixelOf(52.52, 13.405, p.x, p.y, 15, 400, 300);
+  assert.ok(Math.abs(mid.left - 200) < 1e-6 && Math.abs(mid.top - 150) < 1e-6);
+  const hass = { states: {
+    "zone.home": { attributes: { latitude: 52.52, longitude: 13.405, radius: 100, friendly_name: "Home" } },
+    "zone.away": { attributes: { latitude: 52.53, longitude: 13.41, radius: 200, passive: true } },
+    "zone.broken": { attributes: {} },
+  } };
+  const zs = zoneCircles(hass, p.x, p.y, 15, 400, 300);
+  assert.deepEqual(zs.map((z) => z.id), ["zone.home"]);
+  assert.ok(Math.abs(zs[0].r - 100 / metersPerPixel(52.52, 15)) < 1e-6);
+});

@@ -39,8 +39,29 @@ function patternTest(p) {
   return (s) => re.test(s);
 }
 
-/** Returns why an entity is hidden by the global rules ("entity", "domain", "platform", "pattern") or "". */
+/** The labels of an entity and of its device (Home Assistant's registries). */
+export function labelsOf(hass, entityId) {
+  const reg = hass?.entities?.[entityId];
+  const dev = reg?.device_id ? hass?.devices?.[reg.device_id] : null;
+  return [...(reg?.labels || []), ...(dev?.labels || [])];
+}
+
+/** Label ids hidden in one way: "all" (everywhere) or "security" (only from the security parts), from hide.labels. */
+const labelsIn = (hide, mode) => new Set(Object.entries(hide?.labels || {}).filter(([, m]) => m === mode).map(([id]) => id));
+
+/**
+ * Whether a label keeps an entity out of the security parts (page, popup, chip, card, SecurityPanel): a label
+ * hidden "everywhere" or "only from security", on the entity or its device (#79). In rooms it stays.
+ */
+export function securityLabelHidden(hass, hide) {
+  const ids = new Set([...labelsIn(hide, "all"), ...labelsIn(hide, "security")]);
+  if (!ids.size) return () => false;
+  return (entityId) => labelsOf(hass, entityId).some((l) => ids.has(l));
+}
+
+/** Returns why an entity is hidden by the global rules ("entity", "domain", "platform", "pattern", "label") or "". */
 export function hideMatcher(hass, hide) {
+  const labels = labelsIn(hide, "all");
   const ents = new Set(hide?.entities || []);
   const doms = new Set(hide?.domains || []);
   const plats = new Set(hide?.platforms || []);
@@ -50,6 +71,7 @@ export function hideMatcher(hass, hide) {
     if (doms.has(domainOf(entityId))) return "domain";
     const reg = hass.entities?.[entityId];
     if (reg?.platform && plats.has(reg.platform)) return "platform";
+    if (labels.size && labelsOf(hass, entityId).some((l) => labels.has(l))) return "label";
     if (pats.length) {
       const name = (hass.states[entityId]?.attributes.friendly_name || "").toLowerCase();
       const id = entityId.toLowerCase();
@@ -63,9 +85,18 @@ export function hideMatcher(hass, hide) {
 const ALL_SCRIPT = /\b(all|alle|sämtliche)\b.*\b(lights?|lamps?|shades?|blinds?|covers?|curtains?|licht|lichter|lampen|rollos?|rolll?(ä|ae)den|jalousien?|vorh(ä|ae)nge?)\b/i;
 const GROUPABLE = new Set(["light", "cover", "switch", "fan", "lock", "valve"]);
 
+/**
+ * Hue rooms and zones as lights of their own (house setting hueGroups, off by default): the panel sets it before
+ * it builds the model. Hue marks them with is_hue_group (homeassistant/components/hue/v2/group.py).
+ */
+let hueAsLights = false;
+export function setHueGroups(on) { hueAsLights = !!on; }
+export const isHueGroup = (hass, entityId, reg) => hass.states[entityId]?.attributes?.is_hue_group === true || (reg?.platform === "hue" && !!hass.states[entityId]?.attributes?.hue_type);
+
 /** A group helper of a switchable domain (All Lights Bedroom, All Shades): one entity for several devices. */
 export function isEntityGroup(hass, entityId, reg) {
   const st = hass.states[entityId];
+  if (hueAsLights && reg?.platform !== "group" && isHueGroup(hass, entityId, reg)) return false;
   return GROUPABLE.has(domainOf(entityId)) && (reg?.platform === "group" || Array.isArray(st?.attributes.entity_id));
 }
 

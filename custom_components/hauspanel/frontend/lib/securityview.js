@@ -1,6 +1,6 @@
 // Security page: a status row (locks, doors, alarm, smoke) and a wall of live cameras.
 import { h, icon, entityName, bindTapHold, domainOf, isUnavailable, memo, linkCache } from "./util.js";
-import { isOn, hideMatcher } from "./model.js";
+import { isOn, hideMatcher, securityLabelHidden } from "./model.js";
 import { entityIcon, stateText, tapAction, linkedCover, HAZARD, hazardInfo } from "./domains.js";
 import { openSheet } from "./dialogs.js";
 import { liveVideo, snapshotUrl, trackAspect, openCameraFull } from "./camera.js";
@@ -99,9 +99,10 @@ export function isAlert(hass, id) {
 export function secShown(ctx, hass = ctx.hass) {
   const s = ctx.settings?.s || {};
   const hiddenRule = hideMatcher(hass, s.hide);
+  const byLabel = securityLabelHidden(hass, s.hide);
   const hiddenSec = new Set(Object.entries(s.containers || {})
     .filter(([k]) => k === "home:security" || k.startsWith("security:")).flatMap(([, c]) => c.hidden || []));
-  return (id) => !hiddenRule(id) && !hiddenSec.has(id);
+  return (id) => !hiddenRule(id) && !byLabel(id) && !hiddenSec.has(id);
 }
 
 /**

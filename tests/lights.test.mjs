@@ -171,3 +171,36 @@ test("On now: a group next to one of its own lamps stays out, an off group too",
   });
   assert.deepEqual(onNowIds(onNowCtx(off, [area("attic", ["light.attic_all"])], [])), []);
 });
+
+test("Hue rooms and zones: groups by default, lights of their own with the switch; group helpers unchanged (Fabrizio)", async () => {
+  const { buildModel, dedupeGroups, setHueGroups } = await import(LIB + "model.js");
+  const { fakeHass } = await import("./fake.mjs");
+  const hass = fakeHass({
+    areas: { living: { area_id: "living", name: "Living" } },
+    states: {
+      "light.lamp_a": "on", "light.lamp_b": "on",
+      "light.hue_zone_sofa": { state: "on", attributes: { is_hue_group: true, hue_type: "zone", entity_id: ["light.lamp_a", "light.lamp_b"] } },
+      "light.all_living": { state: "on", attributes: { entity_id: ["light.lamp_a", "light.lamp_b"] } },
+    },
+    entities: {
+      "light.lamp_a": { area_id: "living", platform: "hue" }, "light.lamp_b": { area_id: "living", platform: "hue" },
+      "light.hue_zone_sofa": { area_id: "living", platform: "hue" }, "light.all_living": { area_id: "living", platform: "group" },
+    },
+  });
+  const ids = ["light.lamp_a", "light.lamp_b", "light.hue_zone_sofa", "light.all_living"];
+  try {
+    setHueGroups(false);
+    let m = buildModel(hass, {});
+    let a = m.areas.find((x) => x.id === "living");
+    assert.ok(a.groups.includes("light.hue_zone_sofa") && !a.tiles.includes("light.hue_zone_sofa"));
+    assert.deepEqual(dedupeGroups(hass, ids), ["light.lamp_a", "light.lamp_b"]);
+    setHueGroups(true);
+    m = buildModel(hass, {});
+    a = m.areas.find((x) => x.id === "living");
+    assert.ok(a.tiles.includes("light.hue_zone_sofa") && m.lights.includes("light.hue_zone_sofa"));
+    assert.ok(a.groups.includes("light.all_living"), "a group helper stays a group");
+    assert.deepEqual(dedupeGroups(hass, ids), ["light.lamp_a", "light.lamp_b", "light.hue_zone_sofa"]);
+  } finally {
+    setHueGroups(false);
+  }
+});

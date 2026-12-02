@@ -4,7 +4,7 @@ import { openSheet, confirmDialog, addDialog } from "./dialogs.js";
 import { LAYOUTS, CAT_DEFAULTS } from "./layouts.js";
 import { SIDE_DEFAULTS, AGENDA_MAX, AGENDA_DAYS, sideCameras } from "./sidepanel.js";
 import { CAMS_PER_PAGE } from "./securitypanel.js";
-import { candidateEntities, hideMatcher } from "./model.js";
+import { candidateEntities, hideMatcher, labelsOf } from "./model.js";
 import { t } from "./i18n.js";
 import { babyCamera, babyAreaOf, openBaby } from "./baby.js";
 import { securityEditor } from "./overviews.js";
@@ -12,6 +12,7 @@ import { cameraList, CAM_CONTAINER } from "./securityview.js";
 import { openMotionCams, motionCamPref, frigateCams } from "./visitors.js";
 import { openWelcome } from "./welcome.js";
 import { setupHints } from "./hints.js";
+import { missingIntegrations, integrationLink, INTG_AREAS } from "./integrations.js";
 import { noticesSection } from "./notices.js";
 import { setPref } from "./userprefs.js";
 import { takeSettings } from "./store.js";
@@ -494,9 +495,16 @@ export function openSettings(ctx) {
           b.addEventListener("click", () => { S.setDevice("tileCols", k); draw(); });
           return b;
         }));
+        // Rooms get their own column count (#77); until it is set, the one for Home holds.
+        const colsRoom = h("div", { class: "hp-seg" }, ["auto", "2", "3", "4", "5", "6"].map((k) => {
+          const b = h("button", { class: String(dev.tileColsRoom ?? dev.tileCols ?? "auto") === k ? "active" : "" }, k === "auto" ? t("cols_auto") : k);
+          b.addEventListener("click", () => { S.setDevice("tileColsRoom", k); draw(); });
+          return b;
+        }));
         add("device", section(t("tile_size"), sizes, h("p", { class: "hp-muted small" }, t("tile_size_hint")),
           heights ? row(t("tile_height"), heights, t("tile_height_hint")) : null,
-          row(t("tile_cols"), cols, t("tile_cols_hint"))));
+          row(t("tile_cols_home"), cols, t("tile_cols_hint")),
+          row(t("tile_cols_room"), colsRoom)));
       }
       if (dev.layout === "sidebar") {
         const side = { ...SIDE_DEFAULTS, ...(s.side || {}) };
@@ -526,6 +534,23 @@ export function openSettings(ctx) {
           }
           if (k === "camera" && side.camera) rows.push(sideCamsPick(side, setSide));
         }
+        // Tabs in the sidebar instead of the bar at the bottom (#93), and the tabs where the sidebar steps aside (#86).
+        rows.push(row(h("span", {}, icon("mdi:tab"), " ", t("side_tabs")), toggleSwitch(!!side.tabs, () => setSide({ tabs: !side.tabs })), t("side_tabs_hint")));
+        const tabsNow = ctx._tabs().items;
+        const hideOn = new Set(side.hideOn || []);
+        const tabChips = h("div", { class: "hp-modes hp-pk-chips" }, tabsNow.filter((k) => !k.startsWith("lnk:")).map((k) => {
+          const b = h("button", { class: `hp-chip ${hideOn.has(k) ? "active" : ""}` }, icon(ctx.tabIcon(k)), ctx.tabLabel(k));
+          b.addEventListener("click", () => {
+            const next = new Set(hideOn);
+            if (next.has(k)) next.delete(k);
+            else next.add(k);
+            setSide({ hideOn: [...next] });
+          });
+          return b;
+        }));
+        const hr = row(t("side_hide_on"), tabChips, t("side_hide_on_hint"));
+        hr.classList.add("stack");
+        rows.push(hr);
         add("device", section(t("side_panel"), h("p", { class: "hp-muted small" }, t("side_panel_hint")), ...rows));
       }
       add("device", section(t("set_screen"), sidebarRow(), liteRow(), dev.layout === "security" ? camsRow() : null, ...saverRows()));
@@ -586,7 +611,8 @@ export function openSettings(ctx) {
       h("div", { class: "hp-set-title" }, t("card_color")), h("small", {}, t("card_color_hint")), swatches(CARD_COLORS, "cardColor"),
       h("div", { class: "hp-set-title" }, t("accent_color")), h("small", {}, t("accent_color_hint")), swatches(ACCENTS, "accent")),
       section(t("background"), h("p", { class: "hp-muted small" }, t("background_hint")), bgs,
-        row(t("follow_lights"), tog(["look", "followLights"], look.followLights !== false), t("follow_lights_hint"))),
+        row(t("follow_lights"), tog(["look", "followLights"], look.followLights !== false), t("follow_lights_hint")),
+        row(t("weather_fx"), tog(["look", "weatherFx"], !!look.weatherFx), t("weather_fx_hint"))),
       section(t("style"),
         row(t("corners"), corners),
         row(t("frame"), tog(["look", "frame"], look.frame !== false)),
@@ -741,6 +767,9 @@ export function openSettings(ctx) {
           pick("favorites", "mdi:star-outline", t("home_style_fav"), t("home_style_fav_hint")))), chipsSection, xmasSection,
         noticesSection(ctx, S, draw, noticeState, { section, row }));
       add("rooms", section(t("rooms"),
+        // Hue rooms and zones as lights of their own; only where Hue has some.
+        Object.values(ctx.hass.states).some((st) => st.attributes?.is_hue_group === true)
+          ? row(t("hue_groups"), toggleSwitch(!!s.hueGroups, () => { S.update((x) => { x.hueGroups = !x.hueGroups; }); draw(); }), t("hue_groups_hint")) : null,
         // What a tap on a room opens, as two clear choices (holding opens the other one).
         row(t("rp_tap"), h("div", { class: "hp-seg" }, [[true, "rp_tap_glance"], [false, "rp_tap_page"]].map(([v, l]) => {
           const b = h("button", { class: (s.roomPopup !== false) === v ? "active" : "" }, t(l));
@@ -1256,6 +1285,34 @@ export function openSettings(ctx) {
         icon("mdi:open-in-new", "hp-hint-go"))));
       (groups.home ||= []).unshift(section(t("hints_title"), h("p", { class: "hp-muted small" }, t("hints_hint")), list));
     }
+    // Integrations worth adding (#78): the ones HausPanel reads that are not set up here, by area; each can be put aside.
+    const missing = kind === "security" ? [] : missingIntegrations(ctx.hass.config?.components, ctx.prefs?.intgHidden);
+    if (missing.length) {
+      const isAdmin = !!ctx.hass.user?.is_admin;
+      const rows = [];
+      for (const area of INTG_AREAS) {
+        const here = missing.filter((x) => x.area === area);
+        if (!here.length) continue;
+        rows.push(h("div", { class: "hp-group-label" }, t(`intg_area_${area}`)));
+        for (const it of here) {
+          const href = integrationLink(it, isAdmin);
+          const off = h("button", { class: "hp-round small", "aria-label": t("hide"), title: t("hide") }, icon("mdi:eye-off-outline"));
+          off.addEventListener("click", (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setPref(ctx, "intgHidden", [...new Set([...(ctx.prefs?.intgHidden || []), it.domain])]);
+            setTimeout(draw, 80);
+          });
+          const text = h("div", { class: "hp-qrow-text" }, h("b", {}, it.name), h("small", {}, `${t(`intg_${it.domain}`)} · ${it.repo ? "HACS" : "Home Assistant"}`));
+          const inner = [h("span", { class: "hp-qrow-ic" }, icon(it.repo ? "mdi:github" : "mdi:home-assistant")), text, href ? icon("mdi:open-in-new", "hp-hint-go") : null, off];
+          if (!href) { rows.push(h("div", { class: "hp-qrow" }, ...inner)); continue; }
+          const a = h("a", { class: "hp-qrow hp-hint", href, target: it.repo ? "_blank" : "_self", rel: "noopener" }, ...inner);
+          if (!it.repo) a.addEventListener("click", (e) => { e.preventDefault(); history.pushState(null, "", href); window.dispatchEvent(new CustomEvent("location-changed")); });
+          rows.push(a);
+        }
+      }
+      (groups.home ||= []).splice(hints.length ? 1 : 0, 0, section(t("intg_title"), h("p", { class: "hp-muted small" }, t(isAdmin ? "intg_hint" : "intg_hint_user")), h("div", { class: "hp-qlist" }, ...rows)));
+    }
     // Who a tab's settings are for: this screen only, just you, or everyone on this dashboard.
     const scope = tab === "device" ? ["mdi:tablet", t("scope_device")]
       : tab === "system" || tab === "hide" || tab === "access" ? null
@@ -1292,7 +1349,7 @@ export function onTop(rows, keys, top) {
 
 function hidePane(ctx, S, draw, state) {
   const hass = ctx.hass;
-  const hide = S.s.hide || { entities: [], domains: [], platforms: [], patterns: [] };
+  const hide = { labels: {}, ...(S.s.hide || { entities: [], domains: [], platforms: [], patterns: [] }) };
   const all = candidateEntities(hass);
   const why = hideMatcher(hass, hide);
   const hiddenCount = all.filter((id) => why(id)).length;
@@ -1404,11 +1461,44 @@ function hidePane(ctx, S, draw, state) {
   search.addEventListener("input", () => { state.query = search.value; drawResults(); });
   drawResults();
 
+  // Labels (#72, #79): the ones used on entities or devices, each off, everywhere or only from security.
+  const used = {};
+  for (const id of all) for (const l of new Set(labelsOf(hass, id))) used[l] = (used[l] || 0) + 1;
+  // Names and icons from the label registry; read again when a label turns up that it didn't know yet.
+  state.labels ||= {};
+  const unknown = Object.keys(used).filter((l) => !state.labels[l]).sort().join();
+  if (unknown && state.labelsAsked !== unknown) {
+    state.labelsAsked = unknown;
+    Promise.resolve().then(() => hass.callWS({ type: "config/label_registry/list" })).then((list) => {
+      for (const l of list || []) state.labels[l.label_id] = l;
+      draw();
+    }).catch(() => {});
+  }
+  const labelBox = h("div", {});
+  const labelList = Object.entries(used).sort((a, b) => (state.labels[a[0]]?.name || a[0]).localeCompare(state.labels[b[0]]?.name || b[0]));
+  for (const [id, n] of labelList) {
+    const cur = hide.labels?.[id] || "off";
+    const l = state.labels[id];
+    const seg = h("div", { class: "hp-seg" }, [["off", t("off")], ["all", t("hide_label_all")], ["security", t("hide_label_security")]].map(([v, label]) => {
+      const b = h("button", { class: cur === v ? "active" : "" }, label);
+      b.addEventListener("click", () => change((x) => {
+        const m = { ...(x.labels || {}) };
+        if (v === "off") delete m[id];
+        else m[id] = v;
+        x.labels = m;
+      }));
+      return b;
+    }));
+    const r = row(h("span", {}, icon(l?.icon || "mdi:label-outline"), " ", l?.name || id), seg, nEntities(n));
+    r.classList.add("stack");
+    labelBox.append(r);
+  }
   return [
     h("p", { class: "hp-muted small" }, t("hiding_intro", { n: hiddenCount, m: all.length })),
     section(t("single_entities"), h("p", { class: "hp-muted small" }, t("single_entities_hint")), search, results),
     section(t("text_rules"), h("p", { class: "hp-muted small" }, t("text_rules_hint")), patBox),
     section(t("device_types"), h("p", { class: "hp-muted small" }, t("device_types_hint")), domBox),
     section(t("integrations"), h("p", { class: "hp-muted small" }, t("integrations_hint")), platBox),
-  ];
+    labelList.length ? section(t("labels"), h("p", { class: "hp-muted small" }, t("labels_hint")), labelBox) : null,
+  ].filter(Boolean);
 }

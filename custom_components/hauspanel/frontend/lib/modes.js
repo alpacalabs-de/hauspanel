@@ -9,8 +9,10 @@ import { sortable } from "./drag.js";
 import { btn } from "./popkit.js";
 import { t } from "./i18n.js";
 
-/** Only things that simply switch on and off: helpers and switches. */
-export const MODE_DOMAINS = ["input_boolean", "switch"];
+/** Things that switch on and off (helpers and switches), and dropdowns (input_select, select; #83). */
+export const MODE_DOMAINS = ["input_boolean", "switch", "input_select", "select"];
+const DROPDOWN = ["input_select", "select"];
+export const isDropdown = (id) => DROPDOWN.includes(domainOf(id));
 
 /** The modes of this panel, in their order; anything else that found its way into the setting is left out. */
 export const modeIds = (s) => (s?.modes || []).filter((id) => typeof id === "string" && MODE_DOMAINS.includes(domainOf(id)));
@@ -23,12 +25,17 @@ export const modeIds = (s) => (s?.modes || []).filter((id) => typeof id === "str
 export function modesSummary(hass, ids) {
   const live = (ids || []).filter((id) => hass?.states?.[id]);
   if (!live.length) return null;
-  return { ids: live, on: live.filter((id) => isOn(hass.states[id])) };
+  // A dropdown is never "on": it shows its option instead.
+  return { ids: live, on: live.filter((id) => !isDropdown(id) && isOn(hass.states[id])), picks: live.filter(isDropdown) };
 }
 
 /** What the chip says: all off, the name of the only one that is on, or how many are on. */
 export function modesText(hass, sum) {
   if (!sum) return "";
+  // Nothing switched on: the option of each dropdown (two at most), if there are any.
+  const picks = (sum.picks || []).filter((id) => !["unavailable", "unknown"].includes(hass.states[id]?.state))
+    .map((id) => hass.formatEntityState?.(hass.states[id]) || hass.states[id].state);
+  if (!sum.on.length && picks.length) return picks.slice(0, 2).join(" · ");
   if (!sum.on.length) return t("all_off");
   return sum.on.length === 1 ? entityName(hass, sum.on[0]) : t("n_on", { n: sum.on.length });
 }
@@ -49,6 +56,7 @@ export function openModes(ctx) {
   const here = (hass) => modeIds(ctx.settings.s).filter((id) => hass.states[id]);
   const build = (hass) => {
     rows = here(hass).map((id) => {
+      if (isDropdown(id)) return dropdownRow(hass, id);
       const ic = icon(entityIcon(hass, hass.states[id]));
       const state = h("small", {});
       const sw = toggleSwitch(isOn(hass.states[id]), () => ctx.hass.callService(domainOf(id), "toggle", { entity_id: id }));
@@ -70,6 +78,30 @@ export function openModes(ctx) {
       return el;
     });
     list.replaceChildren(...(rows.length ? rows : [h("div", { class: "hp-qempty" }, t("modes_empty"))]));
+  };
+  // A dropdown: its name and option, and every option as a chip to pick (the current one lit).
+  const dropdownRow = (hass, id) => {
+    const state = h("small", {});
+    const chips = h("div", { class: "hp-modes hp-pk-chips hp-mode-opts" });
+    const el = h("div", { class: "hp-qrow hp-mode-select" },
+      h("span", { class: "hp-qrow-ic" }, icon(entityIcon(hass, hass.states[id]))),
+      h("div", { class: "hp-qrow-text" }, h("b", {}, entityName(hass, id)), state, chips));
+    let optSig = null;
+    el.upd = (hs) => {
+      const st = hs.states[id];
+      state.textContent = stateText(hs, st);
+      const opts = st?.attributes.options || [];
+      if (opts.join("|") !== optSig) {
+        optSig = opts.join("|");
+        chips.replaceChildren(...opts.map((o) => {
+          const b = h("button", { class: "hp-chip", dataset: { opt: o } }, hs.formatEntityAttributeValue?.(st, "options", o) || o);
+          b.addEventListener("click", () => ctx.hass.callService(domainOf(id), "select_option", { entity_id: id, option: o }));
+          return b;
+        }));
+      }
+      chips.querySelectorAll(".hp-chip").forEach((b) => b.classList.toggle("active", b.dataset.opt === st?.state));
+    };
+    return el;
   };
   const draw = (hass) => {
     // Something picked or sorted in Customise: build the lines again.

@@ -539,11 +539,17 @@ export function openCameraFull(ctx, entityId, list = [entityId], { title: headin
   let player = null;
   let snapTimer = null;
   let idle = null;
+  // Pan, tilt, presets, light and siren of the camera on show (#80), over the picture; they fade with the bar.
+  const ctlBox = h("div", { class: "hp-camfull-ctl" });
+  root.append(ctlBox);
+  let controls = null;
   const show = (i) => {
     idx = (i + cams.length) % cams.length;
     const id = cams[idx];
     const st = ctx.hass.states[id];
     title.textContent = subtitle || entityName(ctx.hass, id, areaName(id));
+    controls = camControlEls(ctx, id);
+    ctlBox.replaceChildren(...[controls.pad, controls.chips].filter(Boolean));
     player?.stop();
     player = null;
     clearInterval(snapTimer);
@@ -576,7 +582,7 @@ export function openCameraFull(ctx, entityId, list = [entityId], { title: headin
     idle = setTimeout(() => root.classList.add("calm"), 4000);
   };
   const api = {
-    update(hass) { player?.update(hass); },
+    update(hass) { player?.update(hass); controls?.update(hass); },
     // Sound, for the view that asked for it (the baby monitor).
     setMuted(on) { return player ? player.setMuted(on) : Promise.resolve(false); },
     muted() { return player ? player.muted() : true; },

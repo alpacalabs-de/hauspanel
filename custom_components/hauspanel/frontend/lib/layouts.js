@@ -1,4 +1,5 @@
 // Layouts and the building blocks they share: home status, scenes, room cards, room view, room menu.
+import { isTodoKey, todoOfKey, todoCard, TODO_PREFIX } from "./todocard.js";
 import { isLinkKey, linkOf, linkTile, linkList, linkSub, createLink } from "./links.js";
 import { fuelStations, fuelPrefs, fuelChipText, openFuel } from "./fuel.js";
 import { ruleOff } from "./rules.js";
@@ -8,7 +9,7 @@ import { createTile, createSeparator, createScenePill } from "./tile.js";
 import { MEDIA, entityIcon, stateText, isShade } from "./domains.js";
 import { sortable } from "./drag.js";
 import { t, currentLang } from "./i18n.js";
-import { sideWidgets, SIDE_DEFAULTS } from "./sidepanel.js";
+import { sideWidgets, sideShownOn, SIDE_DEFAULTS } from "./sidepanel.js";
 import { openCalendar } from "./agenda.js";
 import { openLightSheet, openClimateSheet, openEnergySheet, openMaintenanceSheet, maintenanceItems } from "./catsheets.js";
 import { openSecuritySheet, openSecurity } from "./securityview.js";
@@ -62,7 +63,7 @@ const unifi = (ctx) => memo(ctx, "unifi", () => unifiNet(ctx.hass));
 const prints = (ctx, all) => memo(ctx, all ? "printersAll" : "printers", () => runningPrinters(ctx.hass, all ? { all: true } : undefined));
 const babyCam = (ctx) => memo(ctx, "babyCam", () => babyCamera(ctx));
 
-const exists = (ctx) => (k) => k.startsWith("sep:") || !!ctx.hass.states[k] || (isLinkKey(k) ? !!linkOf(ctx.settings.s, k) : false) || (k.startsWith("bby:") ? !!babyCam(ctx) : k.startsWith("wbx:") ? boxes(ctx).includes(k.slice(4)) : /^(app|prn|car|pol|bel|hpu|net):/.test(k) && !!ctx.hass.devices?.[k.slice(4)]);
+const exists = (ctx) => (k) => k.startsWith("sep:") || !!ctx.hass.states[k] || (isLinkKey(k) ? !!linkOf(ctx.settings.s, k) : false) || (isTodoKey(k) ? !!ctx.hass.states[todoOfKey(k)] : false) || (k.startsWith("bby:") ? !!babyCam(ctx) : k.startsWith("wbx:") ? boxes(ctx).includes(k.slice(4)) : /^(app|prn|car|pol|bel|hpu|net):/.test(k) && !!ctx.hass.devices?.[k.slice(4)]);
 
 /** Lights and switches of a room, for counts, dots and the power button. */
 export function roomStats(ctx, area) {
@@ -199,7 +200,7 @@ export function homeCats(ctx) {
   const climates = m.all.filter((id) => id.startsWith("climate."));
   // Each chip can be switched off per panel (Settings → Home, or − in edit mode); a tap always opens a popup.
   const light = chip("light", "mdi:lightbulb-outline", t("cat_light"), () => (classicPopups(ctx) ? openLightSheet(ctx, lights) : openLightOverview(ctx, lights, () => openLightSheet(ctx, lights), () => homeLightRooms(ctx))));
-  const climate = climates.length ? chip("climate", "mdi:thermometer", t("climate"), () => (classicPopups(ctx) ? openClimateSheet(ctx, climates) : openClimateOverview(ctx, climates, () => openClimateSheet(ctx, climates)))) : null;
+  const climate = climates.length ? chip("climate", "mdi:thermometer", t("climate"), () => openClimatePopup(ctx, climates)) : null;
   const sec = m.security.length ? chip("security", "mdi:shield-outline", t("security"), () => (classicPopups(ctx) ? openSecuritySheet(ctx) : openSecurityOverview(ctx, () => openSecuritySheet(ctx)))) : null;
   const grid = ctx.energyPrefs?.energy_sources?.find((x) => x.type === "grid");
   const rate = gridRate(grid);
@@ -518,6 +519,13 @@ function securityCard(ctx, container) {
   return el;
 }
 
+/** The climate popup behind the chip and the card: classic list or the overview, as set under Look. */
+export function openClimatePopup(ctx, climates) {
+  if (!climates.length) return;
+  if (classicPopups(ctx)) openClimateSheet(ctx, climates);
+  else openClimateOverview(ctx, climates, () => openClimateSheet(ctx, climates));
+}
+
 function climateCard(ctx, container) {
   const big = h("div", { class: "hp-card-big" });
   const sub = h("div", { class: "hp-sub" });
@@ -527,7 +535,8 @@ function climateCard(ctx, container) {
     const c = ctx.model.all.filter((id) => id.startsWith("climate."));
     return c.find((id) => isOn(ctx.hass.states[id])) || c[0];
   };
-  bindTapHold(el, { canStart: () => !ctx.editing, tap: () => { const id = pick(); if (id) ctx.openDetails(id); } });
+  // Like the Climate chip: the whole house's climate popup, not one thermostat.
+  bindTapHold(el, { canStart: () => !ctx.editing, tap: () => openClimatePopup(ctx, ctx.model.all.filter((id) => id.startsWith("climate."))) });
   el.update = (hass) => {
     const id = pick();
     const st = id && hass.states[id];
@@ -633,6 +642,7 @@ export function overview(ctx, { container = "home", own = false, onAdd = null } 
     if (k.startsWith("bby:")) return !!babyCam(ctx);
     if (k.startsWith("wbx:")) return boxes(ctx).includes(k.slice(4));
     if (isLinkKey(k)) return !!linkOf(ctx.settings.s, k);
+    if (isTodoKey(k)) return !!ctx.hass.states[todoOfKey(k)];
     if (/^(app|prn|car|pol|bel|hpu|net|bby|wbx):/.test(k)) return !!ctx.hass.devices?.[k.slice(4)];
     return k.startsWith("sep:") || !!ctx.hass.states[k];
   };
@@ -650,6 +660,7 @@ export function overview(ctx, { container = "home", own = false, onAdd = null } 
     else if (key === "card:today") el = todayCardEl(ctx, container);
     else if (key.startsWith("sep:")) el = createSeparator(ctx, container, key, ctx.settings.sepTitle(container, key));
     else if (isLinkKey(key)) el = linkTile(ctx, key, { container });
+    else if (isTodoKey(key)) el = todoCard(ctx, key, { container, minus: editMinus(ctx, container, key) });
     else if (/^(app|prn|car|pol|bel|hpu|net|bby|wbx):/.test(key)) {
       el = deviceKeyTile(ctx, key, { container });
       ctx.live.push(el);
@@ -749,6 +760,12 @@ function openFavPicker(ctx, container) {
     out.push(h("div", { class: "hp-group-label" }, t("links")));
     for (const l of linkList(ctx.settings.s)) out.push(addRow(l.key, l.icon, l.name, linkSub(l.url), have.has(l.key)));
     out.push(newLink);
+    // To-do lists as a card (#85).
+    const todos = Object.keys(ctx.hass.states).filter((id) => id.startsWith("todo."));
+    if (todos.length) {
+      out.push(h("div", { class: "hp-group-label" }, t("todo_cards")));
+      for (const id of todos) out.push(addRow(TODO_PREFIX + id, "mdi:format-list-checks", ctx.hass.states[id].attributes.friendly_name || id, t("todo_card_sub"), have.has(TODO_PREFIX + id)));
+    }
     for (const g of roomsByFloor(ctx)) {
       if (g.floor) out.push(h("div", { class: "hp-group-label" }, g.floor.name));
       for (const a of g.rooms) {
@@ -1257,6 +1274,7 @@ export function itemsBox(ctx, g, variant) {
     let el;
     if (key.startsWith("sep:")) el = createSeparator(ctx, g.container, key, ctx.settings.sepTitle(g.container, key));
     else if (isLinkKey(key)) el = linkTile(ctx, key, { container: g.container, variant: variant === "list" ? "row" : "tile" });
+    else if (isTodoKey(key)) el = todoCard(ctx, key, { container: g.container, minus: editMinus(ctx, g.container, key) });
     else if (/^(app|prn|car|pol|bel|hpu|net|bby|wbx):/.test(key)) el = deviceKeyTile(ctx, key, { container: g.container, variant: variant === "list" ? "row" : "tile" });
     else if (key === gkey) {
       el = createShadeGroupTile(ctx, { ids: grouped, areaName: g.areaName, container: g.container, key,
@@ -1473,6 +1491,38 @@ function listOverview(ctx) {
 
 // ---------------------------------------------------------------- layouts
 
+/**
+ * The tabs as a list in the sidebar (#93, setting side.tabs): same order and hiding as the bar at the bottom,
+ * links included; the bar goes away then. Not while editing (the bar is where tabs are sorted).
+ */
+export function sideTabs(ctx) {
+  const side = { ...SIDE_DEFAULTS, ...(ctx.settings.s.side || {}) };
+  if (!side.tabs || ctx.editing || !ctx._tabs) return null;
+  const nav = h("nav", { class: "hp-room-nav hp-side-tabs" });
+  for (const key of ctx._tabs().items) {
+    const b = h("button", { class: `hp-nav-item ${ctx.tab === key ? "active" : ""}` },
+      h("span", { class: "hp-nav-ic" }, icon(ctx.tabIcon(key))), h("span", {}, ctx.tabLabel(key)));
+    b.addEventListener("click", () => ctx.openTab(key));
+    nav.append(b);
+  }
+  return nav;
+}
+
+/**
+ * The Panel layout with or without its sidebar: hidden on some tabs (#86), the page takes the full width and
+ * gets a slim row with the menu button and the clock instead.
+ */
+function sideLayout(ctx, selected, main, opts) {
+  const side = { ...SIDE_DEFAULTS, ...(ctx.settings.s.side || {}) };
+  if (sideShownOn(side, ctx.tab)) return h("div", { class: "hp-layout hp-layout-sidebar" }, sidePanel(ctx, selected, opts), main);
+  const clock = h("div", { class: "hp-clock" });
+  clock.update = (hass) => { clock.textContent = formatTime(hass, new Date()); };
+  clock.update(ctx.hass);
+  ctx.clocks.push(clock);
+  main.prepend(h("div", { class: "hp-side-mini" }, ctx.menuButton?.("hp-side-menu"), clock));
+  return h("div", { class: "hp-layout hp-layout-sidebar no-side" }, main);
+}
+
 function sidePanel(ctx, selected, { allRooms = false } = {}) {
   const date = h("div", { class: "hp-date" });
   const clock = h("div", { class: "hp-clock" });
@@ -1490,11 +1540,11 @@ function sidePanel(ctx, selected, { allRooms = false } = {}) {
   if (selected && selected !== "overview") {
     const rooms = roomNav(ctx, selected, { allRooms });
     requestAnimationFrame(() => rooms.querySelector(".hp-nav-item.active")?.scrollIntoView({ block: "nearest" }));
-    return h("aside", { class: "hp-side-panel rooms" }, date, top, h("div", { class: "hp-side-sep" }), rooms);
+    return h("aside", { class: "hp-side-panel rooms" }, date, top, sideTabs(ctx), h("div", { class: "hp-side-sep" }), rooms);
   }
   // With the "Coming up" widget the calendar and reminder buttons would only repeat it.
   const side = { ...SIDE_DEFAULTS, ...(ctx.settings.s.side || {}) };
-  return h("aside", { class: "hp-side-panel" }, date, top, side.agenda ? null : ctx.agendaButtons(), h("div", { class: "hp-side-sep" }),
+  return h("aside", { class: "hp-side-panel" }, date, top, side.agenda ? null : ctx.agendaButtons(), sideTabs(ctx), h("div", { class: "hp-side-sep" }),
     ...sideWidgets(ctx, { statusBlock, roomNav, selected, scenes: () => scenesBlock(ctx, "scenes:home", ctx.allScenes(), t("scenes")), onNow: () => onNowBlock(ctx) }));
 }
 
@@ -1571,7 +1621,7 @@ export function renderHome(ctx, layout) {
   if (layout === "focus") return h("div", { class: "hp-layout hp-layout-focus" }, h("div", { class: "hp-focus-slide" }, focusHome(ctx)));
   const scenes = scenesBlock(ctx, "scenes:home", ctx.allScenes(), t("scenes"));
   if (layout === "sidebar" && !ctx.narrow) {
-    return h("div", { class: "hp-layout hp-layout-sidebar" }, sidePanel(ctx, "overview"),
+    return sideLayout(ctx, "overview",
       h("div", { class: "hp-side-main" }, h("div", { class: "hp-side-title" }, t("tab_home")), homeCats(ctx), sideScenes(ctx) ? null : scenes, noticesBlock(ctx),
         ctx.settings.s.homeStyle === "favorites" ? null : h("div", { class: "hp-label hp-rooms-label" }, t("rooms")), homeBody(ctx, layout)));
   }
@@ -1635,13 +1685,13 @@ export function renderRooms(ctx, layout) {
   const popup = ctx.settings.s.roomPopup !== false;
   const overviewOk = popup && (layout === "grid" || layout === "list" || layout === "sidebar");
   if (overviewOk && !ctx.roomPage && !ctx.editing) {
-    if (layout === "sidebar" && !ctx.narrow) return h("div", { class: "hp-layout hp-layout-sidebar" }, sidePanel(ctx, null), h("div", { class: "hp-side-main" }, roomsOverview(ctx, { sidebar: true })));
+    if (layout === "sidebar" && !ctx.narrow) return sideLayout(ctx, null, h("div", { class: "hp-side-main" }, roomsOverview(ctx, { sidebar: true })));
     return roomsOverview(ctx);
   }
   ctx.roomSel = sel.id;
   if (layout === "focus") return h("div", { class: "hp-layout hp-layout-focus" }, ...focusRooms(ctx, sel.id));
   if (layout === "sidebar" && !ctx.narrow) {
-    return h("div", { class: "hp-layout hp-layout-sidebar" }, sidePanel(ctx, sel.id, { allRooms: overviewOk }), h("div", { class: "hp-side-main" }, roomView(ctx, sel, "grid")));
+    return sideLayout(ctx, sel.id, h("div", { class: "hp-side-main" }, roomView(ctx, sel, "grid")), { allRooms: overviewOk });
   }
   return h("div", { class: "hp-layout hp-layout-rooms" }, h("div", { class: "hp-rooms" }, roomNav(ctx, sel.id, { allRooms: overviewOk }), roomView(ctx, sel, layout === "list" ? "list" : "grid")));
 }
@@ -1652,7 +1702,7 @@ export function renderPage(ctx, layout, page) {
   const body = h("div", {}, page.title ? h("div", { class: "hp-room-head" }, h("div", {}, h("div", { class: "hp-label" }, page.label || ""), h("div", { class: "hp-room-title" }, page.title))) : null,
     page.top, groupsBox(ctx, page.groups, variant, page));
   if (layout === "sidebar" && !ctx.narrow) {
-    return h("div", { class: "hp-layout hp-layout-sidebar" }, sidePanel(ctx, null), h("div", { class: "hp-side-main" }, body));
+    return sideLayout(ctx, null, h("div", { class: "hp-side-main" }, body));
   }
   return h("div", { class: "hp-layout" }, body);
 }

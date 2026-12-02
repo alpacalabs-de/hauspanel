@@ -238,7 +238,7 @@ export function addDialog(ctx, { container, autoItems, onPick, domains, title, e
   const hass = ctx.hass;
   const search = h("input", { class: "hp-input", type: "search", placeholder: t("search") });
   const list = h("div", { class: "hp-add-list" });
-  const SPECIAL = /^(app|prn|car|pol|bel|hpu|net|bby|wbx|lnk):/;
+  const SPECIAL = /^(app|prn|car|pol|bel|hpu|net|bby|wbx|lnk|todo):/;
   const current = new Set(ctx.settings.arrange(container, autoItems, (k) => !!hass.states[k] || k.startsWith("sep:") || SPECIAL.test(k)).items);
   // Links (#69) go on pages and the favourites like a device; a new one can be made right here.
   const withLinks = !domains && !entitiesOnly;
@@ -256,6 +256,9 @@ export function addDialog(ctx, { container, autoItems, onPick, domains, title, e
     ],
   })).filter((x) => x.items.length);
   if (specials.length) groups.unshift({ g: { id: "_popups", name: t("popup_tiles"), icon: "mdi:star-four-points-outline" }, items: specials.map((x) => ({ id: x.key, special: x, key: `${x.name} ${x.sub || ""}`.toLowerCase() })) });
+  // A to-do list as a card (#85).
+  const todoCards = withLinks ? Object.keys(hass.states).filter((id) => id.startsWith("todo.")).map((id) => ({ key: `todo:${id}`, name: hass.states[id].attributes.friendly_name || id, icon: "mdi:format-list-checks", sub: t("todo_card_sub"), area: null })) : [];
+  if (todoCards.length) groups.unshift({ g: { id: "_todos", name: t("todo_cards"), icon: "mdi:format-list-checks" }, items: todoCards.map((x) => ({ id: x.key, special: x, key: `${x.name} ${x.sub}`.toLowerCase() })) });
   if (links.length) groups.unshift({ g: { id: "_links", name: t("links"), icon: "mdi:link-variant" }, items: links.map((x) => ({ id: x.key, special: x, key: `${x.name} ${x.sub}`.toLowerCase() })) });
   const open = new Set();
   const LIMIT = 120;

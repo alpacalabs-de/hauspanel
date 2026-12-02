@@ -264,7 +264,13 @@ export function openPerson(ctx, personId, color = "#f3b37a") {
   const stats = h("div", { class: "hp-app-stats hp-pr-stats hp-pe-stats" }, sBatt, sDist, sWifi, sSteps, sRing, sAct);
   const upd = h("div", { class: "hp-pe-upd" });
   const onMap = btn("mdi:map-outline", t("pe_on_map"));
-  onMap.addEventListener("click", () => { sheet.close(); openMoreInfo(ctx.root, personId); });
+  // With the map behind the card switched on, the big map in HausPanel; otherwise Home Assistant's dialog (#75).
+  onMap.addEventListener("click", () => {
+    const own = !!ctx.settings?.s?.personMap && personInfo(ctx.hass, personId)?.lat != null;
+    sheet.close();
+    if (own) openPersonMap(ctx, personId);
+    else openMoreInfo(ctx.root, personId);
+  });
   const more = btn("mdi:home-assistant", t("more_short"));
   // With the map switched off by an admin, no way to the map in Home Assistant either.
   onMap.hidden = ruleOff(ctx, "personMap");
@@ -380,5 +386,122 @@ export function openPerson(ctx, personId, color = "#f3b37a") {
   ctx.hass.callWS?.({ type: "config/entity_registry/get_entries", entity_ids: personRegIds(ctx.hass, personId) })
     .then((r) => { reg = Object.fromEntries(Object.entries(r || {}).filter(([, v]) => v)); update(ctx.hass); })
     .catch(() => {});
+  return sheet;
+}
+
+// ---- the big map (#75): the person in the middle, zones as circles, the other people with their picture
+
+/** Tile coordinates (with the fraction) → latitude/longitude at zoom z. */
+export function tileToLatLon(x, y, z) {
+  const n = 2 ** z;
+  return { lat: (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) * 180) / Math.PI, lon: (x / n) * 360 - 180 };
+}
+
+/** Where a point lands in a box of w × h whose middle shows the tile point (cx, cy) at zoom z, in pixels. */
+export function pixelOf(lat, lon, cx, cy, z, w, hgt) {
+  const p = tileXY(lat, lon, z);
+  return { left: (p.x - cx) * TILE + w / 2, top: (p.y - cy) * TILE + hgt / 2 };
+}
+
+/** Zones as circles: { id, name, left, top, r } in pixels, the passive ones left out. */
+export function zoneCircles(hass, cx, cy, z, w, hgt) {
+  return Object.keys(hass.states).filter((id) => id.startsWith("zone.")).map((id) => {
+    const a = hass.states[id].attributes || {};
+    if (a.latitude == null || a.longitude == null || a.passive) return null;
+    const pos = pixelOf(a.latitude, a.longitude, cx, cy, z, w, hgt);
+    return { id, name: a.friendly_name || id, left: pos.left, top: pos.top, r: Math.max(6, (a.radius || 100) / metersPerPixel(a.latitude, z)) };
+  }).filter(Boolean);
+}
+
+export const MAP_MIN_ZOOM = 3;
+export const MAP_MAX_ZOOM = 18;
+
+/** The big map in HausPanel: drag to move, + and − to zoom, OpenStreetMap's tiles only for what shows. */
+export function openPersonMap(ctx, personId) {
+  const hass = ctx.hass;
+  const start = personInfo(hass, personId);
+  if (!start || start.lat == null) return openMoreInfo(ctx.root, personId);
+  const sheet = openSheet(ctx, { title: start.name, subtitle: t("pe_on_map"), cls: "tall person-map" });
+  const tiles = h("div", { class: "hp-pm-tiles" });
+  const zones = h("div", { class: "hp-pm-zones" });
+  const people = h("div", { class: "hp-pm-people" });
+  const plus = h("button", { class: "hp-round", "aria-label": "+" }, icon("mdi:plus"));
+  const minus = h("button", { class: "hp-round", "aria-label": "−" }, icon("mdi:minus"));
+  const mine = h("button", { class: "hp-round", "aria-label": start.name }, icon("mdi:crosshairs-gps"));
+  const attr = h("a", { class: "hp-pm-attr", href: "https://www.openstreetmap.org/copyright", target: "_blank", rel: "noopener" }, "© OpenStreetMap contributors");
+  const view = h("div", { class: "hp-pm-view" }, tiles, zones, people, h("div", { class: "hp-pm-ctl" }, plus, minus, mine), attr);
+  sheet.body.append(view);
+  let z = MAP_ZOOM;
+  let c = tileXY(start.lat, start.lon, z);
+  const cache = new Map();
+  let frame = 0;
+  const draw = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      const w = view.clientWidth;
+      const hh = view.clientHeight;
+      if (!w || !hh) return;
+      const ll = tileToLatLon(c.x, c.y, z);
+      const want = mapTiles(ll.lat, ll.lon, z, w, hh, w / 2, hh / 2);
+      const keep = new Set();
+      for (const tl of want) {
+        const key = `${tl.z}/${tl.x}/${tl.y}`;
+        keep.add(key);
+        let img = cache.get(key);
+        if (!img) {
+          img = h("img", { alt: "", draggable: "false", referrerpolicy: "strict-origin-when-cross-origin" });
+          img.src = tileUrl(tl);
+          cache.set(key, img);
+        }
+        img.style.left = `${tl.left}px`;
+        img.style.top = `${tl.top}px`;
+        if (img.parentNode !== tiles) tiles.append(img);
+      }
+      for (const [key, img] of cache) if (!keep.has(key)) { img.remove(); cache.delete(key); }
+      zones.replaceChildren(...zoneCircles(ctx.hass, c.x, c.y, z, w, hh).map((zn) =>
+        h("div", { class: "hp-pm-zone", title: zn.name, style: { left: `${zn.left}px`, top: `${zn.top}px`, width: `${zn.r * 2}px`, height: `${zn.r * 2}px` } }, h("span", {}, zn.name))));
+      people.replaceChildren(...Object.keys(ctx.hass.states).filter((id) => id.startsWith("person.")).map((id) => {
+        const p = personInfo(ctx.hass, id);
+        if (!p || p.lat == null) return null;
+        const pos = pixelOf(p.lat, p.lon, c.x, c.y, z, w, hh);
+        return h("div", { class: `hp-pm-person ${id === personId ? "me" : ""}`, title: p.name, style: { left: `${pos.left}px`, top: `${pos.top}px`,
+          backgroundImage: p.picture ? `url("${p.picture}")` : "" } }, p.picture ? "" : p.name.charAt(0).toUpperCase());
+      }).filter(Boolean));
+    });
+  };
+  const zoom = (d) => {
+    const nz = Math.max(MAP_MIN_ZOOM, Math.min(MAP_MAX_ZOOM, z + d));
+    if (nz === z) return;
+    const f = 2 ** (nz - z);
+    c = { x: c.x * f, y: c.y * f };
+    z = nz;
+    for (const img of cache.values()) img.remove();
+    cache.clear();
+    draw();
+  };
+  plus.addEventListener("click", () => zoom(1));
+  minus.addEventListener("click", () => zoom(-1));
+  mine.addEventListener("click", () => {
+    const p = personInfo(ctx.hass, personId);
+    if (p?.lat != null) { c = tileXY(p.lat, p.lon, z); draw(); }
+  });
+  // Drag to move.
+  let drag = null;
+  view.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button, a")) return;
+    drag = { x: e.clientX, y: e.clientY, c: { ...c } };
+    try { view.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+  });
+  view.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    c = { x: drag.c.x - (e.clientX - drag.x) / TILE, y: drag.c.y - (e.clientY - drag.y) / TILE };
+    draw();
+  });
+  const end = () => { drag = null; };
+  view.addEventListener("pointerup", end);
+  view.addEventListener("pointercancel", end);
+  view.addEventListener("wheel", (e) => { e.preventDefault(); zoom(e.deltaY < 0 ? 1 : -1); }, { passive: false });
+  sheet.updaters.push(() => draw());
+  requestAnimationFrame(draw);
   return sheet;
 }

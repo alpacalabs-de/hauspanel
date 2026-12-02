@@ -17,7 +17,8 @@ const SLOTS = [
   ["chargePower", /^sensor\..*_(ladeleistung|charging_power)$/],
   ["chargeLeft", /^sensor\..*_(verbleibende_ladezeit|remaining_charging_time)$/],
   ["chargeLimit", /^sensor\..*_(ladegrenze_in_prozent|target_battery_percentage)$/],
-  ["cable", /^binary_sensor\..*_(ladekabel|charger_connected)$/],
+  // A plug sensor can be a binary_sensor or a sensor that says True/False (smart, #49).
+  ["cable", /^(binary_)?sensor\..*_(ladekabel|charger_connected)$/],
   ["mileage", /^sensor\..*_(kilometerstand|mileage|odometer)$/],
   ["inspDays", /^sensor\..*_(nachste_inspektion|service_inspection)$/],
   ["inspKm", /^sensor\..*_(nachste_inspektion_2|service_inspection_distance)$/],
@@ -88,8 +89,29 @@ const STELLANTIS_SLOTS = [
   ["trunk", "binary_sensor", ["door_trunk"]],
   ["tracker", "device_tracker", ["vehicle"]],
 ];
+// Kia and Hyundai from Hyundai-Kia-Connect/kia_uvo (#49). Checked against its source (sensor.py, binary_sensor.py,
+// device_tracker.py): the drive battery is "ev_battery_percentage", the 12 V one "car_battery_percentage" (never
+// the car's charge level), the plug "ev_battery_is_plugged_in", charging "ev_battery_is_charging", the place "location".
+const KIA = "kia_uvo";
+const KIA_SLOTS = [
+  ["battery", "sensor", ["ev_battery_percentage"]],
+  ["fuel", "sensor", ["fuel_level"]],
+  ["range", "sensor", ["total_driving_range"]],
+  ["erange", "sensor", ["ev_driving_range"]],
+  ["frange", "sensor", ["fuel_driving_range"]],
+  ["charging", "binary_sensor", ["ev_battery_is_charging"]],
+  ["cable", "binary_sensor", ["ev_battery_is_plugged_in"]],
+  ["chargeLeft", "sensor", ["ev_estimated_current_charge_duration"]],
+  ["mileage", "sensor", ["odometer"]],
+  ["outside", "sensor", ["air_temperature"]],
+  ["updated", "sensor", ["last_updated_at"]],
+  ["trunk", "binary_sensor", ["trunk_is_open"]],
+  ["bonnet", "binary_sensor", ["hood_is_open"]],
+  ["tracker", "device_tracker", ["location"]],
+];
+const KIA_12V = "car_battery_percentage";
 /** Integrations whose cars are read by translation_key, which never changes with the language. */
-const KNOWN = { [VW]: VW_SLOTS, [STELLANTIS]: STELLANTIS_SLOTS };
+const KNOWN = { [VW]: VW_SLOTS, [STELLANTIS]: STELLANTIS_SLOTS, [KIA]: KIA_SLOTS };
 
 /**
  * Minutes until the battery is full, or null (see chargeLeftMin). Volkswagen sends 65535 when it does
@@ -140,6 +162,8 @@ export function carSlots(hass, dev) {
     if (out.erange && !out.frange) out.range = out.erange;
     else if (out.frange && !out.erange) out.range = out.frange;
   }
+  // The 12 V battery of a Kia or Hyundai (it ends in _battery_level too) is never the car's charge level.
+  if (platform === KIA && base.battery && hass.entities?.[base.battery]?.translation_key === KIA_12V) delete base.battery;
   for (const [k, v] of Object.entries(base)) if (!out[k]) out[k] = v;
   return out;
 }
@@ -150,8 +174,8 @@ export function carSlots(hass, dev) {
  */
 export function cableIn(hass, id) {
   const v = String(hass.states[id]?.state ?? "").trim().toLowerCase();
-  if (v === "on" || v === "connected") return true;
-  if (v === "off" || v === "disconnected") return false;
+  if (v === "on" || v === "connected" || v === "true") return true;
+  if (v === "off" || v === "disconnected" || v === "false") return false;
   return null;
 }
 

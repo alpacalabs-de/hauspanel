@@ -7,7 +7,18 @@ import { meterSensors, watts, formatWatts, deviceName } from "./usage.js";
 import { t } from "./i18n.js";
 import { switchLights } from "./switching.js";
 
-const roomOf = (ctx, id) => ctx.model.areaById.get(ctx.model.areaOf[id])?.name || "";
+/**
+ * The room of an entity: its own area, else the area of its device (#87: a diagnostic battery sensor is not in
+ * the model, its device has the room).
+ */
+export function roomOf(ctx, id) {
+  const own = ctx.model?.areaById?.get(ctx.model?.areaOf?.[id])?.name;
+  if (own) return own;
+  const hass = ctx.hass;
+  const reg = hass?.entities?.[id];
+  const areaId = reg?.area_id || hass?.devices?.[reg?.device_id]?.area_id;
+  return (areaId && (ctx.model?.areaById?.get(areaId)?.name || hass?.areas?.[areaId]?.name)) || "";
+}
 
 /** One line: icon, name and room, something on the right; a tap opens the device. */
 function listRow(ctx, id, right) {
@@ -59,11 +70,11 @@ export function openLightSheet(ctx, lights) {
 }
 
 /** Every thermostat: room, temperature now and target; the ones heating first. */
-export function openClimateSheet(ctx, climates) {
+export function openClimateSheet(ctx, climates, { title = null } = {}) {
   const heats = (hass, id) => ["heating", "preheating"].includes(hass.states[id]?.attributes.hvac_action);
   const cools = (hass, id) => hass.states[id]?.attributes.hvac_action === "cooling";
   const ids = [...climates].sort((a, b) => (heats(ctx.hass, b) - heats(ctx.hass, a)) || roomOf(ctx, a).localeCompare(roomOf(ctx, b)));
-  const sheet = openSheet(ctx, { title: t("climate"), cls: "qsheet" });
+  const sheet = openSheet(ctx, { title: title || t("climate"), cls: "qsheet" });
   const sub = h("div", { class: "hp-sheet-sub" });
   sheet.el.querySelector(".hp-sheet-titles").append(sub);
   const rows = ids.map((id) => {

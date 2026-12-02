@@ -87,3 +87,10 @@ test("room popup → Customise: sorting the shown devices keeps separators and m
   assert.deepEqual(mergeOrder(all, sortable, sortable), all);
   assert.deepEqual(mergeOrder(all, sortable, ["light.b", "sep:1"]), ["light.b", "sep:1", "light.a", "app:washer", "switch.c"]);
 });
+
+test("climate overview: a room with several thermostats lists them, one opens it, none shows the sensor", async () => {
+  const { roomClimateTap } = await import(LIB + "overviews.js");
+  assert.equal(roomClimateTap(["climate.a", "climate.b"]), "list");
+  assert.equal(roomClimateTap(["climate.a"]), "one");
+  assert.equal(roomClimateTap([]), "temp");
+});
