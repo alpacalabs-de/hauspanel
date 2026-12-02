@@ -3,7 +3,7 @@
 // and Settings → Look can switch back to the classic popups altogether.
 import { ruleOff } from "./rules.js";
 import { h, icon, domainOf, slider, toggleSwitch, entityName, formatTime } from "./util.js";
-import { isOn, hideMatcher, roomClimate } from "./model.js";
+import { isOn, hideMatcher, roomClimate, shownAreas } from "./model.js";
 import { openSheet } from "./dialogs.js";
 import { hazardInfo, entityIcon } from "./domains.js";
 import { snapshotUrl } from "./camera.js";
@@ -561,7 +561,9 @@ export function openClimateOverview(ctx, climates, openClassic) {
   const hass = ctx.hass;
   const sheet = openSheet(ctx, { title: t("climate"), subtitle: "", cls: "appliance ov-clim", actions: listButton(() => { sheet.close(); openClassic(); }) });
   const climOf = (a) => climates.filter((id) => ctx.model.areaOf[id] === a.id);
-  const rooms = ctx.model.areas.filter((a) => !isOutside(a) && (a.temperature || climOf(a).length));
+  // Rooms hidden in the room list stay out (#88), like everywhere else rooms are shown.
+  const areas = shownAreas(ctx.model, ctx.settings?.s);
+  const rooms = areas.filter((a) => !isOutside(a) && (a.temperature || climOf(a).length));
   const readT = (hs, a) => {
     let v = Number(hs.states[a.temperature]?.state);
     const cl = roomClimate(hs, climOf(a), ctx.settings.s.roomClimate?.[a.id]);
@@ -569,7 +571,7 @@ export function openClimateOverview(ctx, climates, openClassic) {
     return Number.isFinite(v) && v > -20 && v < 50 ? v : null;
   };
   const heating = (hs, a) => climOf(a).some((id) => ["heating", "preheating"].includes(hs.states[id]?.attributes.hvac_action));
-  const outdoor = ctx.model.areas.filter((a) => isOutside(a) && a.temperature).map((a) => a.temperature)[0]
+  const outdoor = areas.filter((a) => isOutside(a) && a.temperature).map((a) => a.temperature)[0]
     || Object.keys(hass.states).find((id) => /aussentemperatur|outdoor_temp|outside_temp/i.test(id) && hass.states[id].attributes.device_class === "temperature");
 
   const hr = hero("warm");

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.29.1
+
+- **Leaving home and weather heads-up**: Tankerkönig and NINA status sensors no longer count as open windows or doors, and the rain, storm and frost heads-up leaves out what is hidden under *Settings → Hiding*.
+- **Christmas welcome window**: "Not now" closes it for everyone, also when changes are locked to admins.
+- **Climate overview**: rooms you have hidden no longer show up in the climate overview or count in the Climate chip's temperature range.
+- **Replace soon** (*maintenance popup*): a sensor whose name merely contains "ink", like Starlink, is no longer taken for an ink cartridge.
+- **Lock changes** (*Settings → System*): the lock always comes from the shared settings, so it also holds for people with their own settings, and only admins can change it. With "Admins only", the menu button for Home Assistant's sidebar is hidden for everyone else.
+
 ## 1.29.0
 
 - **Photos in the screensaver**: HEIC photos from Immich show up now. Immich hands out its own rendered picture for them, so only HEIC files from other sources are skipped.

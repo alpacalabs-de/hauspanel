@@ -437,3 +437,50 @@ class PerUserTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LockTest(unittest.TestCase):
+    """Lock changes (#91): always the shared one, never in a personal copy, only admins change it."""
+
+    def lock_setup(self, personal=None):
+        hass, ps, shared = setup(personal=personal)
+        shared.data.update({"editLock": "admins"})
+        return hass, ps, shared
+
+    def test_a_personal_copy_gets_the_shared_lock_and_never_keeps_its_own(self):
+        hass, ps, shared = self.lock_setup(personal={"look": {}, "editLock": "off"})
+        conn = FakeConnection(admin=False)
+        got = run(hp.ws_settings_get, hass, conn, {})
+        self.assertEqual(got["settings"]["editLock"], "admins")
+        run(hp.ws_settings_save, hass, conn, {"settings": {"look": {"accent": "teal"}, "editLock": "off", "editPin": "x"}})
+        own = ps.personal[(hp.PANEL_URL, "u1")]
+        self.assertNotIn("editLock", own.data)
+        self.assertNotIn("editPin", own.data)
+        self.assertEqual(shared.data["editLock"], "admins")
+        self.assertNotIn("editPin", shared.data)
+
+    def test_a_non_admin_cannot_change_the_shared_lock(self):
+        hass, ps, shared = self.lock_setup()
+        run(hp.ws_settings_save, hass, FakeConnection(admin=False), {"settings": {"look": {}, "editLock": "off"}})
+        self.assertEqual(shared.data["editLock"], "admins")
+
+    def test_an_admin_changes_it_also_from_a_personal_copy(self):
+        hass, ps, shared = self.lock_setup(personal={"look": {}})
+        run(hp.ws_settings_save, hass, FakeConnection(admin=True), {"settings": {"look": {}, "editLock": "pin", "editPin": "h"}})
+        self.assertEqual((shared.data["editLock"], shared.data["editPin"]), ("pin", "h"))
+        self.assertNotIn("editLock", ps.personal[(hp.PANEL_URL, "u1")].data)
+        # Shared screen: the admin switches it off.
+        hass, ps, shared = self.lock_setup()
+        run(hp.ws_settings_save, hass, FakeConnection(admin=True), {"settings": {"look": {}, "editLock": "off"}})
+        self.assertEqual(shared.data["editLock"], "off")
+
+    def test_switching_to_own_settings_leaves_the_lock_behind(self):
+        hass, ps, shared = self.lock_setup()
+        orig = hp.SettingsStore
+        hp.SettingsStore = lambda hass, panel, user_id=None: FakeStore({}, user_id)
+        try:
+            got = run(hp.ws_settings_personal, hass, FakeConnection(admin=False), {"enabled": True})
+        finally:
+            hp.SettingsStore = orig
+        self.assertNotIn("editLock", ps.personal[(hp.PANEL_URL, "u1")].data)
+        self.assertEqual(got["settings"]["editLock"], "admins")

@@ -8,7 +8,7 @@ import { openSheet, addDialog } from "./dialogs.js";
 import { t } from "./i18n.js";
 import { ring, stat, btn } from "./popkit.js";
 import { switchMany } from "./switching.js";
-import { guarded } from "./editlock.js";
+import { guarded, lockMode } from "./editlock.js";
 
 /** Only things that switch: lights and switches (plugs, relays). */
 export const XMAS_DOMAINS = ["light", "switch"];
@@ -455,12 +455,16 @@ export function openXmasIntro(ctx) {
   const decide = (v) => ctx.settings.update((x) => { x.xmas = { ...xmasPrefs(x), on: v }; });
   yes.addEventListener("click", () => {
     if (on) { sheet.close(); openChristmas(ctx); return; }
+    // Changes locked to admins (#82): say so, and the window still goes away (it is marked as seen on close).
+    if (lockMode(ctx.settings.s) === "admins" && !ctx.hass?.user?.is_admin) {
+      ctx.toast(t("lock_admins_only"));
+      sheet.close();
+      return;
+    }
     guarded(ctx, () => { decide(true); sheet.close(); ctx.rerender?.(); openChristmas(ctx); });
   });
-  no.addEventListener("click", () => {
-    if (on) { sheet.close(); return; }
-    guarded(ctx, () => { decide(false); sheet.close(); });
-  });
+  // "Not now" changes nothing (off is the default), so it closes for everyone, lock or not.
+  no.addEventListener("click", () => sheet.close());
 
   sheet.body.append(hero,
     step(1, "mdi:string-lights", t("xm_intro_what"), t("xm_intro_what_text")),

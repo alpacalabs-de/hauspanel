@@ -3,6 +3,7 @@ import { h, icon, formatTime, formatDate, formatNumber, sameDay } from "./util.j
 import { WEATHER_ICONS } from "./domains.js";
 import { openSheet } from "./dialogs.js";
 import { t } from "./i18n.js";
+import { hideMatcher, isWarningPlatform } from "./model.js";
 
 function meteoCondition(code, isDay = true) {
   if (code === 0) return isDay ? "sunny" : "clear-night";
@@ -419,10 +420,16 @@ function stat(ic, label, value) {
   return h("div", { class: "hp-wx-stat" }, icon(ic), h("div", {}, h("small", {}, label), h("b", {}, value)));
 }
 
-/** Windows (and other openings that are not doors) that are open now. */
-export function openWindows(hass) {
+/**
+ * Windows (and other openings that are not doors) that are open now. Left out: status sensors of warning
+ * or fuel station integrations (NINA, Tankerkönig), what is hidden in Home Assistant, and what a rule under
+ * Settings → Hiding matches (`hide`).
+ */
+export function openWindows(hass, hide) {
+  const hidden = hideMatcher(hass, hide);
   return Object.keys(hass.states).filter((id) => id.startsWith("binary_sensor.") && hass.states[id].state === "on"
-    && ["window", "opening"].includes(hass.states[id].attributes.device_class));
+    && ["window", "opening"].includes(hass.states[id].attributes.device_class)
+    && !isWarningPlatform(hass, id) && !hass.entities?.[id]?.hidden && !hidden(id));
 }
 
 /**
@@ -431,7 +438,7 @@ export function openWindows(hass) {
  */
 export function weatherWarning(ctx, { hours = 12 } = {}) {
   const hass = ctx.hass;
-  const open = openWindows(hass);
+  const open = openWindows(hass, ctx.settings?.s?.hide);
   if (!open.length) return null;
   const now = Date.now();
   const next = (ctx.weather?.hourly || []).filter((x) => {

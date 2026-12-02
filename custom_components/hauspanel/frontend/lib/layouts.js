@@ -3,7 +3,7 @@ import { isLinkKey, linkOf, linkTile, linkList, linkSub, createLink } from "./li
 import { fuelStations, fuelPrefs, fuelChipText, openFuel } from "./fuel.js";
 import { ruleOff } from "./rules.js";
 import { h, icon, formatNumber, formatTime, formatDate, bindTapHold, domainOf, entityName, isUnavailable, memo } from "./util.js";
-import { isOn, roomPresence, roomHasContent, dedupeGroups, countedLights, trackedOf, roomClimateTemp, cardPicture } from "./model.js";
+import { isOn, roomPresence, roomHasContent, dedupeGroups, countedLights, trackedOf, roomClimateTemp, cardPicture, shownAreas } from "./model.js";
 import { createTile, createSeparator, createScenePill } from "./tile.js";
 import { MEDIA, entityIcon, stateText, isShade } from "./domains.js";
 import { sortable } from "./drag.js";
@@ -245,7 +245,7 @@ export function homeCats(ctx) {
     }
     if (climate) {
       const heating = climates.filter((id) => ["heating", "preheating"].includes(hass.states[id]?.attributes.hvac_action)).length;
-      const temps = m.areas.map((a) => roomTempNum(hass, a, ctx.settings.s.roomClimate?.[a.id])).filter((v) => v != null && v > -25 && v < 60);
+      const temps = shownAreas(m, ctx.settings.s).map((a) => roomTempNum(hass, a, ctx.settings.s.roomClimate?.[a.id])).filter((v) => v != null && v > -25 && v < 60);
       const range = temps.length ? `${formatNumber(hass, Math.min(...temps), 0)}–${formatNumber(hass, Math.max(...temps), 0)}°` : "";
       climate.val.textContent = heating ? t("n_heating", { n: heating }) : range;
       climate.classList.toggle("active", heating > 0);

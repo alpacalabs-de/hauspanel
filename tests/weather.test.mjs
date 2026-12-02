@@ -119,3 +119,22 @@ test("moon: the shape, lit on the right while waxing, on the left while waning",
   assert.match(moonPath(0.15), /A20 20 0 0 1 20 40A[\d.]+ 20 0 0 0 20 0Z$/); // waxing crescent: right, edge bulges right
   assert.match(moonPath(0.65), /A20 20 0 0 0 20 40A[\d.]+ 20 0 0 0 20 0Z$/); // waning gibbous: left, edge bulges right
 });
+
+test("the weather heads-up leaves out fuel stations, NINA and hidden windows (#81)", () => {
+  const hass = fakeHass({
+    states: {
+      "binary_sensor.kitchen_window": { state: "on", attributes: { device_class: "window" } },
+      "binary_sensor.cellar_window": { state: "on", attributes: { device_class: "window" } },
+      "binary_sensor.attic_window": { state: "on", attributes: { device_class: "window" } },
+      "binary_sensor.aral_status": { state: "on", attributes: { device_class: "opening" } },
+      "binary_sensor.nina_1": { state: "on", attributes: { device_class: "opening" } },
+    },
+    entities: {
+      "binary_sensor.aral_status": { platform: "tankerkoenig" },
+      "binary_sensor.nina_1": { platform: "nina" },
+      "binary_sensor.attic_window": { platform: "zha", hidden: true },
+    },
+  });
+  assert.deepEqual(openWindows(hass).sort(), ["binary_sensor.cellar_window", "binary_sensor.kitchen_window"]);
+  assert.deepEqual(openWindows(hass, { entities: ["binary_sensor.cellar_window"] }), ["binary_sensor.kitchen_window"]);
+});

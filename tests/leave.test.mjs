@@ -172,3 +172,16 @@ test("a player without TURN_OFF is only paused, and one that can't do that eithe
   assert.equal(canTurnOff({ attributes: { supported_features: 131072 } }), false);
   assert.equal(canPause(undefined), false);
 });
+
+test("a fuel station's or NINA's status sensor is no open window or door; a real window stays (#81)", () => {
+  const hass = house();
+  const add = (id, dc, platform) => {
+    hass.states[id] = { entity_id: id, state: "on", attributes: { device_class: dc } };
+    hass.entities[id] = { entity_id: id, area_id: "living", platform };
+  };
+  add("binary_sensor.aral_status", "opening", "tankerkoenig");
+  add("binary_sensor.nina_warning_1", "opening", "nina");
+  add("binary_sensor.living_window", "window", "zha");
+  const it = leaveItems(leaveCtx(hass), hass);
+  assert.deepEqual(it.open, ["binary_sensor.living_window"]);
+});

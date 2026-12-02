@@ -762,6 +762,8 @@ class HausPanelElement extends HTMLElement {
    */
   menuButton(cls = "") {
     if (!(this.narrow || this.settings.device.hideSidebar)) return null;
+    // With changes locked to admins, everybody else can't open Home Assistant's sidebar to switch dashboards (#91).
+    if (!showChangeButtons(this)) return null;
     return h("button", { class: `hp-icon-btn ${cls}`, "aria-label": t("menu"), onclick: () => fireHass(this, "hass-toggle-menu", { open: true }) }, icon("mdi:menu"));
   }
 
@@ -794,9 +796,7 @@ class HausPanelElement extends HTMLElement {
     const s = this.settings.s;
     const hdr = this._header;
     hdr.replaceChildren();
-    const menu = (this.narrow || this.settings.device.hideSidebar)
-      ? h("button", { class: "hp-icon-btn", "aria-label": t("menu"), onclick: () => fireHass(this, "hass-toggle-menu", { open: true }) }, icon("mdi:menu"))
-      : null;
+    const menu = this.menuButton();
     this._clock = h("div", { class: "hp-clock" });
     this._date = s.header.date ? h("div", { class: "hp-date" }) : null;
     this._weatherPill = s.header.weather ? this._weatherEl() : null;
@@ -816,7 +816,7 @@ class HausPanelElement extends HTMLElement {
     const room = this.phoneRoom && this.roomList().find((a) => a.id === this.phoneRoom);
     const left = room
       ? h("button", { class: "hp-ph-back", "aria-label": t("back"), onclick: () => this.back() }, icon("mdi:chevron-left"), h("span", {}, this.tabLabel(this.tab)))
-      : h("button", { class: "hp-icon-btn", "aria-label": t("menu"), onclick: () => fireHass(this, "hass-toggle-menu", { open: true }) }, icon("mdi:menu"));
+      : showChangeButtons(this) ? h("button", { class: "hp-icon-btn", "aria-label": t("menu"), onclick: () => fireHass(this, "hass-toggle-menu", { open: true }) }, icon("mdi:menu")) : h("span", {});
     this._weatherPill = s.header.weather ? this._weatherEl() : null;
     const edit = h("button", { class: `hp-icon-btn hp-ph-edit ${this.editing ? "on" : ""}`, "aria-label": this.editing ? t("done") : t("edit"),
       onclick: () => this.toggleEdit() }, icon(this.editing ? "mdi:check" : "mdi:pencil-outline"));

@@ -69,3 +69,16 @@ test("a tidy house has no hints", () => {
   });
   assert.deepEqual(setupHints({ hass, model: buildModel(hass, {}) }), []);
 });
+
+test("a name that merely contains 'ink', like Starlink, is no ink cartridge (#89)", () => {
+  const hass = fakeHass({ states: {
+    "sensor.starlink_ping_drop_rate": { state: "0", attributes: { unit_of_measurement: "%", friendly_name: "Starlink Ping drop rate" } },
+    "sensor.printer_ink_black": { state: "3", attributes: { unit_of_measurement: "%", friendly_name: "Printer Ink black" } },
+    "sensor.hp_officejet": { state: "6", attributes: { unit_of_measurement: "%", friendly_name: "OfficeJet Ink cyan" } },
+    "sensor.robot_mop_left": { state: "5", attributes: { unit_of_measurement: "%" } },
+    "sensor.moped_battery_health": { state: "7", attributes: { unit_of_measurement: "%" } },
+    "sensor.drinking_water_level": { state: "2", attributes: { unit_of_measurement: "%" } },
+  } });
+  const { consumables } = quietAndWorn(hass, { now: NOW });
+  assert.deepEqual(consumables.map((x) => x.id).sort(), ["sensor.hp_officejet", "sensor.printer_ink_black", "sensor.robot_mop_left"]);
+});

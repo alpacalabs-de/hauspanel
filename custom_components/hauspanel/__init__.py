@@ -302,7 +302,10 @@ RULES_ALL_KEY = "adminRulesAll"
 # Own rules of single people for all panels (A97): only admins get the whole map, to edit it. Everybody else gets
 # their own set as `adminRulesAll` in place of the default, and never sees anyone else's.
 RULES_USERS_KEY = "adminRulesUsers"
-NOT_KEPT = (RULES_KEY, RULES_ALL_KEY, RULES_USERS_KEY)
+# "Lock changes" (Settings → System, #91): like the rules, it always comes from the panel's shared settings, so it
+# also holds for someone with their own copy, a copy never keeps it, and only admins can change it.
+LOCK_KEYS = ("editLock", "editPin")
+NOT_KEPT = (RULES_KEY, RULES_ALL_KEY, RULES_USERS_KEY, *LOCK_KEYS)
 
 
 def tidy_users(users: Any) -> dict[str, Any]:
@@ -322,6 +325,9 @@ def with_rules(
     out = {k: v for k, v in data.items() if k not in NOT_KEPT}
     if shared.get(RULES_KEY) is not None:
         out[RULES_KEY] = copy.deepcopy(shared[RULES_KEY])
+    for key in LOCK_KEYS:
+        if shared.get(key) is not None:
+            out[key] = copy.deepcopy(shared[key])
     if rules_all is not None:
         out[RULES_ALL_KEY] = copy.deepcopy(rules_all)
     if rules_users is not None:
@@ -341,6 +347,19 @@ def split_rules(
     data = {k: v for k, v in sent.items() if k != key}
     rules = sent.get(key) if is_admin and key in sent else shared.get(key)
     return data, copy.deepcopy(rules)
+
+
+def split_locks(sent: dict[str, Any], shared: dict[str, Any], is_admin: bool) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The settings without the lock, and the lock as it is to be stored: an admin's as sent, else the stored one."""
+    data = {k: v for k, v in sent.items() if k not in LOCK_KEYS}
+    locks = {key: copy.deepcopy(sent.get(key) if is_admin and key in sent else shared.get(key)) for key in LOCK_KEYS}
+    return data, locks
+
+
+def _put_locks(data: dict[str, Any], locks: dict[str, Any]) -> dict[str, Any]:
+    out = {k: v for k, v in data.items() if k not in LOCK_KEYS}
+    out.update({k: v for k, v in locks.items() if v is not None})
+    return out
 
 
 def _rules_all(ps: PanelSettings) -> Any:
@@ -426,12 +445,13 @@ async def ws_settings_save(
     if ps.rules is not None and (rules_all != ps.rules.rules or users != ps.rules.users):
         await ps.rules.async_save(rules_all, users)
         _rules_all_changed(hass, ps)
+    data, locks = split_locks(data, shared.data, connection.user.is_admin)
     if store is shared:
-        await store.async_save(_put_rules(data, rules))
+        await store.async_save(_put_locks(_put_rules(data, rules), locks))
     else:
-        # A personal copy never keeps the rules; an admin who changed them changes the shared ones.
-        if rules != shared.data.get(RULES_KEY):
-            await shared.async_save(_put_rules(shared.data, rules))
+        # A personal copy never keeps the rules or the lock; an admin who changed them changes the shared ones.
+        if rules != shared.data.get(RULES_KEY) or any(locks[k] != shared.data.get(k) for k in LOCK_KEYS):
+            await shared.async_save(_put_locks(_put_rules(shared.data, rules), locks))
         await store.async_save(data)
     connection.send_result(msg["id"], {"revision": store.revision})
 

@@ -1,7 +1,7 @@
 // "Leaving home": what is still open, on or playing, and one button that switches it all off and locks.
 // Before that, Home Assistant takes a snapshot (scene.create), so "Undo" puts lights and music back.
 import { h, icon, domainOf, entityName } from "./util.js";
-import { isOn, countedLights } from "./model.js";
+import { isOn, countedLights, isWarningPlatform } from "./model.js";
 import { openSheet, addDialog } from "./dialogs.js";
 import { entityIcon, stateText } from "./domains.js";
 import { sortable } from "./drag.js";
@@ -67,7 +67,7 @@ export function leaveItems(ctx, hass) {
   // A picked player belongs to its own group, not to the music as well.
   const media = all.filter((id) => keep(id) && !isExtra.has(id) && domainOf(id) === "media_player" && hass.states[id].state === "playing" && !hass.entities?.[id]?.hidden);
   const open = all.filter((id) => keep(id) && domainOf(id) === "binary_sensor" && OPENINGS.includes(hass.states[id].attributes.device_class)
-    && hass.states[id].state === "on" && notCar(id) && inHouse(id) && !hass.entities?.[id]?.hidden);
+    && hass.states[id].state === "on" && notCar(id) && inHouse(id) && !hass.entities?.[id]?.hidden && !isWarningPlatform(hass, id));
   const locks = all.filter((id) => keep(id) && domainOf(id) === "lock" && hass.states[id].state === "unlocked" && notCar(id) && !/bediensperre|child|kindersicherung/i.test(id));
   const covers = all.filter((id) => keep(id) && domainOf(id) === "cover" && ["garage", "gate"].includes(hass.states[id].attributes.device_class) && hass.states[id].state === "open");
   const apps = runningAppliances(hass);

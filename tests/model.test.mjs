@@ -579,3 +579,11 @@ test("people in the header picked in HausPanel; empty means everyone, hidden one
   assert.deepEqual(visiblePersons(hass, 5, names.slice(1).map((n) => `person.${n}`)), ["person.ben", "person.carl", "person.dora", "person.emil", "person.fritz"]);
   assert.ok(HOUSE_KEYS.includes("headerPersons"));
 });
+
+test("rooms hidden in the room list stay out of the climate overview and chip (#88)", async () => {
+  const { shownAreas } = await import(LIB + "model.js");
+  const model = { areas: [{ id: "living" }, { id: "tech" }, { id: "garden" }] };
+  assert.deepEqual(shownAreas(model, { containers: { rooms: { hidden: ["tech"] } } }).map((a) => a.id), ["living", "garden"]);
+  assert.deepEqual(shownAreas(model, {}).map((a) => a.id), ["living", "tech", "garden"]);
+  assert.deepEqual(shownAreas(undefined, {}), []);
+});

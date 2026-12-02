@@ -163,7 +163,9 @@ export function maintenanceItems(ctx, hass, now = Date.now()) {
 const CHATTY = new Set(["temperature", "humidity", "battery", "illuminance", "pressure", "carbon_dioxide", "voltage"]);
 export const SILENT_HOURS = 48;
 /** Filters, brushes, mops, dust bags, water filters, toner and ink. */
-const WORN = /filter|brush|b(ü|ue)rste|mop|wischtuch|wischpad|dust_?bag|staubbeutel|toner|ink\b|tinte|cartridge|patrone|sensor_dirty|sensor_verschmutz/i;
+// "ink" and "mop" only as words of their own ("printer_ink_black", "Mop"), so Starlink or a moped are no consumable (#89).
+// No lookbehind (Safari 15): the letter before is matched instead.
+const WORN = /filter|brush|b(ü|ue)rste|(^|[^a-z])(ink|mop)(?![a-z])|wischtuch|wischpad|dust_?bag|staubbeutel|toner|tinte|cartridge|patrone|sensor_dirty|sensor_verschmutz/i;
 
 /**
  * Devices that went quiet (a chatty sensor with no news for SILENT_HOURS, though not unavailable) and

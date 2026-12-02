@@ -23,6 +23,15 @@ const SECURITY_BINARY = new Set(["door", "window", "garage_door", "opening", "lo
 // Warnings, and Tankerkönig's "station open" sensor (device class opening), are not doors or windows.
 const WARNING_PLATFORMS = new Set(["nina", "tankerkoenig"]);
 
+/** The areas that show as rooms: all of them except the ones hidden in the room list (container "rooms"). */
+export function shownAreas(model, s) {
+  const hidden = new Set(s?.containers?.rooms?.hidden || []);
+  return (model?.areas || []).filter((a) => !hidden.has(a.id));
+}
+
+/** Whether an entity comes from such a platform (from the registry, not the name): never a door, window or detector. */
+export const isWarningPlatform = (hass, id) => WARNING_PLATFORMS.has(hass?.entities?.[id]?.platform);
+
 /** "*" works as a wildcard; without one the text may appear anywhere. Case does not matter. */
 function patternTest(p) {
   const esc = p.trim().toLowerCase().replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
