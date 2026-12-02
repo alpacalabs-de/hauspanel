@@ -169,7 +169,7 @@ export default {
   bg_plum: "Plommon",
   bg_ember: "Glöd",
   follow_lights: "Följ lamporna",
-  follow_lights_hint: "Varmare bakgrund medan lamporna är tända.", weather_fx: "Vädereffekter", weather_fx_hint: "Lätt regn, snö eller en blixt då och då bakom instrumentpanelen, efter vädret. Inte i Lite-läget.",
+  follow_lights_hint: "Varmare bakgrund medan lamporna är tända.", theme: "Läge", theme_dark: "Mörkt", theme_light: "Ljust", theme_auto: "Som Home Assistant", theme_screen: "Den här skärmen", theme_hint: "”Som Home Assistant” följer dess ljusa eller mörka läge. Fönster, nattvy och skärmsläckare förblir mörka.", lit_style: "Kort när på", lit_fill: "Fyllning", lit_glow: "Glödande kant", card_light: "Ljusa", card_dark: "Mörka", weather_fx: "Vädereffekter", weather_fx_hint: "Lätt regn, snö eller en blixt då och då bakom instrumentpanelen, efter vädret. Inte i Lite-läget.",
   loading: "Laddar…",
   unavailable: "Otillgänglig",
   off: "Av",

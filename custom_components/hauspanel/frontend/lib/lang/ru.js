@@ -268,7 +268,7 @@ export default {
   bg_plum: "Слива",
   bg_ember: "Угольки",
   follow_lights: "Следовать за светом",
-  follow_lights_hint: "Более тёплый фон, когда включён свет.", weather_fx: "Погодные эффекты", weather_fx_hint: "Лёгкий дождь, снег или иногда вспышка за панелью, по погоде. Не в режиме Lite.",
+  follow_lights_hint: "Более тёплый фон, когда включён свет.", theme: "Режим", theme_dark: "Тёмный", theme_light: "Светлый", theme_auto: "Как в Home Assistant", theme_screen: "Этот экран", theme_hint: "«Как в Home Assistant» следует его светлому или тёмному режиму. Окна, ночной вид и заставка остаются тёмными.", lit_style: "Карточки при включении", lit_fill: "Заливка", lit_glow: "Светящийся край", card_light: "Светлые", card_dark: "Тёмные", weather_fx: "Погодные эффекты", weather_fx_hint: "Лёгкий дождь, снег или иногда вспышка за панелью, по погоде. Не в режиме Lite.",
   loading: "Загрузка…",
   unavailable: "Недоступно",
   off: "Выключено",

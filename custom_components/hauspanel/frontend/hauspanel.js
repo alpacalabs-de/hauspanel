@@ -1,4 +1,5 @@
 // HausPanel: a dashboard for Home Assistant that builds itself.
+import { isLight, litVars, LIGHT_BACKGROUNDS } from "./lib/look.js";
 import { weatherLayer, fxKind, fxOn } from "./lib/weatherfx.js";
 import { isLinkKey, linkOf, linkList, openLink } from "./lib/links.js";
 import { h, icon, formatTime, formatDate, fireHass, debounce, formatNumber, memoBox } from "./lib/util.js";
@@ -262,6 +263,10 @@ class HausPanelElement extends HTMLElement {
     this._updatePersons();
     this._weatherPill?.update();
     this._updateWeatherFx();
+    if (this.settings.device.theme === "auto" && this._hass?.themes?.darkMode !== this._lastDark) {
+      this._lastDark = this._hass?.themes?.darkMode;
+      this._applyLook();
+    }
   }
 
   /** Rain, snow or a storm behind the dashboard, when switched on under Look (#92). */
@@ -753,14 +758,17 @@ class HausPanelElement extends HTMLElement {
   _applyLook() {
     const look = this.settings.s.look;
     const r = this._rootEl.style;
-    r.setProperty("--hp-lit", CARD_COLORS[look.cardColor] || CARD_COLORS.snow);
-    r.setProperty("--hp-lit-text", "#1e2833");
-    r.setProperty("--hp-lit-sub", "rgba(30,40,51,.58)");
+    // Light or dark for this screen (A140); the glow edge or a fill for cards that are on (A139).
+    const light = isLight(this.settings.device.theme, this._hass?.themes?.darkMode);
+    const glow = look.litStyle === "glow";
+    this._rootEl.dataset.theme = light ? "light" : "dark";
+    this._rootEl.dataset.lit = glow ? "glow" : "fill";
+    for (const [k, v] of Object.entries(litVars({ cardColor: look.cardColor, light, glow, cardColors: CARD_COLORS }))) r.setProperty(k, v);
     r.setProperty("--hp-accent", ACCENTS[look.accent] || ACCENTS.sea);
     r.setProperty("--hp-radius", { square: "10px", soft: "18px", round: "26px" }[look.corners] || "18px");
     const bg = BACKGROUNDS[look.background] || BACKGROUNDS.slate;
-    this._bgBase.style.background = bg.base;
-    this._bgGlow.style.background = bg.glow;
+    this._bgBase.style.background = light ? LIGHT_BACKGROUNDS[look.background] || LIGHT_BACKGROUNDS.slate : bg.base;
+    this._bgGlow.style.background = light ? "none" : bg.glow;
     this._rootEl.dataset.frame = look.frame === false ? "0" : "1";
     this._rootEl.dataset.glass = look.glass === false ? "0" : "1";
   }

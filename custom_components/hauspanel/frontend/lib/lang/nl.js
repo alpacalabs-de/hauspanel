@@ -169,7 +169,7 @@ export default {
   bg_plum: "Pruim",
   bg_ember: "Gloed",
   follow_lights: "De lampen volgen",
-  follow_lights_hint: "Warmere achtergrond als de lampen aan zijn.", weather_fx: "Weereffecten", weather_fx_hint: "Lichte regen, sneeuw of af en toe een flits achter het dashboard, volgens het weer. Niet in Lite-modus.",
+  follow_lights_hint: "Warmere achtergrond als de lampen aan zijn.", theme: "Modus", theme_dark: "Donker", theme_light: "Licht", theme_auto: "Zoals Home Assistant", theme_screen: "Dit scherm", theme_hint: "„Zoals Home Assistant” volgt de lichte of donkere modus. Pop-ups, nachtweergave en schermbeveiliging blijven donker.", lit_style: "Kaarten als aan", lit_fill: "Vlak", lit_glow: "Gloeirand", card_light: "Licht", card_dark: "Donker", weather_fx: "Weereffecten", weather_fx_hint: "Lichte regen, sneeuw of af en toe een flits achter het dashboard, volgens het weer. Niet in Lite-modus.",
   loading: "Laden…",
   unavailable: "Niet beschikbaar",
   off: "Uit",

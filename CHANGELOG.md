@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.31.0
+
+- **Card colours** (*Settings → Look*): a second row of dark card colours, and *Cards when on: Fill or Glow edge*. With the glow edge, cards that are on stay glass and get an edge and a glow in the highlight colour.
+- **Light mode** (*Settings → Look → Mode*): the dashboard can be light, dark or follow Home Assistant's light or dark mode, set on each screen. Every background has a light counterpart. Popups, the settings, the night view, the screensaver and the camera full screen stay dark for now.
+
 ## 1.30.0
 
 - **Maintenance popup**: every entry shows its room, taken from the device when the sensor itself has none.

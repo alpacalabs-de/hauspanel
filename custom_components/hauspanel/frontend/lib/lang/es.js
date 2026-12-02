@@ -169,7 +169,7 @@ export default {
   bg_plum: "Ciruela",
   bg_ember: "Brasa",
   follow_lights: "Seguir las luces",
-  follow_lights_hint: "Fondo más cálido mientras haya luces encendidas.", weather_fx: "Efectos del tiempo", weather_fx_hint: "Lluvia suave, nieve o algún relámpago detrás del panel, según el tiempo. No en modo Lite.",
+  follow_lights_hint: "Fondo más cálido mientras haya luces encendidas.", theme: "Modo", theme_dark: "Oscuro", theme_light: "Claro", theme_auto: "Como Home Assistant", theme_screen: "Esta pantalla", theme_hint: "«Como Home Assistant» sigue su modo claro u oscuro. Las ventanas, la vista nocturna y el salvapantallas siguen oscuros.", lit_style: "Tarjetas encendidas", lit_fill: "Relleno", lit_glow: "Borde luminoso", card_light: "Claro", card_dark: "Oscuro", weather_fx: "Efectos del tiempo", weather_fx_hint: "Lluvia suave, nieve o algún relámpago detrás del panel, según el tiempo. No en modo Lite.",
   loading: "Cargando…",
   unavailable: "No disponible",
   off: "Apagado",

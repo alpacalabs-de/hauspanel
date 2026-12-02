@@ -49,3 +49,23 @@ test("sidebar per page: hidden on the picked tabs only; tabs in the sidebar off 
   assert.equal(sideShownOn({ hideOn: ["home"] }, undefined), false);
   assert.deepEqual([SIDE_DEFAULTS.tabs, SIDE_DEFAULTS.hideOn], [false, []]);
 });
+
+test("the look: light or dark per screen, and the colours of cards that are on (A139, A140)", async () => {
+  const { isLight, litVars, DARK_CARDS, LIGHT_BACKGROUNDS } = await import(LIB + "look.js");
+  const { BACKGROUNDS, CARD_COLORS } = await import(LIB + "settings.js");
+  assert.equal(isLight(undefined, false), false, "dark by default");
+  assert.equal(isLight("light", true), true);
+  assert.equal(isLight("auto", false), true);
+  assert.equal(isLight("auto", true), false);
+  assert.equal(isLight("auto", undefined), false);
+  // Today's look stays exactly as it was.
+  assert.deepEqual([litVars({ cardColor: "cream", cardColors: CARD_COLORS })["--hp-lit"], litVars({ cardColor: "cream", cardColors: CARD_COLORS })["--hp-lit-text"]], [CARD_COLORS.cream, "#1e2833"]);
+  // A dark card colour gets light text, the light mode a tint of the highlight colour.
+  assert.equal(litVars({ cardColor: "petrol" })["--hp-lit"], DARK_CARDS.petrol);
+  assert.equal(litVars({ cardColor: "petrol" })["--hp-lit-text"], "#f7efe9");
+  assert.match(litVars({ cardColor: "petrol", light: true })["--hp-lit"], /color-mix/);
+  assert.equal(litVars({ glow: true })["--hp-lit"], "var(--hp-glass)");
+  assert.deepEqual(Object.keys(LIGHT_BACKGROUNDS).sort(), Object.keys(BACKGROUNDS).sort(), "every background has a light one");
+  assert.equal(Object.keys(DARK_CARDS).length, 8);
+  for (const k of Object.keys(DARK_CARDS)) assert.ok(!CARD_COLORS[k], `${k} is not also a light card colour`);
+});

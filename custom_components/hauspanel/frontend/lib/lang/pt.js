@@ -169,7 +169,7 @@ export default {
   bg_plum: "Ameixa",
   bg_ember: "Brasa",
   follow_lights: "Seguir as luzes",
-  follow_lights_hint: "Fundo mais quente enquanto houver luzes ligadas.", weather_fx: "Efeitos do tempo", weather_fx_hint: "Chuva leve, neve ou um relâmpago de vez em quando atrás do painel, conforme o tempo. Não no modo Lite.",
+  follow_lights_hint: "Fundo mais quente enquanto houver luzes ligadas.", theme: "Modo", theme_dark: "Escuro", theme_light: "Claro", theme_auto: "Como o Home Assistant", theme_screen: "Este ecrã", theme_hint: "«Como o Home Assistant» segue o modo claro ou escuro. Janelas, vista noturna e proteção de ecrã ficam escuras.", lit_style: "Cartões ligados", lit_fill: "Preenchimento", lit_glow: "Contorno luminoso", card_light: "Claro", card_dark: "Escuro", weather_fx: "Efeitos do tempo", weather_fx_hint: "Chuva leve, neve ou um relâmpago de vez em quando atrás do painel, conforme o tempo. Não no modo Lite.",
   loading: "A carregar…",
   unavailable: "Indisponível",
   off: "Desligado",

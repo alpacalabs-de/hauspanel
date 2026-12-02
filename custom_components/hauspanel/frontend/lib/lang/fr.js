@@ -169,7 +169,7 @@ export default {
   bg_plum: "Prune",
   bg_ember: "Braise",
   follow_lights: "Suivre les lumières",
-  follow_lights_hint: "Arrière-plan plus chaud quand les lumières sont allumées.", weather_fx: "Effets météo", weather_fx_hint: "Pluie légère, neige ou un éclair de temps en temps derrière le tableau de bord, selon la météo. Pas en mode Lite.",
+  follow_lights_hint: "Arrière-plan plus chaud quand les lumières sont allumées.", theme: "Mode", theme_dark: "Sombre", theme_light: "Clair", theme_auto: "Comme Home Assistant", theme_screen: "Cet écran", theme_hint: "« Comme Home Assistant » suit son mode clair ou sombre. Les fenêtres, la vue de nuit et l'économiseur restent sombres.", lit_style: "Cartes allumées", lit_fill: "Remplissage", lit_glow: "Bord lumineux", card_light: "Clair", card_dark: "Sombre", weather_fx: "Effets météo", weather_fx_hint: "Pluie légère, neige ou un éclair de temps en temps derrière le tableau de bord, selon la météo. Pas en mode Lite.",
   loading: "Chargement…",
   unavailable: "Indisponible",
   off: "Éteint",

@@ -169,7 +169,7 @@ export default {
   bg_plum: "Prugna",
   bg_ember: "Brace",
   follow_lights: "Segui le luci",
-  follow_lights_hint: "Sfondo più caldo quando le luci sono accese.", weather_fx: "Effetti meteo", weather_fx_hint: "Pioggia leggera, neve o un lampo ogni tanto dietro la dashboard, secondo il meteo. Non in modalità Lite.",
+  follow_lights_hint: "Sfondo più caldo quando le luci sono accese.", theme: "Modalità", theme_dark: "Scuro", theme_light: "Chiaro", theme_auto: "Come Home Assistant", theme_screen: "Questo schermo", theme_hint: "«Come Home Assistant» segue la sua modalità chiara o scura. Popup, vista notturna e screensaver restano scuri.", lit_style: "Schede accese", lit_fill: "Riempimento", lit_glow: "Bordo luminoso", card_light: "Chiaro", card_dark: "Scuro", weather_fx: "Effetti meteo", weather_fx_hint: "Pioggia leggera, neve o un lampo ogni tanto dietro la dashboard, secondo il meteo. Non in modalità Lite.",
   loading: "Caricamento…",
   unavailable: "Non disponibile",
   off: "Spento",

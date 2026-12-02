@@ -25,6 +25,7 @@ import { PHOTO_EVERY, PHOTO_ORDERS, photoEvery, openPhotoPicker, photoPairsOn } 
 import { camModes, NIGHT_ENTITY_DOMAINS } from "./nightview.js";
 import { controlDevices } from "./camera.js";
 import { linkList, linkSub, linkTarget, createLink } from "./links.js";
+import { THEMES, DARK_CARDS } from "./look.js";
 import { fuelStations, fuelPrefs, FUEL_KINDS, FUEL_LABEL } from "./fuel.js";
 import { openDiagnostics } from "./diagnostics.js";
 import { lockMode, choosePin } from "./editlock.js";
@@ -607,8 +608,25 @@ export function openSettings(ctx) {
         h("div", { class: "hp-tile-top" }, h("div", { class: "hp-tile-icon" }, icon("mdi:lightbulb")), h("span", { class: "hp-badge", style: { position: "static" } }, "2")),
         h("div", { class: "hp-tile-text" }, h("div", { class: "hp-tile-name" }, t("preview_room")), h("div", { class: "hp-tile-state" }, "75 %")),
         h("div", { class: "hp-slider mini", style: { marginTop: "10px" } }, h("div", { class: "hp-slider-fill", style: { width: "75%" } }))));
-    add("look", section(t("look"), preview,
-      h("div", { class: "hp-set-title" }, t("card_color")), h("small", {}, t("card_color_hint")), swatches(CARD_COLORS, "cardColor"),
+    // Mode (A140): this screen only, dark, light or like Home Assistant.
+    const theme = THEMES.includes(dev.theme) ? dev.theme : "dark";
+    const themeSeg = h("div", { class: "hp-seg" }, THEMES.map((v) => {
+      const b = h("button", { class: theme === v ? "active" : "" }, t(`theme_${v}`));
+      b.addEventListener("click", () => { S.setDevice("theme", v); ctx._applyLook?.(); draw(); });
+      return b;
+    }));
+    // Cards that are on (A139): a fill in the card colour, or a glow edge in the highlight colour.
+    const glow = look.litStyle === "glow";
+    const litSeg = h("div", { class: "hp-seg" }, [["fill", t("lit_fill")], ["glow", t("lit_glow")]].map(([v, label]) => {
+      const b = h("button", { class: (glow ? "glow" : "fill") === v ? "active" : "" }, label);
+      b.addEventListener("click", () => { S.update((x) => { x.look.litStyle = v === "glow" ? "glow" : null; }); draw(); });
+      return b;
+    }));
+    add("look", section(t("look"), row(h("span", {}, t("theme"), " ", h("span", { class: "hp-set-own" }, t("theme_screen"))), themeSeg, t("theme_hint")), preview,
+      row(t("lit_style"), litSeg),
+      glow ? null : h("div", { class: "hp-set-title" }, t("card_color")), glow ? null : h("small", {}, t("card_color_hint")),
+      glow ? null : h("small", { class: "hp-set-sub" }, t("card_light")), glow ? null : swatches(CARD_COLORS, "cardColor"),
+      glow ? null : h("small", { class: "hp-set-sub" }, t("card_dark")), glow ? null : swatches(DARK_CARDS, "cardColor"),
       h("div", { class: "hp-set-title" }, t("accent_color")), h("small", {}, t("accent_color_hint")), swatches(ACCENTS, "accent")),
       section(t("background"), h("p", { class: "hp-muted small" }, t("background_hint")), bgs,
         row(t("follow_lights"), tog(["look", "followLights"], look.followLights !== false), t("follow_lights_hint")),

@@ -169,7 +169,7 @@ export default {
   bg_plum: "Śliwka",
   bg_ember: "Żar",
   follow_lights: "Podążaj za światłami",
-  follow_lights_hint: "Cieplejsze tło, gdy światła są włączone.", weather_fx: "Efekty pogodowe", weather_fx_hint: "Lekki deszcz, śnieg albo od czasu do czasu błysk za pulpitem, zależnie od pogody. Nie w trybie Lite.",
+  follow_lights_hint: "Cieplejsze tło, gdy światła są włączone.", theme: "Tryb", theme_dark: "Ciemny", theme_light: "Jasny", theme_auto: "Jak Home Assistant", theme_screen: "Ten ekran", theme_hint: "„Jak Home Assistant” podąża za jego trybem jasnym lub ciemnym. Okna, widok nocny i wygaszacz zostają ciemne.", lit_style: "Karty, gdy włączone", lit_fill: "Wypełnienie", lit_glow: "Świecąca krawędź", card_light: "Jasne", card_dark: "Ciemne", weather_fx: "Efekty pogodowe", weather_fx_hint: "Lekki deszcz, śnieg albo od czasu do czasu błysk za pulpitem, zależnie od pogody. Nie w trybie Lite.",
   loading: "Ładowanie…",
   unavailable: "Niedostępne",
   off: "Wyłączone",

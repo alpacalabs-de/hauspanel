@@ -259,7 +259,7 @@ export default {
   bg_plum: "Erik",
   bg_ember: "Kor",
   follow_lights: "Işıkları takip et",
-  follow_lights_hint: "Işıklar açıkken daha sıcak arka plan.", weather_fx: "Hava efektleri", weather_fx_hint: "Hava durumuna göre panonun arkasında hafif yağmur, kar veya ara sıra şimşek. Lite modunda değil.",
+  follow_lights_hint: "Işıklar açıkken daha sıcak arka plan.", theme: "Mod", theme_dark: "Koyu", theme_light: "Açık", theme_auto: "Home Assistant gibi", theme_screen: "Bu ekran", theme_hint: "“Home Assistant gibi” onun açık veya koyu modunu izler. Pencereler, gece görünümü ve ekran koruyucu koyu kalır.", lit_style: "Açıkken kartlar", lit_fill: "Dolgu", lit_glow: "Parlayan kenar", card_light: "Açık", card_dark: "Koyu", weather_fx: "Hava efektleri", weather_fx_hint: "Hava durumuna göre panonun arkasında hafif yağmur, kar veya ara sıra şimşek. Lite modunda değil.",
   loading: "Yükleniyor…",
   unavailable: "Kullanılamıyor",
   off: "Kapalı",
