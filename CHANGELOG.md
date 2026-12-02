@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.31.1
+
+- **Biggest consumers** (*energy page*): the list shows the first twelve, and *Show all* opens every device that used something in the period.
+
 ## 1.31.0
 
 - **Card colours** (*Settings → Look*): a second row of dark card colours, and *Cards when on: Fill or Glow edge*. With the glow edge, cards that are on stay glass and get an edge and a glow in the highlight colour.

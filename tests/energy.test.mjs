@@ -74,3 +74,13 @@ test("energy costs from Home Assistant's cost statistics; without them the curre
   assert.equal(avgPrice(5, 0), null);
   assert.equal(avgPrice(null, 10), null);
 });
+
+test("biggest consumers: twelve first, all of them once opened", async () => {
+  const { consumerRows, TOP_CONSUMERS } = await import(LIB + "energy.js");
+  const list = Array.from({ length: 15 }, (_, i) => ({ id: `sensor.d${i}`, kwh: 15 - i }));
+  assert.equal(TOP_CONSUMERS, 12);
+  assert.deepEqual([consumerRows(list).shown.length, consumerRows(list).more], [12, 3]);
+  assert.deepEqual([consumerRows(list, true).shown.length, consumerRows(list, true).more], [15, 0]);
+  assert.deepEqual([consumerRows(list.slice(0, 5)).shown.length, consumerRows(list.slice(0, 5)).more], [5, 0]);
+  assert.deepEqual(consumerRows(undefined), { shown: [], more: 0 });
+});

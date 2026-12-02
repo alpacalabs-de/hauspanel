@@ -393,11 +393,32 @@ function chart(ctx, data, range) {
   return h("div", { class: "hp-card hp-en-chart" }, h("div", { class: "hp-en-chart-head" }, legend, info), bars, waterRow, axis);
 }
 
+/** How many consumers show before "Show all". */
+export const TOP_CONSUMERS = 12;
+
+/** The consumers to list: the first TOP_CONSUMERS, or all of them once opened; `more` is how many are left out. */
+export function consumerRows(devices, all = false, limit = TOP_CONSUMERS) {
+  const list = devices || [];
+  const shown = all ? list : list.slice(0, limit);
+  return { shown, more: list.length - shown.length };
+}
+
 function consumers(ctx, data, mainPrice) {
   const { devices, cur } = data;
-  const top = devices.slice(0, 12);
+  // Opened stays open while the page is up, also through the refresh every few minutes.
+  const st = (ctx._energy ||= {});
+  const { shown: top, more } = consumerRows(devices, !!st.allConsumers);
   const max = Math.max(0.001, ...top.map((d) => d.kwh));
   const rest = notMeasured(cur.use, devices);
+  const toggleBtn = (n) => {
+    const b = h("button", { class: "hp-chip hp-en-more" }, icon(n > 0 ? "mdi:chevron-down" : "mdi:chevron-up"), n > 0 ? t("show_all_n", { n: devices.length }) : t("show_less"));
+    b.addEventListener("click", () => {
+      st.allConsumers = !st.allConsumers;
+      const box = b.closest(".hp-en-list");
+      box?.replaceWith(consumers(ctx, data, mainPrice));
+    });
+    return b;
+  };
   const rows = top.map((d) => {
     const live = h("small", { class: "hp-en-live" });
     const row = h("div", { class: "hp-en-row" },
@@ -414,6 +435,7 @@ function consumers(ctx, data, mainPrice) {
   return h("div", { class: "hp-card hp-en-list" },
     h("div", { class: "hp-label" }, icon("mdi:format-list-numbered"), t("top_consumers")),
     ...(rows.length ? rows : [h("div", { class: "hp-muted small" }, t("no_data"))]),
+    more > 0 || (st.allConsumers && devices.length > TOP_CONSUMERS) ? toggleBtn(more) : null,
     rest > 0.05 ? h("div", { class: "hp-en-rest" }, h("span", {}, t("not_measured")), h("span", {}, kwh(ctx, rest))) : null);
 }
 

@@ -1483,6 +1483,7 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-en-row-top .hp-en-live { min-width: 0; color: var(--hp-accent); }
 .hp-en-bar { height: 6px; border-radius: 3px; background: var(--hp-glass-2); overflow: hidden; }
 .hp-en-bar i { display: block; height: 100%; border-radius: 3px; background: var(--hp-accent); }
+.hp-en-more { align-self: flex-start; }
 .hp-en-rest { display: flex; justify-content: space-between; font-size: 13px; color: var(--hp-sub); padding-top: 4px; border-top: 1px solid var(--hp-border); }
 @container (max-width: 640px) {
   .hp-en-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
