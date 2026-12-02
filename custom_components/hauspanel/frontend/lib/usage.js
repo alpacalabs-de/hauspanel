@@ -6,6 +6,26 @@ import { t } from "./i18n.js";
 const ON_WATTS = 2; // a plug drawing more than this counts as "on"
 
 /** Power and energy sensors of the device an entity belongs to. */
+// The words that say what a sensor measures, not which channel it sits on. Taking them out of both
+// names leaves the part that has to match: "EM06P power 2" and "EM06P energy 2" both leave "em06p 2".
+const MEASURE = /(^|[^a-z0-9])(power|leistung|puissance|potencia|potenza|energy|energie|energia|consumption|verbrauch|consumo|usage|today|heute|daily|total|gesamt|kwh|wh)(?=$|[^a-z0-9])/gi;
+const stem = (s) => String(s || "").toLowerCase().replace(/^sensor\./, "").replace(MEASURE, " ").replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * The energy sensor belonging to this power sensor, or null. On a meter with several channels each
+ * channel has its own pair, and taking the first energy sensor on the device handed every channel
+ * the same one, so "today" showed another channel's kWh (#98). The partner is the one whose name
+ * matches once the measuring words are gone; meross_lan, where this was reported, hangs the channel
+ * number on the end ("..._power_2", "..._energy_2"), which no phase pattern catches.
+ */
+export function matchEnergy(hass, powerId, energyIds) {
+  if (energyIds.length < 2) return energyIds[0] || null;
+  const name = (id) => String(hass.states?.[id]?.attributes.friendly_name || "");
+  const want = new Set([stem(powerId), stem(name(powerId))].filter(Boolean));
+  const hits = energyIds.filter((id) => want.has(stem(id)) || want.has(stem(name(id))));
+  return hits.length === 1 ? hits[0] : null;
+}
+
 const PART = /phase|_l[123](_|\b)|\bl[123]\b|_[abc]_(power|energy|leistung)|channel_?\d|kanal_?\d|_ch\d/i;
 
 export function meterSensors(hass, entityId, idx) {
@@ -29,7 +49,14 @@ export function meterSensors(hass, entityId, idx) {
   // A meter with three phases or several channels: the total, not phase A.
   const best = (ids) => ids.find((id) => !PART.test(`${id} ${hass.states[id]?.attributes.friendly_name || ""}`)) || ids[0] || null;
   out.power ||= best(power[0]) || best(power[1]);
-  out.energy ||= best(energy[0]) || best(energy[1]);
+  if (!out.energy) {
+    const eIds = energy[0].concat(energy[1]);
+    const mate = matchEnergy(hass, out.power || entityId, eIds);
+    // Several power and several energy sensors on one device is a meter with channels. Without a
+    // clear partner there, no "today" at all beats another channel's number (#98).
+    const many = power[0].concat(power[1]).length > 1 && eIds.length > 1;
+    out.energy = mate || (many ? null : best(energy[0]) || best(energy[1]));
+  }
   return out;
 }
 

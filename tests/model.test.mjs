@@ -620,3 +620,27 @@ test("hidden by label: on the entity or its device, everywhere or only from secu
   assert.equal(hideMatcher(hass, all)("binary_sensor.front_door"), "");
   assert.ok(!buildModel(hass, all).all.includes("binary_sensor.bath_door"));
 });
+
+test("rooms hidden in the room list stay off Home, Other included (#88)", async () => {
+  const { homeRoomKeys, roomHidden } = await import(LIB + "model.js");
+  const full = (id) => ({ id, tiles: ["light.x"] });
+  const model = {
+    areas: [full("living"), full("tech"), { id: "empty", tiles: [] }],
+    unassigned: { tiles: ["light.y"] },
+  };
+  // Nothing hidden: every room with something in it, plus Other.
+  assert.deepEqual(homeRoomKeys(model, {}), ["room:living", "room:tech", "room:_other"]);
+  // A hidden room is gone from Home; the others stay.
+  assert.deepEqual(homeRoomKeys(model, { containers: { rooms: { hidden: ["tech"] } } }), ["room:living", "room:_other"]);
+  // Other hides by the same name, and hiding it leaves the rooms alone.
+  assert.deepEqual(homeRoomKeys(model, { containers: { rooms: { hidden: ["_other"] } } }), ["room:living", "room:tech"]);
+  assert.deepEqual(homeRoomKeys(model, { containers: { rooms: { hidden: ["living", "tech", "_other"] } } }), []);
+  // An empty room was never on Home and still is not.
+  assert.ok(!homeRoomKeys(model, {}).includes("room:empty"));
+  // Nothing unassigned: no Other card, hidden or not.
+  assert.deepEqual(homeRoomKeys({ areas: [full("living")], unassigned: { tiles: [] } }, {}), ["room:living"]);
+  assert.deepEqual(homeRoomKeys(undefined, {}), []);
+  assert.equal(roomHidden({ containers: { rooms: { hidden: ["tech"] } } }, "tech"), true);
+  assert.equal(roomHidden({ containers: { rooms: { hidden: ["tech"] } } }, "living"), false);
+  assert.equal(roomHidden(undefined, "tech"), false);
+});

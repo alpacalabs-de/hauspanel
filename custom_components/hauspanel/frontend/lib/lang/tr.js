@@ -1042,7 +1042,7 @@ export default {
   app_start_later: "Sonra başlat", app_start_at: "Başlama saati", app_finish_at: "Bitiş saati", app_starts_at: "{time} saatinde başlar", app_in_left: "{left} sonra",
   show_persons: "Kişiler", persons_pick_hint: "Üstte kimin görüneceği. Home Assistant'ta hiçbir şey değişmez.",
   wb_current: "Şarj akımı",
-  rp_power: "Üstte güç", rp_power_pick: "Güç sensörü seç", rp_power_change: "Değiştir", rp_power_none: "Güç sensörü yok", rp_power_add: "Başka sensör ekle", rp_power_hint: "Tüm oda için, örneğin sigortasındaki bir sayaç. Gücü ve bugünkü tüketim pencerenin üstünde görünür. Birden fazla sensör toplanır; bir sayaç ya da onun cihazlarını seçin, ikisini birden değil.",
+  rp_power: "Üstte güç", rp_energy_pick: "Bugün için enerji sensörü", rp_energy_none: "enerji sensörü yok", rp_energy_hint: "Bugünün kWh değeri bu sensörden gelir. Otomatik, aynı kanala ait olanı seçer; birden çok kanallı bir sayaçta bu her zaman açık değildir, o zaman buradan seçilir.", rp_power_pick: "Güç sensörü seç", rp_power_change: "Değiştir", rp_power_none: "Güç sensörü yok", rp_power_add: "Başka sensör ekle", rp_power_hint: "Tüm oda için, örneğin sigortasındaki bir sayaç. Gücü ve bugünkü tüketim pencerenin üstünde görünür. Birden fazla sensör toplanır; bir sayaç ya da onun cihazlarını seçin, ikisini birden değil.",
   parcels_mine: "Kargolar: yalnızca benimkiler", parcels_mine_hint: "Kargo çipi yalnızca senin kargolarını ve herkese ait olanları gösterir. Kullanıcına bağlı bir kişi gerekir.",
   weather_temp: "Sıcaklık", weather_temp_auto: "Hava durumundan", weather_temp_hint: "Başlıktaki, kenar çubuğundaki ve ekran koruyucudaki sıcaklık için dış mekan sensörü. Simge ve tahmin yine hava durumundan gelir.",
   hp_circuit: "Isıtma devresi", hp_spread: "Fark",

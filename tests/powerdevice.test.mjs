@@ -278,3 +278,93 @@ test("power per room: today only when every sensor has its energy sensor, a shar
   assert.equal(roomTodayKwh(hass, ids), 4.75);
   assert.equal(roomTodayKwh(hass, null), null);
 });
+
+
+// --- A142 (#98): a meter with several channels --------------------------------------------------
+// A Meross EM06P has six pairs on one device, and meross_lan hangs the channel number on the end
+// ("..._power_2"), which no phase pattern catches. Taking the first energy sensor handed every
+// channel the same one, so "today" was another channel's kWh.
+
+const { matchEnergy } = await import(LIB + "usage.js");
+const { energyForPower, energyCandidates } = await import(LIB + "powerdevice.js");
+
+function em06p({ channels = 3, energies = true } = {}) {
+  const hass = fakeHass({ areas: { office: { area_id: "office", name: "Office" } }, devices: { em: { id: "em", area_id: "office", name: "EM06P" } }, entities: {}, states: {} });
+  for (let i = 1; i <= channels; i++) {
+    const p = `sensor.em06p_power_${i}`;
+    hass.entities[p] = { entity_id: p, device_id: "em" };
+    hass.states[p] = { state: String(100 * i), attributes: { device_class: "power", unit_of_measurement: "W", friendly_name: `EM06P power ${i}` } };
+    if (!energies) continue;
+    const e = `sensor.em06p_energy_${i}`;
+    hass.entities[e] = { entity_id: e, device_id: "em" };
+    hass.states[e] = { state: String(i / 10), attributes: { device_class: "energy", unit_of_measurement: "kWh", friendly_name: `EM06P energy ${i}` } };
+  }
+  return hass;
+}
+
+test("A142: every channel of a multi-channel meter gets its own energy sensor (#98)", () => {
+  const hass = em06p();
+  for (let i = 1; i <= 3; i++) {
+    assert.equal(meterSensors(hass, `sensor.em06p_power_${i}`).energy, `sensor.em06p_energy_${i}`, `channel ${i}`);
+  }
+  // And the room adds them up as three different sensors, not three times the same one.
+  assert.deepEqual(roomEnergyIds(hass, ["sensor.em06p_power_1", "sensor.em06p_power_2", "sensor.em06p_power_3"]),
+    ["sensor.em06p_energy_1", "sensor.em06p_energy_2", "sensor.em06p_energy_3"]);
+});
+
+test("A142: no clear partner on a multi-channel meter means no today at all (#98)", () => {
+  const hass = em06p();
+  // Energy sensors that say nothing about their channel: better no number than the wrong one.
+  for (let i = 1; i <= 3; i++) {
+    delete hass.entities[`sensor.em06p_energy_${i}`];
+    delete hass.states[`sensor.em06p_energy_${i}`];
+  }
+  for (const n of ["a", "b"]) {
+    const e = `sensor.em06p_total_${n}`;
+    hass.entities[e] = { entity_id: e, device_id: "em" };
+    hass.states[e] = { state: "5", attributes: { device_class: "energy", unit_of_measurement: "kWh", friendly_name: `EM06P total ${n}` } };
+  }
+  assert.equal(meterSensors(hass, "sensor.em06p_power_1").energy, null);
+  assert.equal(roomEnergyIds(hass, ["sensor.em06p_power_1"]), null);
+});
+
+test("A142: a meter with one channel is unchanged (#98)", () => {
+  const one = em06p({ channels: 1 });
+  assert.equal(meterSensors(one, "sensor.em06p_power_1").energy, "sensor.em06p_energy_1");
+  // One power sensor and several energy sensors: still the first sensible one, as before.
+  const e = "sensor.em06p_energy_total";
+  one.entities[e] = { entity_id: e, device_id: "em" };
+  one.states[e] = { state: "9", attributes: { device_class: "energy", unit_of_measurement: "kWh", friendly_name: "EM06P energy total" } };
+  assert.ok(meterSensors(one, "sensor.em06p_power_1").energy, "one power sensor still gets a today");
+});
+
+test("A142: matchEnergy pairs by the name left once the measuring words are gone (#98)", () => {
+  const hass = em06p();
+  const three = ["sensor.em06p_energy_1", "sensor.em06p_energy_2", "sensor.em06p_energy_3"];
+  assert.equal(matchEnergy(hass, "sensor.em06p_power_2", three), "sensor.em06p_energy_2");
+  assert.equal(matchEnergy(hass, "sensor.em06p_power_9", three), null, "no channel 9");
+  assert.equal(matchEnergy(hass, "sensor.em06p_power_1", []), null);
+  assert.equal(matchEnergy(hass, "sensor.em06p_power_1", ["sensor.whatever"]), "sensor.whatever", "only one: that is the one");
+});
+
+test("A142: an energy sensor picked by hand beats the automatic pairing (#98)", () => {
+  const hass = em06p();
+  const s = { roomPowerEnergy: { "sensor.em06p_power_1": "sensor.em06p_energy_3" } };
+  assert.equal(energyForPower(hass, "sensor.em06p_power_1", s), "sensor.em06p_energy_3");
+  assert.equal(energyForPower(hass, "sensor.em06p_power_2", s), "sensor.em06p_energy_2", "the others stay automatic");
+  assert.deepEqual(roomEnergyIds(hass, ["sensor.em06p_power_1"], s), ["sensor.em06p_energy_3"]);
+  // A pick whose sensor is gone gives no today, rather than quietly falling back to another channel.
+  assert.equal(energyForPower(hass, "sensor.em06p_power_1", { roomPowerEnergy: { "sensor.em06p_power_1": "sensor.gone" } }), null);
+  assert.equal(energyForPower(hass, "sensor.em06p_power_1", undefined), "sensor.em06p_energy_1");
+  assert.ok(HOUSE_KEYS.includes("roomPowerEnergy"), "the pick is a house setting, so it is shared");
+});
+
+test("A142: the picker offers the sensors of the same device first (#98)", () => {
+  const hass = em06p();
+  const far = "sensor.elsewhere_energy";
+  hass.entities[far] = { entity_id: far, device_id: "other" };
+  hass.states[far] = { state: "1", attributes: { device_class: "energy", unit_of_measurement: "kWh" } };
+  const { here, other } = energyCandidates(hass, "sensor.em06p_power_1");
+  assert.deepEqual(here, ["sensor.em06p_energy_1", "sensor.em06p_energy_2", "sensor.em06p_energy_3"]);
+  assert.deepEqual(other, [far]);
+});

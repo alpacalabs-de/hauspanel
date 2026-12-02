@@ -229,10 +229,25 @@ export function roomWatts(hass, ids) {
  * The energy sensors behind these power sensors (each once, two sensors of one meter share it), or null when one of
  * them has none: then a sum for today would leave a part out, so the popup shows no today at all.
  */
-export function roomEnergyIds(hass, ids) {
+/** Energy sensors that could belong to this power sensor: the ones on its own device first. */
+export function energyCandidates(hass, powerId) {
+  const dev = hass.entities?.[powerId]?.device_id;
+  const all = Object.keys(hass.states || {}).filter((id) => id.startsWith("sensor.") && hass.states[id]?.attributes.device_class === "energy");
+  const here = dev ? all.filter((id) => hass.entities?.[id]?.device_id === dev) : [];
+  return { here, other: all.filter((id) => !here.includes(id)) };
+}
+
+/** The energy sensor for a room's power sensor: picked by hand if there is one, else worked out. */
+export function energyForPower(hass, id, s) {
+  const own = s?.roomPowerEnergy?.[id];
+  if (own) return hass.states?.[own] ? own : null;
+  return meterSensors(hass, id).energy;
+}
+
+export function roomEnergyIds(hass, ids, s) {
   const out = [];
   for (const id of ids) {
-    const e = meterSensors(hass, id).energy;
+    const e = energyForPower(hass, id, s);
     if (!e) return null;
     if (!out.includes(e)) out.push(e);
   }

@@ -8,7 +8,29 @@ const OPENER_COVERS = new Set(["gate", "garage"]);
 
 /** Doorbell event entities (device class doorbell). */
 export function doorbells(hass) {
-  return Object.keys(hass.states).filter((id) => id.startsWith("event.") && hass.states[id].attributes.device_class === "doorbell");
+  const out = Object.keys(hass.states).filter((id) => id.startsWith("event.") && hass.states[id].attributes.device_class === "doorbell");
+  // Reolink ships no event platform at all: on a doorbell its ring is the "visitor" binary sensor,
+  // which carries no device class either (checked against homeassistant/components/reolink, where
+  // the entity exists only where api.is_doorbell(ch) holds). So it is taken from the registry.
+  for (const e of Object.values(hass.entities || {})) {
+    if (e.platform !== "reolink" || e.translation_key !== "visitor" || e.disabled_by) continue;
+    if (hass.states[e.entity_id] && !out.includes(e.entity_id)) out.push(e.entity_id);
+  }
+  return out;
+}
+
+/**
+ * When this doorbell rang, as a timestamp, or null when this change was not a ring. An event entity
+ * carries the time of the ring as its state. A binary sensor only goes on and off, so the ring is
+ * the moment it went on — and going off again is no ring. Parsing "on" as a date gives NaN, which
+ * used to pass the "is it recent" test and rang at the all-clear too (#94).
+ */
+export function rangAt(id, st, prev) {
+  const state = st && st.state;
+  if (prev === undefined || state === prev || state === "unavailable" || state === "unknown") return null;
+  if (id.startsWith("binary_sensor.")) return state === "on" ? Date.parse(st.last_changed) || Date.now() : null;
+  const t = Date.parse(state);
+  return Number.isFinite(t) ? t : null;
 }
 
 const deviceOf = (hass, id) => hass.entities?.[id]?.device_id;
@@ -111,11 +133,12 @@ export function doorbellWatcher(ctx) {
   let open = null;
   return (hass) => {
     for (const id of doorbells(hass)) {
-      const s = hass.states[id].state;
+      const st = hass.states[id];
       const prev = seen.get(id);
-      seen.set(id, s);
-      if (prev === undefined || s === prev || s === "unavailable" || s === "unknown") continue;
-      if (!bellEnabled(ctx) || Math.abs(Date.now() - Date.parse(s)) > 60000) continue;
+      seen.set(id, st.state);
+      const at = rangAt(id, st, prev);
+      if (at == null) continue;
+      if (!bellEnabled(ctx) || Math.abs(Date.now() - at) > 60000) continue;
       if (open && ctx.sheets.has(open)) continue;
       open = ringNow(ctx, id);
     }

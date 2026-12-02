@@ -303,6 +303,21 @@ export function slider({ value, min = 0, max = 100, step = 1, vertical = false, 
   return track;
 }
 
+/**
+ * Is someone typing inside the panel right now? An on-screen keyboard sliding in or out resizes the
+ * window, and a redraw at that moment replaces the very field being typed in, so the focus and the
+ * keyboard go with it (#85). Checkboxes, radios and buttons are inputs too, but they take no
+ * keyboard, so they are not typing.
+ */
+export function typingIn(root) {
+  const el = root && root.activeElement;
+  if (!el) return false;
+  const tag = String(el.tagName || "").toLowerCase();
+  if (tag === "textarea") return true;
+  if (tag === "input") return !/^(button|checkbox|radio|submit|reset|range|color|file|image)$/i.test(el.type || "text");
+  return el.isContentEditable === true;
+}
+
 /** On/off switch. */
 export function toggleSwitch(on, onToggle) {
   const sw = h("button", { class: `hp-switch ${on ? "on" : ""}`, role: "switch", "aria-checked": String(!!on) }, h("span"));

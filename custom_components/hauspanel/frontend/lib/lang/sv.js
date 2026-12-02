@@ -1001,7 +1001,7 @@ export default {
   app_start_later: "Starta senare", app_start_at: "Starta kl.", app_finish_at: "Klar kl.", app_starts_at: "Startar kl. {time}", app_in_left: "om {left}",
   show_persons: "Personer", persons_pick_hint: "Vem som visas högst upp. I Home Assistant ändras inget.",
   wb_current: "Laddström",
-  rp_power: "Effekt överst", rp_power_pick: "Välj effektsensor", rp_power_change: "Ändra", rp_power_none: "Ingen effektsensor", rp_power_add: "Lägg till en sensor till", rp_power_hint: "För hela rummet, till exempel en mätare på dess säkring. Effekten och dagens förbrukning visas överst i fönstret. Flera sensorer räknas ihop, så välj en mätare eller dess apparater, inte båda.",
+  rp_power: "Effekt överst", rp_energy_pick: "Energisensor för idag", rp_energy_none: "ingen energisensor", rp_energy_hint: "Dagens kWh kommer från den här sensorn. Automatiskt väljs den som hör till samma kanal; på en mätare med flera kanaler är det inte alltid tydligt, då väljs den här.", rp_power_pick: "Välj effektsensor", rp_power_change: "Ändra", rp_power_none: "Ingen effektsensor", rp_power_add: "Lägg till en sensor till", rp_power_hint: "För hela rummet, till exempel en mätare på dess säkring. Effekten och dagens förbrukning visas överst i fönstret. Flera sensorer räknas ihop, så välj en mätare eller dess apparater, inte båda.",
   parcels_mine: "Paket: bara mina", parcels_mine_hint: "Paketchippet visar bara dina paket och de som är till alla. Kräver en person som är kopplad till din användare.",
   weather_temp: "Temperatur", weather_temp_auto: "Från vädret", weather_temp_hint: "En sensor ute för temperaturen i sidhuvudet, sidopanelen och skärmsläckaren. Ikon och prognos kommer fortfarande från vädret.",
   hp_circuit: "Värmekrets", hp_spread: "Temperaturdiff",

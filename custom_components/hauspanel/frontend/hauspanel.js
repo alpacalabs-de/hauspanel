@@ -2,7 +2,7 @@
 import { isLight, litVars, LIGHT_BACKGROUNDS } from "./lib/look.js";
 import { weatherLayer, fxKind, fxOn } from "./lib/weatherfx.js";
 import { isLinkKey, linkOf, linkList, openLink } from "./lib/links.js";
-import { h, icon, formatTime, formatDate, fireHass, debounce, formatNumber, memoBox } from "./lib/util.js";
+import { h, icon, formatTime, formatDate, fireHass, debounce, formatNumber, memoBox, typingIn } from "./lib/util.js";
 import { setHueGroups, buildModel, registrySignature, isOn, roomHasContent, visiblePersons, countedLights, securityLabelHidden } from "./lib/model.js";
 import { Settings } from "./lib/store.js";
 import { renderHome, renderRooms, renderPage, specialTiles, byHomeOrder } from "./lib/layouts.js";
@@ -217,8 +217,24 @@ class HausPanelElement extends HTMLElement {
     this._updateTimer = startUpdateCheck(this, this._rootEl);
     const activity = () => this._activity();
     for (const ev of ["pointerdown", "keydown", "wheel"]) this.shadowRoot.addEventListener(ev, activity, { capture: true });
-    this._resize = debounce(() => this.rerender(), 150);
+    this._resize = debounce(() => {
+      // A keyboard sliding in makes the window smaller. Redrawing then would replace the card
+      // and the field in it, which drops the focus and takes the keyboard down again (#85).
+      // Fitting is enough for now; the redraw is caught up once the field is done with.
+      if (typingIn(this.shadowRoot)) { this._redrawPending = true; this._fit(); return; }
+      this._redrawPending = false;
+      this.rerender();
+    }, 150);
     window.addEventListener("resize", this._resize);
+    // Leaving the field: catch up on the redraw that was skipped, once the keyboard is gone.
+    this.shadowRoot.addEventListener("focusout", () => {
+      if (!this._redrawPending) return;
+      setTimeout(() => {
+        if (!this._redrawPending || typingIn(this.shadowRoot)) return;
+        this._redrawPending = false;
+        this.rerender();
+      }, 300);
+    }, { capture: true });
     document.fonts?.ready.then(() => this._fit());
     // The panel can change size without a window resize (Home Assistant's sidebar or toolbar, the app's bars):
     // fit again then, or the energy page and the fitted grids keep the height of the first look.

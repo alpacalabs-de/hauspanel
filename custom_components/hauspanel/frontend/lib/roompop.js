@@ -13,7 +13,7 @@ import { deviceKeyTile, deviceKeyInfo, roomItems, machineParts } from "./layouts
 import { createTile, editToggle, editChip } from "./tile.js";
 import { withTimer, groupTimerText } from "./timers.js";
 import { switchLights } from "./switching.js";
-import { roomPowerIds, roomPowerWith, roomPowerCandidates, roomPowerText, roomEnergyIds, roomTodayKwh, powerDeviceOf } from "./powerdevice.js";
+import { roomPowerIds, roomPowerWith, roomPowerCandidates, roomPowerText, roomEnergyIds, roomTodayKwh, powerDeviceOf, energyCandidates, energyForPower } from "./powerdevice.js";
 
 /** Which sections were opened, per room, while the panel is open. */
 const OPEN = new Map();
@@ -123,7 +123,7 @@ export function openRoomPopup(ctx, areaId) {
   const pw = h("b");
   const psub = h("small");
   const powerBox = powerIds.length ? h("div", { class: "hp-rp-fact" }, icon("mdi:flash"), h("div", {}, pw, psub)) : null;
-  const powerEnergy = roomEnergyIds(hass, powerIds);
+  const powerEnergy = roomEnergyIds(hass, powerIds, ctx.settings.s);
   const state = h("div", { class: "hp-rp-fact state" });
   const pills = h("div", { class: "hp-rp-facts" });
   const hero = h("div", { class: `hp-rp-hero2 ${climate ? "" : "noring"}` }, h("i", { class: "glow" }), dial, h("div", { class: "side" }, state, humBox, powerBox, pills));
@@ -682,6 +682,12 @@ function openRoomEdit(ctx, areaId, cats, onDone) {
     const pick = () => roomPowerDialog(ctx, areaId, () => { changed = true; setTimeout(drawPower, 50); });
     const sensorRow = (id) => {
       const st = ctx.hass.states[id];
+      const eId = energyForPower(ctx.hass, id, ctx.settings.s);
+      const kwh = h("button", { class: "hp-round small", "aria-label": t("rp_energy_pick") }, icon("mdi:counter"));
+      kwh.addEventListener("click", (e) => {
+        e.stopPropagation();
+        roomEnergyDialog(ctx, id, () => { changed = true; setTimeout(drawPower, 50); });
+      });
       const off = h("button", { class: "hp-round small", "aria-label": t("remove") }, icon("mdi:close"));
       off.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -692,8 +698,8 @@ function openRoomEdit(ctx, areaId, cats, onDone) {
       // The row opens the picker (to add or swap a sensor); the cross takes this one away.
       const row = h("div", { class: "hp-qrow", role: "button", "aria-label": t("rp_power_change") }, h("span", { class: "hp-qrow-ic" }, icon("mdi:flash")),
         h("div", { class: "hp-qrow-text" }, h("b", {}, st.attributes.friendly_name || entityName(ctx.hass, id)),
-          h("small", {}, ctx.hass.formatEntityState?.(st) || st.state)),
-        off, icon("mdi:chevron-right"));
+          h("small", {}, [ctx.hass.formatEntityState?.(st) || st.state, eId ? entityName(ctx.hass, eId) : t("rp_energy_none")].join(" \u00b7 "))),
+        kwh, off, icon("mdi:chevron-right"));
       row.addEventListener("click", pick);
       return row;
     };
@@ -752,6 +758,45 @@ function setRoomPower(ctx, areaId, id, remove = false) {
     else delete all[areaId];
     x.roomPower = all;
   });
+}
+
+/** Keep (or with null drop, back to automatic) the energy sensor behind one power sensor (#98). */
+function setRoomEnergy(ctx, powerId, id) {
+  ctx.settings.update((x) => {
+    const all = { ...(x.roomPowerEnergy || {}) };
+    if (id) all[powerId] = id;
+    else delete all[powerId];
+    x.roomPowerEnergy = all;
+  });
+}
+
+/**
+ * Which energy sensor gives "today" for this power sensor. Automatic pairs them by name, which a
+ * meter with several channels can leave undecided -- then it is picked here (#98).
+ */
+function roomEnergyDialog(ctx, powerId, done) {
+  const hass = ctx.hass;
+  const sheet = openSheet(ctx, { title: t("rp_energy_pick"), subtitle: entityName(hass, powerId), cls: "small" });
+  const { here, other } = energyCandidates(hass, powerId);
+  const chosen = ctx.settings.s.roomPowerEnergy?.[powerId] || null;
+  const auto = meterSensors(hass, powerId).energy;
+  const row = (id) => {
+    const st = id && hass.states[id];
+    const r = h("div", { class: "hp-qrow", role: "button", "aria-pressed": String(chosen === id) },
+      h("span", { class: "hp-qrow-ic" }, icon(id ? "mdi:counter" : "mdi:auto-fix")),
+      h("div", { class: "hp-qrow-text" }, h("b", {}, id ? entityName(hass, id) : t("automatic")),
+        h("small", {}, id ? hass.formatEntityState?.(st) || st?.state || id : auto ? entityName(hass, auto) : t("rp_energy_none"))),
+      chosen === id ? icon("mdi:check") : null);
+    r.addEventListener("click", () => { setRoomEnergy(ctx, powerId, id); sheet.close(); done?.(); });
+    return r;
+  };
+  const rows = [row(null)];
+  for (const id of here) rows.push(row(id));
+  if (other.length) {
+    rows.push(h("div", { class: "hp-add-group" }, t("other")));
+    for (const id of other) rows.push(row(id));
+  }
+  sheet.body.append(h("p", { class: "hp-muted small" }, t("rp_energy_hint")), h("div", { class: "hp-qlist" }, ...rows));
 }
 
 /** Add a power sensor to the room (a tap on one already there takes it out): the room's own first, then every other one, with a search. */

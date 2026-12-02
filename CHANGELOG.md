@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.32.0
+
+- **Power per room** (*room popup → Customise → Power*): with a meter that has several channels on one device, today's use now comes from the same channel as the power, and the energy sensor can be picked by hand.
+- **Reolink doorbells**: the visitor sensor of a Reolink doorbell now counts as a doorbell, so the doorbell setting shows up and the camera opens when someone rings.
+- **Home**: rooms hidden in the room list, Other included, no longer show up on Home by themselves.
+- **To-do list card**: typing in the card no longer loses focus when an on-screen keyboard makes the window smaller.
+
 ## 1.31.1
 
 - **Biggest consumers** (*energy page*): the list shows the first twelve, and *Show all* opens every device that used something in the period.

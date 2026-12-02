@@ -416,6 +416,21 @@ export function buildModel(hass, hide) {
 /** A room worth showing: something to switch, or at least something it measures or watches (a door contact, a motion sensor). */
 export const roomHasContent = (a) => !!(a.tiles.length || a.temperature || a.humidity || a.sensors?.length);
 
+/** Is this room hidden in the room list? "_other" stands for the Other card (#88). */
+export const roomHidden = (s, id) => (s?.containers?.rooms?.hidden || []).includes(id);
+
+/**
+ * The room cards Home lays out by itself: rooms with something in them that are not hidden in the
+ * room list, and Other when anything is unassigned and Other is not hidden either (#88). Hiding a
+ * room used to leave it on Home, where a tap did nothing at all — the room pages look it up in the
+ * very list it had been hidden from.
+ */
+export function homeRoomKeys(model, s) {
+  const keys = shownAreas(model, s).filter(roomHasContent).map((a) => `room:${a.id}`);
+  if (model?.unassigned?.tiles?.length && !roomHidden(s, "_other")) keys.push("room:_other");
+  return keys;
+}
+
 /** Devices that move around themselves: they have a device tracker (a car, a phone). */
 export const trackedDevices = (hass) =>
   new Set(Object.values(hass.entities || {}).filter((e) => e.device_id && e.entity_id?.startsWith("device_tracker.")).map((e) => e.device_id));

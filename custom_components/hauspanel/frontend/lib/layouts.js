@@ -4,7 +4,7 @@ import { isLinkKey, linkOf, linkTile, linkList, linkSub, createLink } from "./li
 import { fuelStations, fuelPrefs, fuelChipText, openFuel } from "./fuel.js";
 import { ruleOff } from "./rules.js";
 import { h, icon, formatNumber, formatTime, formatDate, bindTapHold, domainOf, entityName, isUnavailable, memo } from "./util.js";
-import { isOn, roomPresence, roomHasContent, dedupeGroups, countedLights, trackedOf, roomClimateTemp, cardPicture, shownAreas } from "./model.js";
+import { isOn, roomPresence, roomHasContent, dedupeGroups, countedLights, trackedOf, roomClimateTemp, cardPicture, shownAreas, homeRoomKeys, roomHidden } from "./model.js";
 import { createTile, createSeparator, createScenePill } from "./tile.js";
 import { MEDIA, entityIcon, stateText, isShade } from "./domains.js";
 import { sortable } from "./drag.js";
@@ -628,8 +628,7 @@ export function overview(ctx, { container = "home", own = false, onAdd = null } 
   // "own": the Favourites home, where only what was added by hand shows.
   if (own) { /* nothing automatic */ } else if (ctx.settings.s.todayCard && (ctx.agenda.calendars().length || ctx.agenda.todoLists().length)) auto.push("card:today");
   if (!own) {
-    for (const a of m.areas) if (roomHasContent(a)) auto.push(`room:${a.id}`);
-    if (m.unassigned.tiles.length) auto.push("room:_other");
+    auto.push(...homeRoomKeys(m, ctx.settings.s));
     if (m.security.length) auto.push("card:security");
     if (m.all.some((id) => id.startsWith("climate."))) auto.push("card:climate");
     if (m.media.length) auto.push("card:media");
@@ -638,7 +637,12 @@ export function overview(ctx, { container = "home", own = false, onAdd = null } 
   const cards = availableCards(ctx);
   const valid = (k) => {
     if (k.startsWith("card:")) return cards.includes(k);
-    if (k.startsWith("room:")) return k === "room:_other" ? !!m.unassigned.tiles.length : !!m.areaById.get(k.slice(5));
+    // A stored arrangement must not bring a hidden room back either (#88).
+    if (k.startsWith("room:")) {
+      const id = k.slice(5);
+      if (roomHidden(ctx.settings.s, id)) return false;
+      return id === "_other" ? !!m.unassigned.tiles.length : !!m.areaById.get(id);
+    }
     if (k.startsWith("bby:")) return !!babyCam(ctx);
     if (k.startsWith("wbx:")) return boxes(ctx).includes(k.slice(4));
     if (isLinkKey(k)) return !!linkOf(ctx.settings.s, k);
