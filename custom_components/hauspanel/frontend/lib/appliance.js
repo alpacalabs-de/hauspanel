@@ -3,7 +3,7 @@
 import { h, icon, formatTime } from "./util.js";
 import { openMoreInfo } from "./domains.js";
 import { openSheet, plugPickDialog } from "./dialogs.js";
-import { watts, formatWatts, usageBlock, plugEntityFor, applianceSlots, applianceState, applianceLeft } from "./usage.js";
+import { watts, formatWatts, usageBlock, plugEntityFor, applianceSlots, applianceState, applianceLeft, houseAppliances } from "./usage.js";
 import { btn, twoTap } from "./popkit.js";
 import { leftText } from "./timers.js";
 import { t } from "./i18n.js";
@@ -75,12 +75,30 @@ export function readAppliance(hass, s) {
   };
 }
 
-function stateLabel(r) {
+export function stateLabel(r) {
   if (r.phase === "run") return r.raw === "starting" ? t("app_starting") : r.raw === "ending" ? t("app_ending") : t("running");
   if (r.phase === "pause") return r.raw === "interrupted" ? t("app_interrupted") : t("paused");
   if (r.phase === "done") return r.raw === "anti_wrinkle" ? t("app_anti_wrinkle") : r.raw === "clean" ? t("app_clean") : t("app_finished");
   if (r.phase === "later") return t("starts_later");
   return r.raw === "ready" || r.raw === "idle" ? t("app_ready") : t("off");
+}
+
+/**
+ * What the chip for the household machines says, and whether Home shows it at all. `list` is
+ * [{ name, phase }], the phases readAppliance gives, so the wording is testable without a page.
+ *
+ * A machine that is done but still full is the whole point of the chip, so it is named before one that
+ * merely runs: nobody needs reminding that the washer is washing, but a full dryer is forgotten (#102).
+ */
+export function applianceChip(list) {
+  const all = Array.isArray(list) ? list : [];
+  const done = all.filter((a) => a.phase === "done");
+  const run = all.filter((a) => a.phase === "run" || a.phase === "pause");
+  if (done.length === 1) return { text: t("app_chip_done", { name: done[0].name }), show: true, alert: true };
+  if (done.length > 1) return { text: t("app_chip_n_done", { n: done.length }), show: true, alert: true };
+  if (run.length === 1) return { text: t("app_chip_running", { name: run[0].name }), show: true, active: true };
+  if (run.length > 1) return { text: t("app_chip_n_running", { n: run.length }), show: true, active: true };
+  return { text: all.length ? t("app_chip_idle") : "–", show: false };
 }
 
 // ---- delayed start (Home Connect NG, #41)
@@ -459,4 +477,36 @@ export function openAppliance(ctx, dev, { plug } = {}) {
           h("span", { class: "dur" }, `${Math.round((c.duration || 0) / 60)} min`));
       }));
   });
+}
+
+/**
+ * All household machines in one sheet: state and time left, newest news on top. A tap on a row opens
+ * that machine's own popup, where it can be started later or emptied (#102).
+ */
+export function openAppliances(ctx) {
+  const list = () => houseAppliances(ctx.hass);
+  const sheet = openSheet(ctx, { title: t("appliances"), subtitle: t("n_devices", { n: list().length }), cls: "spill-list" });
+  const box = h("div", { class: "hp-sec-rows" });
+  const draw = (hs) => {
+    const machines = list();
+    // Done first (something to do), then running, then the quiet ones.
+    const rank = (r) => (r.phase === "done" ? 0 : r.active ? 1 : 2);
+    const rows = machines.map((a) => ({ a, r: readAppliance(hs, sensorsOf(hs, a.dev)) }))
+      .sort((x, y) => rank(x.r) - rank(y.r) || x.a.name.localeCompare(y.a.name));
+    box.replaceChildren(...rows.map(({ a, r }) => {
+      const sub = [stateLabel(r), r.left != null ? t("min_left", { n: Math.max(1, Math.round(r.left)) }) : null,
+        r.progress != null ? `${Math.round(r.progress)} %` : null].filter(Boolean).join(" · ");
+      const el = h("div", { class: `hp-sec-row ${r.phase === "done" ? "alert" : ""}`, role: "button", tabindex: "0" },
+        h("div", { class: "hp-sec-ic" }, icon(r.phase === "done" ? "mdi:check-circle-outline" : r.active ? "mdi:washing-machine" : "mdi:washing-machine-off")),
+        h("div", { class: "hp-sec-text" }, h("b", {}, a.name), h("small", {}, sub)),
+        icon("mdi:chevron-right"));
+      el.addEventListener("click", () => { sheet.close(); openAppliance(ctx, a.dev); });
+      return el;
+    }));
+    if (!rows.length) box.replaceChildren(h("p", { class: "hp-muted" }, t("app_chip_none")));
+  };
+  draw(ctx.hass);
+  sheet.body.append(box);
+  sheet.updaters.push(draw);
+  return sheet;
 }

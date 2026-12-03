@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIB } from "./fake.mjs";
 
-const { KNOWN_INTEGRATIONS, INTG_AREAS, missingIntegrations, integrationLink } = await import(LIB + "integrations.js");
+const { KNOWN_INTEGRATIONS, INTG_AREAS, missingIntegrations, integrationLink, asideIntegrations } = await import(LIB + "integrations.js");
 const { BUILTIN } = await import(LIB + "i18n.js");
 
 test("what is missing: not set up and not put aside, set up read from the components", () => {
@@ -25,5 +25,31 @@ test("every entry has an area and a text in English and German", () => {
   for (const [d, name, area] of KNOWN_INTEGRATIONS) {
     assert.ok(name && INTG_AREAS.includes(area), d);
     assert.ok(BUILTIN.en[`intg_${d}`] && BUILTIN.de[`intg_${d}`], d);
+  }
+});
+
+// --- A159 (#78): what was put aside can come back -----------------------------------------------
+test("A159: the ones put aside are listed apart, and only while they are still missing (#78)", () => {
+  const all = missingIntegrations([], []).map((x) => x.domain);
+  assert.ok(all.length > 3, "there are integrations to put aside");
+  const [one, two] = all;
+
+  // Nothing put aside: nothing to bring back.
+  assert.deepEqual(asideIntegrations([], []), []);
+  assert.deepEqual(asideIntegrations([], null), []);
+  // Two put aside: they leave the main list and show up in the other one.
+  const hidden = [one, two];
+  assert.deepEqual(asideIntegrations([], hidden).map((x) => x.domain), [one, two]);
+  const left = missingIntegrations([], hidden).map((x) => x.domain);
+  assert.ok(!left.includes(one) && !left.includes(two), "put aside, so out of the main list");
+  assert.equal(left.length, all.length - 2);
+  // One of them set up since: it is gone from both lists — there is nothing to bring back.
+  assert.deepEqual(asideIntegrations([one], hidden).map((x) => x.domain), [two]);
+  assert.ok(!missingIntegrations([one], hidden).map((x) => x.domain).includes(one));
+  // A domain that HausPanel knows nothing about is simply ignored.
+  assert.deepEqual(asideIntegrations([], ["not_an_integration"]), []);
+  // Every entry carries what a row needs.
+  for (const it of asideIntegrations([], hidden)) {
+    assert.ok(it.domain && it.name && it.area, JSON.stringify(it));
   }
 });

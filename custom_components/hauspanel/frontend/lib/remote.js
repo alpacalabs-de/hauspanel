@@ -12,6 +12,11 @@ import { t } from "./i18n.js";
 export const PLATFORM_KEYS = {
   apple_tv: { up: "up", down: "down", left: "left", right: "right", ok: "select", back: "menu", home: "home", menu: "top_menu" },
   androidtv_remote: { up: "DPAD_UP", down: "DPAD_DOWN", left: "DPAD_LEFT", right: "DPAD_RIGHT", ok: "DPAD_CENTER", back: "BACK", home: "HOME", menu: "MENU" },
+  // Fire TV and other Android boxes over the Android Debug Bridge. The integration does bring a
+  // remote entity along (PLATFORMS = [MEDIA_PLAYER, REMOTE], read at 2024.7.0), and its send_command
+  // turns a name from the androidtv package's KEYS into "input keyevent <code>". Only names out of
+  // that list belong here: anything else is passed on as a shell command, and a typo would run (#116).
+  androidtv: { up: "UP", down: "DOWN", left: "LEFT", right: "RIGHT", ok: "CENTER", back: "BACK", home: "HOME", menu: "MENU" },
   roku: { up: "up", down: "down", left: "left", right: "right", ok: "select", back: "back", home: "home", menu: "info" },
   samsungtv: { up: "KEY_UP", down: "KEY_DOWN", left: "KEY_LEFT", right: "KEY_RIGHT", ok: "KEY_ENTER", back: "KEY_RETURN", home: "KEY_HOME", menu: "KEY_MENU" },
   braviatv: { up: "Up", down: "Down", left: "Left", right: "Right", ok: "Confirm", back: "Return", home: "Home", menu: "ActionMenu" },

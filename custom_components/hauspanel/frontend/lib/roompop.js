@@ -2,15 +2,16 @@
 // the room's own devices, scenes, and closed sections with every lamp, shade, switch and player.
 import { h, icon, domainOf, slider, toggleSwitch, lightColor, entityName } from "./util.js";
 import { isOn, roomPresence, dedupeGroups, countedLights, trackedOf, tooHot } from "./model.js";
-import { entityIcon, tapAction, isShade } from "./domains.js";
+import { entityIcon, tapAction, isShade, canAskBeforeSwitch } from "./domains.js";
 import { openSheet } from "./dialogs.js";
 import { sortable } from "./drag.js";
 import { openThermostat } from "./climate.js";
 import { t } from "./i18n.js";
+import { CO2_HIGH, PM25_HIGH } from "./notices.js";
 import { num, fmt, svgEl, since } from "./popkit.js";
 import { openGate, isGate } from "./gate.js";
 import { deviceKeyTile, deviceKeyInfo, roomItems, machineParts } from "./layouts.js";
-import { createTile, editToggle, editChip } from "./tile.js";
+import { createTile, editToggle, editChip, canTapSwitch } from "./tile.js";
 import { withTimer, groupTimerText } from "./timers.js";
 import { switchLights } from "./switching.js";
 import { windowsOf, windowState, windowAjar, windowIcon } from "./windows.js";
@@ -121,6 +122,12 @@ export function openRoomPopup(ctx, areaId) {
   if (climate) dial.addEventListener("click", () => openThermostat(ctx, climate));
   const hum = h("b");
   const humBox = h("div", { class: "hp-rp-fact" }, icon("mdi:water-percent"), h("div", {}, hum, h("small", {}, t("th_humidity"))));
+  // The air of the room, next to temperature and humidity (#104). CO₂ and PM2.5 read the same in
+  // every language, so they are written out rather than translated.
+  const co2 = h("b");
+  const co2Box = h("div", { class: "hp-rp-fact" }, icon("mdi:molecule-co2"), h("div", {}, co2, h("small", {}, "CO₂")));
+  const pm25 = h("b");
+  const pm25Box = h("div", { class: "hp-rp-fact" }, icon("mdi:air-filter"), h("div", {}, pm25, h("small", {}, "PM2.5")));
   // Power for the whole room, picked by hand under Customise (#50): one sensor or several summed, now and today's use
   // from their meters' energy sensors.
   const powerIds = roomPowerIds(hass, ctx.settings.s.roomPower, areaId);
@@ -130,7 +137,7 @@ export function openRoomPopup(ctx, areaId) {
   const powerEnergy = roomEnergyIds(hass, powerIds, ctx.settings.s);
   const state = h("div", { class: "hp-rp-fact state" });
   const pills = h("div", { class: "hp-rp-facts" });
-  const hero = h("div", { class: `hp-rp-hero2 ${climate ? "" : "noring"}` }, h("i", { class: "glow" }), dial, h("div", { class: "side" }, state, humBox, powerBox, pills));
+  const hero = h("div", { class: `hp-rp-hero2 ${climate ? "" : "noring"}` }, h("i", { class: "glow" }), dial, h("div", { class: "side" }, state, humBox, co2Box, pm25Box, powerBox, pills));
   const minT = climate ? hass.states[climate]?.attributes.min_temp ?? 5 : 15;
   const maxT = climate ? hass.states[climate]?.attributes.max_temp ?? 30 : 28;
   const lo = Math.max(minT, 14);
@@ -196,19 +203,21 @@ export function openRoomPopup(ctx, areaId) {
     return { el, icEl, val, qIc };
   };
   body.append(ctlGrid);
-  // devices (printer, washer, car …) as a two-column grid
-  const specials = arranged.filter((k) => /^(app|prn|car|pol|bel|hpu|net|bby|wbx):/.test(k));
+  // Devices (printer, washer, car …) and power sensors shown as a device (#44) share one two-column
+  // grid: "On · 2 kW · for 35 min", a tap opens the device popup.
+  //
+  // One loop over the stored order, not two. In two loops the machines came first and the power
+  // devices after them, whatever order they had been dragged into, so swapping the oven and the
+  // fridge left the dishwasher standing where it was (#44).
+  const isSpecial = (k) => /^(app|prn|car|pol|bel|hpu|net|bby|wbx):/.test(k);
+  const powerDevs = new Set(tiles.filter((id) => powerDeviceOf(ctx, id)));
   const devGrid = h("div", { class: "hp-rp-devgrid" });
-  for (const key of specials) {
-    const el = deviceKeyTile(ctx, key, { container: `room:${areaId}`, variant: "tile" });
-    devGrid.append(el);
-    updaters.push((hs) => el.update?.(hs));
-  }
-  // Power sensors shown as a device (#44) stand with the devices, as the same tile as on the room page:
-  // "On · 2 kW · for 35 min", off after the pause on its own, a tap opens the device popup.
-  const powerDevs = tiles.filter((id) => powerDeviceOf(ctx, id));
-  for (const id of powerDevs) {
-    const el = createTile(ctx, id, { size: 1, areaName: area.name, variant: "tile", container: `room:${areaId}` });
+  for (const key of arranged) {
+    const special = isSpecial(key);
+    if (!special && !powerDevs.has(key)) continue;
+    const el = special
+      ? deviceKeyTile(ctx, key, { container: `room:${areaId}`, variant: "tile" })
+      : createTile(ctx, key, { size: 1, areaName: area.name, variant: "tile", container: `room:${areaId}` });
     devGrid.append(el);
     updaters.push((hs) => el.update?.(hs));
   }
@@ -516,7 +525,9 @@ export function openRoomPopup(ctx, areaId) {
       const st = hs.states[id];
       const locked = st?.state === "locked";
       c.el.classList.toggle("on", !!st && !locked);
-      c.el.classList.toggle("locked", locked);
+      // Its own class, not the bare `locked`: that one is for a setting an admin has locked down
+      // and it greys the tile out and swallows every tap, so a shut lock could not be opened (#121).
+      c.el.classList.toggle("is-locked", locked);
       c.val.textContent = st ? `${hs.formatEntityState?.(st) || st.state} · ${since(st.last_changed)}` : "–";
       c.icEl.icon = locked ? "mdi:lock" : st?.state === "jammed" ? "mdi:lock-alert" : "mdi:lock-open-variant";
     });
@@ -576,6 +587,14 @@ export function openRoomPopup(ctx, areaId) {
     const hv = num(hs, humidity);
     hum.textContent = hv != null ? `${Math.round(hv)} %` : "";
     humBox.hidden = hv == null;
+    const cv = num(hs, area.co2);
+    co2.textContent = cv != null ? `${Math.round(cv)} ppm` : "";
+    co2Box.hidden = cv == null;
+    co2Box.classList.toggle("warn", cv != null && cv >= CO2_HIGH);
+    const pv = num(hs, area.pm25);
+    pm25.textContent = pv != null ? `${Math.round(pv)} µg/m³` : "";
+    pm25Box.hidden = pv == null;
+    pm25Box.classList.toggle("warn", pv != null && pv >= PM25_HIGH);
     if (powerBox) {
       const p = roomPowerText(hs, powerIds, roomTodayKwh(hs, powerEnergy, () => update(ctx.hass)));
       if (pw.textContent !== p.value) pw.textContent = p.value;
@@ -647,10 +666,15 @@ function openRoomEdit(ctx, areaId, cats, onDone) {
       });
       // Shown lights can be left out of the counts, shown measuring sockets set to meter only, as in edit mode.
       const kind = shown ? editToggle(ctx, key) : null;
-      const chip = kind ? editChip(ctx, key, kind, area.name, () => { changed = true; setTimeout(draw, 50); }) : null;
+      const again = () => { changed = true; setTimeout(draw, 50); };
+      const chip = kind ? editChip(ctx, key, kind, area.name, again) : null;
+      // "Tap switches" is a choice of its own, so it sits next to that chip rather than replacing it (#97).
+      const tapC = shown && canTapSwitch(ctx, key) ? editChip(ctx, key, "tap", area.name, again) : null;
+      // And whether it asks before switching (#115).
+      const askC = shown && canAskBeforeSwitch(ctx, key) ? editChip(ctx, key, "confirm", area.name, again) : null;
       // Shown rows get a handle: drag them into order, like on the room page (#44).
       return h("div", { class: `hp-qrow ${shown ? "" : "off"}`, dataset: shown ? { key } : {} }, shown ? h("span", { class: "hp-handle" }, icon("mdi:drag")) : null,
-        h("span", { class: "hp-qrow-ic" }, icon(l.ic)), h("div", { class: "hp-qrow-text" }, h("b", {}, l.name), h("small", {}, l.sub)), chip, eye);
+        h("span", { class: "hp-qrow-ic" }, icon(l.ic)), h("div", { class: "hp-qrow-text" }, h("b", {}, l.name), h("small", {}, l.sub)), chip, tapC, askC, eye);
     };
     const visible = items.filter((k) => !parts.has(k) && !k.startsWith("sep:"));
     const shownBox = h("div", { class: "hp-qlist-sort editing" }, ...visible.map((k) => row(k, true)));

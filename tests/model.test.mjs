@@ -644,3 +644,87 @@ test("rooms hidden in the room list stay off Home, Other included (#88)", async 
   assert.equal(roomHidden({ containers: { rooms: { hidden: ["tech"] } } }, "living"), false);
   assert.equal(roomHidden(undefined, "tech"), false);
 });
+
+// --- A155 (#104): CO2 and PM2.5 belong to the room ----------------------------------------------
+test("A155: a room picks up its CO2 and fine dust sensor, diagnostics aside (#104)", async () => {
+  const { buildModel } = await import(LIB + "model.js");
+  const { CO2_HIGH, PM25_HIGH } = await import(LIB + "notices.js");
+  const sensor = (dc, v) => ({ state: String(v), attributes: { device_class: dc } });
+  const hass = fakeHass({
+    states: {
+      "sensor.kitchen_co2": sensor("carbon_dioxide", 1500),
+      "sensor.kitchen_pm25": sensor("pm25", 12),
+      "sensor.kitchen_hum": sensor("humidity", 55),
+      // A second one of the same kind does not replace the first.
+      "sensor.kitchen_co2_two": sensor("carbon_dioxide", 900),
+      // Diagnostics are about the device, not the room.
+      "sensor.bath_co2": sensor("carbon_dioxide", 800),
+      "sensor.bath_pm25": sensor("pm25", 30),
+      "light.kitchen": "on",
+      "light.bath": "off",
+    },
+    areas: { kitchen: { area_id: "kitchen", name: "Kitchen" }, bath: { area_id: "bath", name: "Bath" },
+      hall: { area_id: "hall", name: "Hall" } },
+    entities: {
+      "sensor.kitchen_co2": { platform: "zha", area_id: "kitchen" },
+      "sensor.kitchen_pm25": { platform: "zha", area_id: "kitchen" },
+      "sensor.kitchen_hum": { platform: "zha", area_id: "kitchen" },
+      "sensor.kitchen_co2_two": { platform: "zha", area_id: "kitchen" },
+      "sensor.bath_co2": { platform: "zha", area_id: "bath", entity_category: "diagnostic" },
+      "sensor.bath_pm25": { platform: "zha", area_id: "bath", entity_category: "diagnostic" },
+      "light.kitchen": { platform: "zha", area_id: "kitchen" },
+      "light.bath": { platform: "zha", area_id: "bath" },
+    },
+  });
+  const m = buildModel(hass, {});
+  const kitchen = m.areaById.get("kitchen");
+  assert.equal(kitchen.co2, "sensor.kitchen_co2");
+  assert.equal(kitchen.pm25, "sensor.kitchen_pm25");
+  assert.equal(kitchen.humidity, "sensor.kitchen_hum", "humidity as before");
+  const bath = m.areaById.get("bath");
+  assert.equal(bath.co2, null, "a diagnostic sensor is not the room's air");
+  assert.equal(bath.pm25, null);
+  // A room without such a sensor keeps nothing, so the header shows no empty chip.
+  const hall = m.areaById.get("hall");
+  assert.equal(hall?.co2 ?? null, null);
+  assert.equal(hall?.pm25 ?? null, null);
+  // The limits the warning colour uses: the CO2 one is the limit the airing notice already had.
+  assert.equal(CO2_HIGH, 1400);
+  assert.equal(PM25_HIGH, 25);
+});
+
+// --- A167 (#110): the notice search may ask for hidden entities too -----------------------------
+test("A167: hidden entities only on request, diagnostics never (#110)", async () => {
+  const { candidateEntities } = await import(LIB + "model.js");
+  const hass = fakeHass({
+    states: {
+      "sensor.nina_warning": { state: "off" },
+      "sensor.plain": { state: "1" },
+      "sensor.diag": { state: "1" },
+      "sensor.diag_hidden": { state: "1" },
+      "zone.home": { state: "0" },
+    },
+    entities: {
+      "sensor.nina_warning": { hidden: true, platform: "nina" },
+      "sensor.plain": { platform: "zha" },
+      "sensor.diag": { platform: "zha", entity_category: "diagnostic" },
+      "sensor.diag_hidden": { platform: "zha", entity_category: "diagnostic", hidden: true },
+    },
+  });
+  // As before: hidden stays out, and so does anything diagnostic.
+  const plain = candidateEntities(hass);
+  assert.ok(plain.includes("sensor.plain"));
+  assert.ok(!plain.includes("sensor.nina_warning"), "hidden in Home Assistant");
+  assert.ok(!plain.includes("sensor.diag"));
+  // On request the hidden ones come along — that is how a hidden NINA sensor can be picked as a notice.
+  const withHidden = candidateEntities(hass, { hidden: true });
+  assert.ok(withHidden.includes("sensor.nina_warning"));
+  assert.ok(withHidden.includes("sensor.plain"));
+  // Diagnostics stay out either way: they say something about a device, not about the house.
+  assert.ok(!withHidden.includes("sensor.diag"));
+  assert.ok(!withHidden.includes("sensor.diag_hidden"));
+  // A kind nobody can add is in neither list.
+  assert.ok(!plain.includes("zone.home") && !withHidden.includes("zone.home"));
+  // And asking for hidden can only ever add to the list, never take away.
+  for (const id of plain) assert.ok(withHidden.includes(id), id);
+});

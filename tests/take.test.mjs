@@ -57,3 +57,17 @@ test("the house list covers hiding, door windows, cameras, doorbell, baby, calen
   for (const k of ["hide", "secAllow", "doorbell", "baby", "calendars", "todos", "weather"]) assert.ok(HOUSE_KEYS.includes(k), k);
   for (const k of ["look", "catOrder", "homeStyle", "cats", "roomPopup"]) assert.ok(!HOUSE_KEYS.includes(k), k);
 });
+
+// --- A169 (#113): a settings file by either name ------------------------------------------------
+test("A169: the file is named after the address, and read under either name (#113)", async () => {
+  const { panelFileName, panelIdOf } = await import(LIB + "settings.js");
+  // Saved under the name people see in the address bar.
+  assert.equal(panelFileName("iphonepanel"), "mobilepanel");
+  assert.equal(panelFileName("hauspanel"), "hauspanel");
+  assert.equal(panelFileName("securitypanel"), "securitypanel");
+  // Read back under either name: files saved before the move say "iphonepanel".
+  assert.equal(panelIdOf("mobilepanel"), "iphonepanel");
+  assert.equal(panelIdOf("iphonepanel"), "iphonepanel");
+  assert.equal(panelIdOf("hauspanel"), "hauspanel");
+  assert.equal(panelIdOf(undefined), undefined, "no name in the file: the panel decides");
+});

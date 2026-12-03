@@ -9,15 +9,15 @@ import { createTile, createSeparator, createScenePill } from "./tile.js";
 import { MEDIA, entityIcon, stateText, isShade } from "./domains.js";
 import { sortable } from "./drag.js";
 import { t, currentLang } from "./i18n.js";
-import { sideWidgets, sideShownOn, SIDE_DEFAULTS } from "./sidepanel.js";
+import { sideWidgets, sideShownOn, sideFolded, SIDE_DEFAULTS } from "./sidepanel.js";
 import { openCalendar } from "./agenda.js";
 import { openLightSheet, openClimateSheet, openEnergySheet, openMaintenanceSheet, maintenanceItems } from "./catsheets.js";
 import { openSecuritySheet, openSecurity, openText } from "./securityview.js";
 import { createShadeGroupTile, shadeGroupKey } from "./shades.js";
 import { openSheet } from "./dialogs.js";
-import { openAppliance, applianceKind } from "./appliance.js";
+import { openAppliance, applianceKind, openAppliances, applianceChip, readAppliance, stateLabel, sensorsOf } from "./appliance.js";
 import { openPrinter, printerForEntity, runningPrinters, printerText, printerName, printerOf } from "./printer.js";
-import { nowRunning, roomAppliances, foldedPlugs } from "./usage.js";
+import { nowRunning, roomAppliances, foldedPlugs, houseAppliances } from "./usage.js";
 import { runningPowerDevices, powerDeviceText } from "./powerdevice.js";
 import { carDevices, carName, carText, openCar } from "./car.js";
 import { poolDevices, openPool } from "./pool.js";
@@ -33,8 +33,8 @@ import { babyCamera, babyMotion, babyCry, babyAreaOf, openBaby } from "./baby.js
 import { doorbells } from "./doorbell.js";
 import { snapshotUrl } from "./camera.js";
 import { ago, since } from "./popkit.js";
-import { wasteSources, loadPickups, openWaste, whenText, chipPickups, wasteMarkKind, WASTE_MARKS } from "./waste.js";
-import { noticesBlock } from "./notices.js";
+import { wasteSources, loadPickups, openWaste, whenText, chipPickups, wasteMarkKind, WASTE_MARKS, nextPickups } from "./waste.js";
+import { noticesBlock, CO2_HIGH, PM25_HIGH } from "./notices.js";
 import { xmasPrefs, xmasDevices, xmasChipShown, xmasEnabled, openChristmas, xmasOnNowFilter } from "./christmas.js";
 import { hasParcels, incomingParcels, deliveredParcels, parcelChipText, openParcels, shownParcels } from "./parcels.js";
 import { switchLights } from "./switching.js";
@@ -170,9 +170,9 @@ export function statusBlock(ctx, { compact = false } = {}) {
  * The home at a glance: round category chips (light, climate, security, energy, today) and "All lights off".
  * Each chip leads to its page where there is one.
  */
-export const CAT_DEFAULTS = { light: true, climate: true, shades: true, security: true, energy: true, today: true, waste: true, parcels: true, fuel: false, maint: true, leave: true, modes: true, xmas: true };
+export const CAT_DEFAULTS = { light: true, climate: true, shades: true, security: true, energy: true, today: true, waste: true, parcels: true, fuel: false, maint: true, leave: true, modes: true, xmas: true, appliances: true };
 
-export const CAT_ORDER = ["light", "climate", "shades", "security", "energy", "today", "waste", "parcels", "fuel", "maint", "leave", "modes", "xmas"];
+export const CAT_ORDER = ["light", "climate", "shades", "security", "energy", "today", "waste", "parcels", "appliances", "fuel", "maint", "leave", "modes", "xmas"];
 
 export function homeCats(ctx) {
   const box = h("div", { class: "hp-cats" });
@@ -214,6 +214,10 @@ export function homeCats(ctx) {
   const parcels = hasParcels(ctx.hass) ? chip("parcels", "mdi:package-variant-closed", t("parcels"), () => openParcels(ctx)) : null;
   // Fuel prices: only with the Tankerkönig integration, and off until switched on (Settings → Home → Status chips).
   const fuel = fuelStations(ctx.hass).length ? chip("fuel", "mdi:gas-station", t("fuel"), () => openFuel(ctx)) : null;
+  // The household machines: no chip at all in a house without one, and on Home only while something
+  // runs or waits to be emptied (#102).
+  const machines = () => houseAppliances(ctx.hass);
+  const appliances = machines().length ? chip("appliances", "mdi:washing-machine", t("appliances"), () => openAppliances(ctx)) : null;
   // Maintenance only shows up when something needs looking after.
   const maint = chip("maint", "mdi:wrench-outline", t("maintenance"), () => openMaintenanceSheet(ctx));
   // Christmas: only when switched on (Settings → Home), and on Home only in Christmas time or while one of its devices is on.
@@ -301,6 +305,14 @@ export function homeCats(ctx) {
       parcels.classList.toggle("active", coming.some((p) => p.status === "out_for_delivery" || p.status === "at_pickup_point"));
       parcels.classList.toggle("alert", coming.some((p) => p.status === "problem"));
     }
+    if (appliances) {
+      const list = machines().map((a) => ({ name: a.name, ...readAppliance(hass, sensorsOf(hass, a.dev)) }));
+      const c = applianceChip(list);
+      appliances.hidden = !c.show && !editing;
+      appliances.val.textContent = c.text;
+      appliances.classList.toggle("active", !!c.active);
+      appliances.classList.toggle("alert", !!c.alert);
+    }
     if (modes) {
       const sum = modesSummary(hass, modeList);
       modes.val.textContent = modesText(hass, sum);
@@ -324,10 +336,14 @@ export function homeCats(ctx) {
       }
       const list = ctx._waste?.list || [];
       const soonDays = chipPickups(list, ctx.settings.s.wasteDone);
-      const first = soonDays[0];
-      const same = first ? soonDays.filter((p) => p.key === first.key) : [];
+      // Set to stay, the chip is on Home all the time and names the next pickup, but it only stands
+      // out from the day before — otherwise it would shout about a pickup that is a week away (#108).
+      const always = ctx.settings.s.wasteAlways === true;
+      const shownDays = always ? nextPickups(list, ctx.settings.s.wasteDone) : soonDays;
+      const first = shownDays[0];
+      const same = first ? shownDays.filter((p) => p.key === first.key) : [];
       waste.hidden = !first && !editing;
-      waste.classList.toggle("active", !!first);
+      waste.classList.toggle("active", !!soonDays[0]);
       if (first) {
         waste.val.textContent = `${whenText(hass, first.day)}: ${same.map((p) => p.what).join(", ")}`;
         waste.style.setProperty("--bin", first.color);
@@ -379,7 +395,17 @@ function applyCardSize(ctx, el, key) {
 
 /** Favourites: four sizes in a finer grid (columns of half a card, rows of half a card). */
 const FAV_SIZES = ["2x2", "2x1", "4x1", "4x2"];
+/** A list card can also be made taller: three and four rows, and four rows wide (#85). */
+const LIST_SIZES = ["2x2", "2x1", "4x1", "4x2", "2x3", "4x3", "4x4"];
+
+/**
+ * The sizes a card offers. Taller sizes only make sense where there is a list to show more of — a
+ * to-do list or Today. On a 4×2 card you could see about one entry (#85).
+ */
+export const favSizesFor = (key) => (/^todo:/.test(String(key)) || key === "card:today" ? LIST_SIZES : FAV_SIZES);
+
 function favSize(ctx, el, key) {
+  const sizes = favSizesFor(key);
   // Rooms start small (one line); devices as a card.
   const size = ctx.settings.s.favSizes?.[key] || (key.startsWith("room:") ? "2x1" : "2x2");
   el.classList.remove("wide", "big", "size2");
@@ -394,7 +420,7 @@ function favSize(ctx, el, key) {
   b.addEventListener("pointerdown", (e) => e.stopPropagation());
   b.addEventListener("click", (e) => {
     e.stopPropagation();
-    const next = FAV_SIZES[(FAV_SIZES.indexOf(size) + 1) % FAV_SIZES.length];
+    const next = sizes[(sizes.indexOf(size) + 1) % sizes.length];
     ctx.settings.update((x) => { x.favSizes = { ...(x.favSizes || {}), [key]: next }; });
   });
   el.append(b);
@@ -1332,10 +1358,21 @@ export function roomView(ctx, area, variant = "grid", { big = false, hideName = 
   let stats;
   on.addEventListener("click", () => switchRoom(ctx, stats, true));
   off.addEventListener("click", () => switchRoom(ctx, stats, false));
+  // Up and down for every shade of the room, like the floor header has for a whole floor. Only where
+  // the room has shades at all, and no stop: that is what the shade tile and its popup are for (#119).
+  const roomShades = () => area.tiles.filter((id) => isShade(ctx.hass, id));
+  const shadeBtn = (ic, lbl, service) => {
+    const b = h("button", { class: "hp-round", "aria-label": lbl, title: lbl }, icon(ic));
+    b.addEventListener("click", () => ctx.hass.callService("cover", service, { entity_id: roomShades() }));
+    return b;
+  };
+  const shadeBtns = roomShades().length
+    ? [shadeBtn("mdi:arrow-up", t("floor_shades_up"), "open_cover"), shadeBtn("mdi:arrow-down", t("floor_shades_down"), "close_cover")]
+    : [];
   const chips = h("div", { class: "hp-room-chips" });
   const head = h("div", { class: "hp-room-head" },
     h("div", {}, label, h("div", { class: "hp-room-title", role: "button", title: t("rp_glance"), onclick: (e) => { if (!ctx.editing && !e.target.closest(".hp-room-chips")) openRoomPopup(ctx, area.id); } }, hideName ? null : area.name, chips)),
-    h("div", { class: "hp-status-btns" }, on, off));
+    h("div", { class: "hp-status-btns" }, ...shadeBtns, on, off));
   head.update = (hass) => {
     stats = roomStats(ctx, area);
     label.textContent = stats.lights.length
@@ -1347,10 +1384,19 @@ export function roomView(ctx, area, variant = "grid", { big = false, hideName = 
     if (tmp) parts.push(["mdi:thermometer", tmp]);
     const hum = area.humidity && hass.states[area.humidity];
     if (hum && !isNaN(Number(hum.state))) parts.push(["mdi:water-percent", `${formatNumber(hass, hum.state, 0)} %`]);
+    // The air of the room, where it has such a sensor: a warning colour once it gets bad (#104).
+    // CO₂ and PM2.5 are written the same in every language, so they need no text of their own.
+    const air = (id, ic, unit, high) => {
+      const v = Number(hass.states[id]?.state);
+      if (!id || !hass.states[id] || !Number.isFinite(v)) return;
+      parts.push([ic, `${formatNumber(hass, v, 0)} ${unit}`, v >= high ? "warn" : ""]);
+    };
+    air(area.co2, "mdi:molecule-co2", "ppm", CO2_HIGH);
+    air(area.pm25, "mdi:air-filter", "µg/m³", PM25_HIGH);
     const sig = parts.map((p) => p.join()).join("|");
     if (chips.dataset.sig !== sig) {
       chips.dataset.sig = sig;
-      chips.replaceChildren(...parts.map(([i, v]) => h("span", { class: "hp-room-chip" }, icon(i), v)));
+      chips.replaceChildren(...parts.map(([i, v, warn]) => h("span", { class: `hp-room-chip ${warn || ""}` }, icon(i), v)));
     }
   };
   head.update(ctx.hass);
@@ -1528,12 +1574,29 @@ export function sideTabs(ctx) {
  */
 function sideLayout(ctx, selected, main, opts) {
   const side = { ...SIDE_DEFAULTS, ...(ctx.settings.s.side || {}) };
-  if (sideShownOn(side, ctx.tab)) return h("div", { class: "hp-layout hp-layout-sidebar" }, sidePanel(ctx, selected, opts), main);
+  const folded = sideFolded(ctx.settings.device);
+  // A small handle at the edge folds the sidebar away and back, remembered per screen (#117). It does
+  // not come back by itself and there is no swipe: one place to tap, in both states.
+  const handle = (open) => {
+    const label = t(open ? "side_fold" : "side_unfold");
+    const b = h("button", { class: "hp-side-handle", "aria-label": label, title: label },
+      icon(open ? "mdi:chevron-left" : "mdi:chevron-right"));
+    b.addEventListener("click", (e) => { e.stopPropagation(); ctx.settings.setDevice("sideFolded", !folded); });
+    return b;
+  };
+  if (sideShownOn(side, ctx.tab) && !folded) {
+    const panel = sidePanel(ctx, selected, opts);
+    panel.append(handle(true));
+    return h("div", { class: "hp-layout hp-layout-sidebar" }, panel, main);
+  }
   const clock = h("div", { class: "hp-clock" });
   clock.update = (hass) => { clock.textContent = formatTime(hass, new Date()); };
   clock.update(ctx.hass);
   ctx.clocks.push(clock);
-  main.prepend(h("div", { class: "hp-side-mini" }, ctx.menuButton?.("hp-side-menu"), clock));
+  // The slim row of A86: menu and clock. Where the sidebar was folded away by hand, the handle sits
+  // in it and brings it back; on a tab that has no sidebar at all there is nothing to unfold.
+  main.prepend(h("div", { class: "hp-side-mini" }, ctx.menuButton?.("hp-side-menu"), clock,
+    sideShownOn(side, ctx.tab) ? handle(false) : null));
   return h("div", { class: "hp-layout hp-layout-sidebar no-side" }, main);
 }
 

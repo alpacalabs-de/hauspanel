@@ -160,10 +160,49 @@ export function stateText(hass, st) {
 }
 
 /** One tap: turn on/off, open/close, play/pause. Returns false when the tap should open details. */
+/** Set by hand to ask before switching: a PC socket, a server, a Wake-on-LAN button (#115). */
+export const askBeforeSwitch = (ctx, entityId) => !!ctx?.settings?.s?.confirmSwitch?.[entityId];
+
+/** The kinds that can be set to ask first: one tap is all it takes to switch them. */
+const CONFIRMABLE = new Set(["switch", "light", "input_boolean", "button", "input_button"]);
+
+/**
+ * May this device be set to ask before switching? Only the kinds a single tap switches outright (#115).
+ */
+export function canAskBeforeSwitch(ctx, entityId, variant = "tile") {
+  if (variant === "row" || typeof entityId !== "string" || entityId.includes(":")) return false;
+  return CONFIRMABLE.has(domainOf(entityId)) && !!ctx?.hass?.states?.[entityId];
+}
+
+// Which device is armed, and since when. One at a time: a tap on another device disarms the first.
+let armedId = null;
+let armedAt = 0;
+/** How long an armed device waits for the second tap, as in twoTap. */
+export const CONFIRM_MS = 4000;
+
+/** Is this device armed right now? Exported for the tests. */
+export const confirmArmed = (entityId, now = Date.now()) => armedId === entityId && now - armedAt < CONFIRM_MS;
+
+/** Arms a device, or forgets whatever was armed. Exported for the tests. */
+export function armConfirm(entityId, now = Date.now()) {
+  armedId = entityId || null;
+  armedAt = entityId ? now : 0;
+}
+
 export function tapAction(ctx, entityId) {
   const { hass } = ctx;
   const st = hass.states[entityId];
   if (isUnavailable(st)) return false;
+  // Set to ask first (#115): the first tap only says so, the second one switches. Four seconds later
+  // it is forgotten again, so a tap in passing never switches a PC off.
+  if (askBeforeSwitch(ctx, entityId)) {
+    if (!confirmArmed(entityId)) {
+      armConfirm(entityId);
+      ctx.toast?.(t("pk_tap_again"));
+      return true;
+    }
+    armConfirm(null);
+  }
   const d = domainOf(entityId);
   const call = (dom, svc, data = {}) => hass.callService(dom, svc, { entity_id: entityId, ...data });
   switch (d) {

@@ -208,11 +208,13 @@ function roomTemperature(hass, area, ids, meters) {
 }
 
 /** Every entity HausPanel could show, before the global hide rules. */
-export function candidateEntities(hass) {
+export function candidateEntities(hass, { hidden = false } = {}) {
   const out = [];
   for (const id of Object.keys(hass.states)) {
     const reg = hass.entities?.[id];
-    if (reg?.hidden || reg?.entity_category) continue;
+    // Hidden in Home Assistant usually means "not for a dashboard". The notice search asks for them
+    // all the same: a NINA warning sensor is often hidden there and is exactly what gets picked (#110).
+    if (reg?.entity_category || (reg?.hidden && !hidden)) continue;
     if (ADDABLE.has(domainOf(id))) out.push(id);
   }
   return out;
@@ -281,6 +283,8 @@ export function buildModel(hass, hide) {
       sensors: [],
       temperature: a.temperature_entity_id || null,
       humidity: a.humidity_entity_id || null,
+      co2: null,
+      pm25: null,
       all: [],
       groups: [],
     });
@@ -356,6 +360,12 @@ export function buildModel(hass, hide) {
       const dc = st.attributes.device_class;
       if (dc === "temperature") (area._temps ||= []).push(entityId);
       if (dc === "humidity" && !area.humidity) area.humidity = entityId;
+      // The air of the room, shown next to temperature and humidity (#104). A diagnostic sensor says
+      // something about the device, not about the room, so it is left out.
+      if (!reg?.entity_category) {
+        if (dc === "carbon_dioxide" && !area.co2) area.co2 = entityId;
+        if (dc === "pm25" && !area.pm25) area.pm25 = entityId;
+      }
     }
   };
 

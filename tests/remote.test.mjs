@@ -126,3 +126,45 @@ test("without a saved choice the touchpad is the one that shows", () => {
   assert.match(src, /touch\.hidden = mode !== "touch"/);
   assert.match(src, /pad\.hidden = mode !== "pad"/);
 });
+
+// --- A171 (#116): Fire TV over the Android Debug Bridge -----------------------------------------
+test("A171: an androidtv device gets the remote, with the keys that integration takes (#116)", () => {
+  const hass = fakeHass({
+    states: { "media_player.fire_tv": "playing", "remote.fire_tv": "on" },
+    devices: { d_fire: {} },
+    entities: {
+      "media_player.fire_tv": { device_id: "d_fire", platform: "androidtv" },
+      "remote.fire_tv": { device_id: "d_fire", platform: "androidtv" },
+    },
+  });
+  const rc = remoteFor(hass, "media_player.fire_tv");
+  assert.ok(rc, "the remote entity on the same device is found");
+  assert.equal(rc.type, "remote");
+  assert.equal(rc.entity, "remote.fire_tv");
+  assert.equal(rc.platform, "androidtv");
+  // The eight keys a remote needs, as the androidtv package names them.
+  assert.deepEqual(rc.keys, { up: "UP", down: "DOWN", left: "LEFT", right: "RIGHT", ok: "CENTER", back: "BACK", home: "HOME", menu: "MENU" });
+
+  // A key goes out as remote.send_command, like every other remote entity.
+  const calls = [];
+  hass.callService = (domain, service, data) => { calls.push([domain, service, data]); };
+  sendKey(hass, rc, "ok");
+  sendKey(hass, rc, "home");
+  assert.deepEqual(calls, [
+    ["remote", "send_command", { entity_id: "remote.fire_tv", command: "CENTER" }],
+    ["remote", "send_command", { entity_id: "remote.fire_tv", command: "HOME" }],
+  ]);
+  // A button this remote has not got sends nothing at all.
+  assert.equal(sendKey(hass, rc, "record"), null);
+  assert.equal(calls.length, 2);
+});
+
+test("A171: without a remote entity there is no remote, as before (#116)", () => {
+  // Older setups of the integration, or a player whose device carries no remote entity.
+  const hass = fakeHass({
+    states: { "media_player.fire_tv": "playing" },
+    devices: { d_fire: {} },
+    entities: { "media_player.fire_tv": { device_id: "d_fire", platform: "androidtv" } },
+  });
+  assert.equal(remoteFor(hass, "media_player.fire_tv"), null);
+});

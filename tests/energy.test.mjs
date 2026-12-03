@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIB } from "./fake.mjs";
 
-const { notMeasured } = await import(LIB + "energy.js");
+const { notMeasured, gasSeries } = await import(LIB + "energy.js");
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ≠ ${b}`);
 
@@ -83,4 +83,27 @@ test("biggest consumers: twelve first, all of them once opened", async () => {
   assert.deepEqual([consumerRows(list, true).shown.length, consumerRows(list, true).more], [15, 0]);
   assert.deepEqual([consumerRows(list.slice(0, 5)).shown.length, consumerRows(list.slice(0, 5)).more], [5, 0]);
   assert.deepEqual(consumerRows(undefined), { shown: [], more: 0 });
+});
+
+// --- A148 (#96): the gas row under the chart ----------------------------------------------------
+test("A148: gas meters of the same unit add up per time slot, others are left out (#96)", () => {
+  const kwh = (u) => ({ unit: u });
+  // One meter: the row is that meter.
+  assert.deepEqual(gasSeries({ gas: [kwh("kWh")] }, { gas: [[1, 2, 3]] }), { unit: "kWh", values: [1, 2, 3] });
+  // Two in kWh: added slot by slot, as the gas card adds them.
+  assert.deepEqual(gasSeries({ gas: [kwh("kWh"), kwh("kWh")] }, { gas: [[1, 2, 3], [10, 0, 5]] }),
+    { unit: "kWh", values: [11, 2, 8] });
+  // A second meter in m³ must not be added to kWh; the first meter's unit decides.
+  assert.deepEqual(gasSeries({ gas: [kwh("kWh"), kwh("m³")] }, { gas: [[1, 2, 3], [7, 7, 7]] }),
+    { unit: "kWh", values: [1, 2, 3] });
+  assert.deepEqual(gasSeries({ gas: [kwh("m³"), kwh("kWh")] }, { gas: [[1, 2], [9, 9]] }),
+    { unit: "m³", values: [1, 2] });
+  // Gaps and missing numbers count as nothing, not as NaN, so one hole does not blank the row.
+  assert.deepEqual(gasSeries({ gas: [kwh("kWh"), kwh("kWh")] }, { gas: [[1, null, 3], [1, 1]] }),
+    { unit: "kWh", values: [2, 1, 3] });
+  // No gas source, no row at all.
+  assert.equal(gasSeries({ gas: [] }, { gas: [] }), null);
+  assert.equal(gasSeries({ gas: [kwh("kWh")] }, { gas: [] }), null);
+  assert.equal(gasSeries({}, {}), null);
+  assert.equal(gasSeries(null, null), null);
 });

@@ -1,7 +1,7 @@
 // A device tile (grid, focus) or row (list). Each one updates itself when its state changes.
 import { h, icon, domainOf, bindTapHold, toggleSwitch, lightColor, isUnavailable, entityName, slider } from "./util.js";
 import { isOn } from "./model.js";
-import { entityIcon, stateText, tapAction, buildControls, hasControls, isShade } from "./domains.js";
+import { entityIcon, stateText, tapAction, buildControls, hasControls, isShade, askBeforeSwitch, canAskBeforeSwitch } from "./domains.js";
 import { meterOf, watts, formatWatts, deviceName, applianceFor, applianceText } from "./usage.js";
 import { isPowerSensor, powerDeviceOf, powerDeviceState, powerDeviceIcon } from "./powerdevice.js";
 
@@ -14,6 +14,24 @@ export const isMeter = (ctx, entityId) => !!ctx.settings.s.meters?.[entityId];
 
 /** Is a light left out of the counts (word clock, aquarium)? */
 export const isUncounted = (ctx, entityId) => !!ctx.settings.s.uncounted?.[entityId];
+
+/** Set to "tap switches" by hand: a tap on the whole tile switches, holding opens the details (#97). */
+export const tapSwitches = (ctx, entityId) => !!ctx.settings.s.tapToggle?.[entityId];
+
+/** The kinds that have one obvious thing a tap could do. A thermostat or a vacuum has not. */
+const TAP_SWITCHABLE = new Set(["light", "switch", "cover", "valve", "media_player"]);
+
+/**
+ * May this tile be offered "tap switches"? Only the kinds that open their controls on a tap today and
+ * have one thing to switch; a row carries its own switch already, and a socket set to "meter only" or
+ * a power sensor shown as a device must not switch at all. Asks nothing of `tapAction`, which would
+ * switch the device just by being called (#97).
+ */
+export function canTapSwitch(ctx, entityId, variant = "tile") {
+  if (variant === "row" || typeof entityId !== "string" || entityId.includes(":")) return false;
+  if (!TAP_SWITCHABLE.has(domainOf(entityId)) || !ctx.hass?.states?.[entityId]) return false;
+  return !isMeter(ctx, entityId) && !powerDeviceOf(ctx, entityId);
+}
 
 /**
  * Which extra edit button a row gets in the room popup's Customise sheet:
@@ -33,6 +51,8 @@ export function editToggle(ctx, key) {
 /** The same toggle as in edit mode, as a chip for a sheet row. Calls `after` once the setting is stored. */
 export function editChip(ctx, key, kind, areaName, after) {
   if (kind === "power") return powerChip(ctx, key, areaName, after);
+  if (kind === "tap") return tapChip(ctx, key, areaName, after);
+  if (kind === "confirm") return confirmChip(ctx, key, areaName, after);
   const on = kind === "count" ? isUncounted(ctx, key) : isMeter(ctx, key);
   const text = kind === "count" ? (on ? t("not_counted") : t("counts_short")) : on ? t("meter_short") : t("switch_short");
   const ic = kind === "count" ? (on ? "mdi:minus-circle-outline" : "mdi:counter") : on ? "mdi:flash" : "mdi:power";
@@ -44,6 +64,36 @@ export function editChip(ctx, key, kind, areaName, after) {
     else ctx.settings.toggleMeter(key);
     const said = kind === "count" ? (on ? t("now_counted") : t("now_not_counted")) : on ? t("now_switchable") : t("now_meter_only");
     ctx.toast(`${entityName(ctx.hass, key, areaName)}: ${said}`);
+    after?.();
+  });
+  return btn;
+}
+
+/** The "Tap switches" button: a tap on the tile switches, holding still opens the details (#97). */
+function tapChip(ctx, key, areaName, after, cls = "hp-chip small") {
+  const on = tapSwitches(ctx, key);
+  const btn = h("button", { class: `${cls} ${on ? "active" : ""}`, "aria-label": t("tap_switches"), title: t("tap_switches") },
+    icon(on ? "mdi:gesture-tap-button" : "mdi:gesture-tap"), h("span", {}, on ? t("tap_on_short") : t("tap_off_short")));
+  btn.addEventListener("pointerdown", (e) => e.stopPropagation());
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    ctx.settings.toggleTapToggle(key);
+    ctx.toast(`${entityName(ctx.hass, key, areaName)}: ${on ? t("now_tap_opens") : t("now_tap_switches")}`);
+    after?.();
+  });
+  return btn;
+}
+
+/** The "Ask first" button: this device only switches on the second tap (#115). */
+function confirmChip(ctx, key, areaName, after, cls = "hp-chip small") {
+  const on = askBeforeSwitch(ctx, key);
+  const btn = h("button", { class: `${cls} ${on ? "active" : ""}`, "aria-label": t("ask_first"), title: t("ask_first") },
+    icon(on ? "mdi:gesture-tap-hold" : "mdi:gesture-tap"), h("span", {}, t(on ? "ask_first_on" : "ask_first_off")));
+  btn.addEventListener("pointerdown", (e) => e.stopPropagation());
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    ctx.settings.toggleConfirmSwitch(key);
+    ctx.toast(`${entityName(ctx.hass, key, areaName)}: ${t(on ? "now_switches_at_once" : "now_asks_first")}`);
     after?.();
   });
   return btn;
@@ -64,10 +114,23 @@ function powerChip(ctx, key, areaName, after, cls = "hp-chip small") {
   return btn;
 }
 
-function tapOrOpen(ctx, entityId) {
+function tapOrOpen(ctx, entityId, el) {
   if (entityId.startsWith("camera.")) return ctx.openCamera(entityId);
   if (isMeter(ctx, entityId) || powerDeviceOf(ctx, entityId)) return ctx.openDetails(entityId);
+  // Set to "tap switches": the tile switches and dips for a moment, so the tap is felt before the new
+  // state arrives. Holding still opens the details. Unavailable, nothing switches: show them instead (#97).
+  if (tapSwitches(ctx, entityId) && canTapSwitch(ctx, entityId)) {
+    if (!tapAction(ctx, entityId)) return ctx.openDetails(entityId);
+    if (el) {
+      el.classList.remove("hp-tapped");
+      void el.offsetWidth;
+      el.classList.add("hp-tapped");
+      setTimeout(() => el.classList.remove("hp-tapped"), 300);
+    }
+    return undefined;
+  }
   if (OPEN_ON_TAP.has(entityId.split(".")[0]) || !tapAction(ctx, entityId)) ctx.openDetails(entityId);
+  return undefined;
 }
 import { t } from "./i18n.js";
 import { withTimer, minutesLeft } from "./timers.js";
@@ -207,9 +270,17 @@ export function createTile(ctx, entityId, { size = 1, areaName, variant = "tile"
     el.append(cb);
   }
 
+  // Edit mode: lights, sockets, shades, valves and players can be set to switch on a tap. The pill sits
+  // bottom left, so it shares a tile with "meter only" and "not counted" at the top right (#97).
+  if (ctx.editing && canTapSwitch(ctx, entityId, variant)) el.append(tapChip(ctx, entityId, areaName, null, "hp-edit-tap"));
+
+  // Edit mode: a switch, light or button can be set to ask before it switches. Bottom right, so it
+  // sits beside "tap switches" and under the meter and count pills (#115).
+  if (ctx.editing && canAskBeforeSwitch(ctx, entityId, variant)) el.append(confirmChip(ctx, entityId, areaName, null, "hp-edit-ask"));
+
   bindTapHold(el, {
     canStart: () => !ctx.editing,
-    tap: () => tapOrOpen(ctx, entityId),
+    tap: () => tapOrOpen(ctx, entityId, el),
     hold: () => ctx.openDetails(entityId),
   });
   el.addEventListener("keydown", (e) => {

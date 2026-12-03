@@ -516,3 +516,31 @@ test("delayed start: while it waits, when it starts and is done (last update plu
   // No clock set: nothing to tell.
   assert.deepEqual(delayedTimes(dwDelay(), sensorsOf(dwDelay(), "dw")), { startAt: null, doneAt: null });
 });
+
+// --- A152 (#102): what the appliances chip says -------------------------------------------------
+test("A152: a machine waiting to be emptied is named before one that merely runs (#102)", async () => {
+  const { applianceChip } = await import(LIB + "appliance.js");
+  const m = (name, phase) => ({ name, phase });
+
+  // Nothing at all: no chip on Home, and nothing to say.
+  assert.deepEqual(applianceChip([]), { text: "–", show: false });
+  assert.deepEqual(applianceChip(null), { text: "–", show: false });
+  // Machines there, all quiet: the chip stays off Home (edit mode shows it anyway).
+  assert.equal(applianceChip([m("Washer", "off"), m("Dryer", "ready")]).show, false);
+  assert.equal(applianceChip([m("Washer", "off")]).text, "Nothing running");
+
+  // One running: its name.
+  let c = applianceChip([m("Washer", "run"), m("Dryer", "off")]);
+  assert.deepEqual([c.text, c.show, c.active], ["Washer running", true, true]);
+  // A paused machine still counts as running — it is not done.
+  assert.equal(applianceChip([m("Washer", "pause")]).text, "Washer running");
+  // Two or more: the count, because two names do not fit a chip.
+  assert.equal(applianceChip([m("Washer", "run"), m("Dryer", "run")]).text, "2 running");
+
+  // Done beats running: nobody needs reminding that the washer is washing, a full dryer is forgotten.
+  c = applianceChip([m("Washer", "run"), m("Dryer", "done")]);
+  assert.deepEqual([c.text, c.alert, c.active], ["Dryer is done", true, undefined]);
+  assert.equal(applianceChip([m("Washer", "done"), m("Dryer", "done")]).text, "2 done");
+  // A machine waiting for a delayed start is neither: it says nothing yet.
+  assert.equal(applianceChip([m("Washer", "later")]).show, false);
+});

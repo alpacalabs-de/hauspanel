@@ -52,3 +52,27 @@ export function litVars({ cardColor, light = false, glow = false, cardColors = {
   if (DARK_CARDS[cardColor]) return { "--hp-lit": DARK_CARDS[cardColor], "--hp-lit-text": LIGHT_TEXT, "--hp-lit-sub": "rgba(247,239,233,.66)", ...lightSoft };
   return { "--hp-lit": cardColors[cardColor] || cardColors.snow || "#ffffff", "--hp-lit-text": "#1e2833", "--hp-lit-sub": "rgba(30,40,51,.58)", ...darkSoft };
 }
+
+/**
+ * Where Home Assistant serves an uploaded picture (#105). It serves it without a login, which is what
+ * a wall tablet needs, and in only three sizes: 256x256, 512x512 and the original. Both square sizes
+ * are far too small and the wrong shape for a background, so the original is the only one that fits
+ * (homeassistant/components/image_upload, VALID_SIZES = {256, 512}, read at 2025.6.0). That is why the
+ * settings ask for a small picture: the phone gets exactly what was uploaded.
+ *
+ * An id that is not one of Home Assistant's 32 hex characters gives null, so a stray setting can never
+ * turn into a request to somewhere else.
+ */
+export const bgImageUrl = (id) => (/^[0-9a-f]{32}$/i.test(String(id || "")) ? `/api/image/serve/${id}/original` : null);
+
+/**
+ * The background of the panel: a picture of your own with a shade over it, or the gradient that was
+ * chosen. The shade darkens under the dark look and lightens under the light one, so white text stays
+ * readable on a bright photo and dark text on a dark one.
+ */
+export function backgroundOf(look, { light = false, dark = "", bright = "" } = {}) {
+  const url = bgImageUrl(look?.bgImage);
+  if (!url) return light ? bright : dark;
+  const shade = light ? "rgba(255,255,255,.55)" : "rgba(0,0,0,.45)";
+  return `linear-gradient(${shade}, ${shade}), url("${url}") center / cover no-repeat`;
+}

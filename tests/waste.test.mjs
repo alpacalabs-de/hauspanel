@@ -229,3 +229,33 @@ test("A151: the chip is marked red on the day and orange the day before (#101)",
   // Off is the default and is one of the three choices.
   assert.deepEqual(WASTE_MARKS, ["off", "edge", "blink"]);
 });
+
+// --- A160 (#108): the chip can stay on Home ------------------------------------------------------
+test("A160: set to stay, the chip names the next pickup however far off (#108)", async () => {
+  const { nextPickups, chipPickups, pickupDone } = await import(LIB + "waste.js");
+  const day = (d) => new Date(2026, 11, d);
+  const list = [{ day: day(2), key: "bio", what: "Bio" }, { day: day(3), key: "paper", what: "Paper" }, { day: day(9), key: "bio", what: "Bio" }];
+  const morning = new Date(2026, 11, 2, 9, 0);
+  const evening = new Date(2026, 11, 2, 19, 0);
+
+  // Always: everything still to come, nearest first, so the chip has something to show any day.
+  assert.deepEqual(nextPickups(list, null, morning).map((p) => p.what), ["Bio", "Paper", "Bio"]);
+  // A pickup a week away counts here but not for the highlight: chipPickups stays the day before and of.
+  assert.deepEqual(chipPickups([list[2]], null, morning), [], "nothing near");
+  assert.deepEqual(nextPickups([list[2]], null, morning).map((p) => p.what), ["Bio"]);
+
+  // The done time from #99 works the same way here: after it, today's is gone.
+  assert.deepEqual(nextPickups(list, "18:00", evening).map((p) => p.what), ["Paper", "Bio"]);
+  assert.deepEqual(nextPickups(list, "18:00", morning).map((p) => p.what), ["Bio", "Paper", "Bio"]);
+  // Yesterday's pickup is past and never shows.
+  assert.deepEqual(nextPickups([{ day: day(1), key: "bio", what: "Bio" }], null, morning), []);
+  assert.deepEqual(nextPickups(null, null, morning), []);
+  assert.deepEqual(nextPickups([], null, morning), []);
+
+  // The done-time test on its own, which both now share.
+  assert.equal(pickupDone("18:00", evening), true);
+  assert.equal(pickupDone("18:00", morning), false);
+  assert.equal(pickupDone("19:00", evening), true, "on the minute counts");
+  assert.equal(pickupDone(null, evening), false);
+  for (const bad of ["", "later", "25:00", "7", "12:3", 18, {}]) assert.equal(pickupDone(bad, evening), false, String(bad));
+});

@@ -1,12 +1,12 @@
 // HausPanel: a dashboard for Home Assistant that builds itself.
-import { isLight, litVars, LIGHT_BACKGROUNDS } from "./lib/look.js";
+import { isLight, litVars, LIGHT_BACKGROUNDS, backgroundOf } from "./lib/look.js";
 import { weatherLayer, fxKind, fxOn } from "./lib/weatherfx.js";
 import { isLinkKey, linkOf, linkList, openLink } from "./lib/links.js";
-import { h, icon, formatTime, formatDate, fireHass, debounce, formatNumber, memoBox, typingIn } from "./lib/util.js";
+import { h, icon, formatTime, formatDate, fireHass, debounce, formatNumber, memoBox, typingIn, movedPath } from "./lib/util.js";
 import { setHueGroups, buildModel, registrySignature, isOn, roomHasContent, visiblePersons, countedLights, securityLabelHidden } from "./lib/model.js";
 import { Settings } from "./lib/store.js";
 import { renderHome, renderRooms, renderPage, specialTiles, byHomeOrder } from "./lib/layouts.js";
-import { SIDE_DEFAULTS, sideShownOn } from "./lib/sidepanel.js";
+import { SIDE_DEFAULTS, sideShownOn, sideFolded } from "./lib/sidepanel.js";
 import { sortable } from "./lib/drag.js";
 import { confirmDialog, promptDialog, detailsDialog, addDialog, hiddenDialog, toast } from "./lib/dialogs.js";
 import { Agenda, openCalendar, openReminders, todayCard } from "./lib/agenda.js";
@@ -131,7 +131,18 @@ class HausPanelElement extends HTMLElement {
   set panel(p) {
     // The version of the loaded code, not of the config: they differ when this page outlived an update.
     this.version = codeVersion(import.meta.url, p?.config?.version || "");
-    this._panelId = p?.url_path || "hauspanel";
+    // Which settings are this panel's own. The MobilePanel moved to /mobilepanel but keeps its old
+    // name inside, so the config says which one it is (#113).
+    this._panelId = p?.config?.panel || p?.url_path || "hauspanel";
+    // Opened under the old address: forward to the new one, keeping the rest of the path and the query.
+    const movedTo = p?.config?.moved_to;
+    if (movedTo && p?.url_path) {
+      const next = movedPath(`${location.pathname}${location.search}${location.hash}`, p.url_path, movedTo);
+      if (next) {
+        history.replaceState(null, "", next);
+        window.dispatchEvent(new CustomEvent("location-changed"));
+      }
+    }
     // The MobilePanel and SecurityPanel entries in the sidebar always show their own layout.
     this._forceLayout = p?.config?.layout || (p?.config?.phone ? "phone" : null);
   }
@@ -772,7 +783,8 @@ class HausPanelElement extends HTMLElement {
   _fit() {
     cancelAnimationFrame(this._fitFrame);
     if (this.isPhone || this.layout === "security") return; // phones scroll; the security layout sizes itself
-    this._fitFrame = requestAnimationFrame(() => fitToScreen(this._main, { editing: this.editing, size: this.settings.device.tileSize, height: this.settings.device.tileHeight, cols: colsFor(this.settings.device, false), colsRoom: colsFor(this.settings.device, true) }));
+    this._fitFrame = requestAnimationFrame(() => fitToScreen(this._main, { editing: this.editing, size: this.settings.device.tileSize, height: this.settings.device.tileHeight, cols: colsFor(this.settings.device, "home"), colsRoom: colsFor(this.settings.device, "room"),
+      colsRooms: colsFor(this.settings.device, "rooms") }));
   }
 
   _applyLook() {
@@ -787,8 +799,16 @@ class HausPanelElement extends HTMLElement {
     r.setProperty("--hp-accent", ACCENTS[look.accent] || ACCENTS.sea);
     r.setProperty("--hp-radius", { square: "10px", soft: "18px", round: "26px" }[look.corners] || "18px");
     const bg = BACKGROUNDS[look.background] || BACKGROUNDS.slate;
-    this._bgBase.style.background = light ? LIGHT_BACKGROUNDS[look.background] || LIGHT_BACKGROUNDS.slate : bg.base;
+    // A picture of your own, with a shade over it, or the chosen gradient (#105). The glow of the
+    // lights stays either way, and night view, screensaver and popups keep their own looks.
+    this._bgBase.style.background = backgroundOf(look, { light, dark: bg.base,
+      bright: LIGHT_BACKGROUNDS[look.background] || LIGHT_BACKGROUNDS.slate });
     this._bgGlow.style.background = light ? "none" : bg.glow;
+    // The veil behind a popup and the popup itself follow the background (#103). In light mode the
+    // popups stay dark for now (A140), but the veil follows all the same.
+    r.setProperty("--hp-veil", bg.veil || BACKGROUNDS.plum.veil);
+    r.setProperty("--hp-veil-soft", bg.veilSoft || BACKGROUNDS.plum.veilSoft);
+    r.setProperty("--hp-sheet", bg.sheet || BACKGROUNDS.plum.sheet);
     this._rootEl.dataset.frame = look.frame === false ? "0" : "1";
     this._rootEl.dataset.glass = look.glass === false ? "0" : "1";
   }
@@ -927,7 +947,9 @@ class HausPanelElement extends HTMLElement {
     dock.replaceChildren();
     // Tabs in the Panel layout's sidebar (#93): no bar at the bottom, unless editing or the sidebar is hidden here.
     const side = { ...SIDE_DEFAULTS, ...(this.settings.s.side || {}) };
-    const inSide = side.tabs && this.layout === "sidebar" && !this.narrow && !this.editing && sideShownOn(side, this.tab);
+    // Folded away (#117), the sidebar carries no tabs either, so the bar at the bottom takes them back.
+    const inSide = side.tabs && this.layout === "sidebar" && !this.narrow && !this.editing
+      && sideShownOn(side, this.tab) && !sideFolded(this.settings.device);
     dock.hidden = !!inSide;
     if (inSide) return;
     const box = h("div", { class: "hp-dock-tabs", dataset: { container: "dock" } });

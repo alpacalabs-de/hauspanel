@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIB, fakeHass } from "./fake.mjs";
 
-const { chunks, stuckIds, failedText, switchMany, BATCH } = await import(LIB + "switching.js");
+const { chunks, stuckIds, failedText, switchMany, switchLights, BATCH } = await import(LIB + "switching.js");
 
 const ids = (n) => Array.from({ length: n }, (_, i) => `light.l${i + 1}`);
 const fast = { wait: async () => {}, check: 0, again: 0 };
@@ -88,4 +88,125 @@ test("nothing to do, nothing sent", async () => {
   hass.callService = async () => { n++; };
   assert.deepEqual(await switchMany({ hass }, "light", "turn_off", []), []);
   assert.equal(n, 0);
+});
+
+// --- A164 (#123): on and straight off again -----------------------------------------------------
+test("A164: the overtaken call sends no second try and reports nothing (#123)", async () => {
+  // The lamps never follow, so both calls find them "not reacting". Only the newer one may act.
+  const two = ["light.a", "light.b"];
+  const hass = fakeHass({ states: { "light.a": "off", "light.b": "off" } });
+  const calls = [];
+  hass.callService = async (domain, service, data) => { calls.push([service, ...data.entity_id]); };
+
+  const first = switchMany({ hass }, "light", "turn_on", two, fast);
+  const second = switchMany({ hass }, "light", "turn_off", two, fast);
+  const [onStuck, offStuck] = await Promise.all([first, second]);
+
+  // This was the bug: the turn_on call waited out its five seconds, saw the lamps off and switched
+  // them all back on, one by one. Now it sends turn_on once and then holds its tongue.
+  assert.deepEqual(calls.filter((c) => c[0] === "turn_on"), [["turn_on", "light.a", "light.b"]]);
+  assert.deepEqual(onStuck, [], "the overtaken call reports nothing");
+  assert.deepEqual(offStuck, [], "the lamps are off, which is what the newer call asked for");
+});
+
+test("A164: a call on its own still gets its second try (#123)", async () => {
+  // Nothing takes these lamps over, so the behaviour of A35 is unchanged.
+  const hass = fakeHass({ states: { "light.a": "on", "light.b": "on" } });
+  const calls = [];
+  hass.callService = async (domain, service, data) => {
+    calls.push(data.entity_id);
+    if (data.entity_id[0] === "light.a") hass.states["light.a"].state = "off";
+  };
+  const stuck = await switchMany({ hass }, "light", "turn_off", ["light.a", "light.b"], fast);
+  assert.deepEqual(calls, [["light.a", "light.b"], ["light.b"]], "the group, then the one that hangs");
+  assert.deepEqual(stuck, ["light.b"]);
+});
+
+test("A164: stillMine keeps only the lamps that belong to this call (#123)", async () => {
+  const { stillMine } = await import(LIB + "switching.js");
+  const map = new Map([["light.a", 7], ["light.b", 8]]);
+  assert.deepEqual(stillMine(["light.a", "light.b"], 7, map), ["light.a"]);
+  assert.deepEqual(stillMine(["light.a", "light.b"], 8, map), ["light.b"]);
+  assert.deepEqual(stillMine(["light.a"], 9, map), [], "a newer call owns it");
+  assert.deepEqual(stillMine(["light.gone"], 7, map), [], "nobody claimed it");
+  assert.deepEqual(stillMine([], 7, map), []);
+});
+
+// --- A170 (#115): ask before switching ----------------------------------------------------------
+test("A170: only switches, lights and buttons can be set to ask first (#115)", async () => {
+  const { canAskBeforeSwitch, askBeforeSwitch } = await import(LIB + "domains.js");
+  const hass = fakeHass({
+    states: {
+      "switch.pc": "off", "light.desk": "off", "input_boolean.guest": "off",
+      "button.wol": { state: "unknown" }, "input_button.ping": { state: "unknown" },
+      // Nothing a single tap switches: these open their controls instead.
+      "cover.blind": { state: "open" }, "climate.living": { state: "heat" },
+      "media_player.tv": "off", "sensor.power": { state: "5" },
+    },
+  });
+  const ctx = (s = {}) => ({ hass, settings: { s } });
+  for (const id of ["switch.pc", "light.desk", "input_boolean.guest", "button.wol", "input_button.ping"]) {
+    assert.equal(canAskBeforeSwitch(ctx(), id), true, id);
+  }
+  for (const id of ["cover.blind", "climate.living", "media_player.tv", "sensor.power"]) {
+    assert.equal(canAskBeforeSwitch(ctx(), id), false, id);
+  }
+  // A row carries its own switch, and a bundle key or a missing entity is no device.
+  assert.equal(canAskBeforeSwitch(ctx(), "switch.pc", "row"), false);
+  assert.equal(canAskBeforeSwitch(ctx(), "wbx:garden"), false);
+  assert.equal(canAskBeforeSwitch(ctx(), "switch.gone"), false);
+  // Nothing asks until it is set, and then only that one device.
+  assert.equal(askBeforeSwitch(ctx(), "switch.pc"), false);
+  assert.equal(askBeforeSwitch(ctx({ confirmSwitch: { "switch.pc": true } }), "switch.pc"), true);
+  assert.equal(askBeforeSwitch(ctx({ confirmSwitch: { "switch.pc": true } }), "light.desk"), false);
+});
+
+test("A170: the first tap only asks, the second switches, and it is forgotten after a while (#115)", async () => {
+  const { tapAction, armConfirm, confirmArmed, CONFIRM_MS } = await import(LIB + "domains.js");
+  const hass = fakeHass({ states: { "switch.pc": "off", "switch.lamp": "off" } });
+  const calls = [];
+  const said = [];
+  hass.callService = (domain, service, data) => { calls.push([domain, service, data.entity_id]); };
+  const ctx = { hass, settings: { s: { confirmSwitch: { "switch.pc": true } } }, toast: (m) => said.push(m) };
+
+  armConfirm(null);
+  // First tap: nothing is switched, and it says so.
+  assert.equal(tapAction(ctx, "switch.pc"), true, "the tap counted, so no details open");
+  assert.deepEqual(calls, []);
+  assert.equal(said.length, 1);
+  // Second tap: now it switches, and it is disarmed again.
+  tapAction(ctx, "switch.pc");
+  assert.deepEqual(calls, [["switch", "toggle", "switch.pc"]]);
+  assert.equal(confirmArmed("switch.pc"), false, "one second tap, not a free pass");
+  // A third tap asks again.
+  tapAction(ctx, "switch.pc");
+  assert.equal(calls.length, 1);
+
+  // A device that was not set switches on the first tap, as always.
+  calls.length = 0;
+  tapAction(ctx, "switch.lamp");
+  assert.deepEqual(calls, [["switch", "toggle", "switch.lamp"]]);
+
+  // Armed four seconds ago: forgotten, so a tap in passing never switches a PC off.
+  armConfirm("switch.pc", Date.now() - CONFIRM_MS - 1);
+  assert.equal(confirmArmed("switch.pc"), false);
+  armConfirm("switch.pc");
+  assert.equal(confirmArmed("switch.pc"), true);
+  assert.equal(confirmArmed("switch.lamp"), false, "one device at a time");
+  armConfirm(null);
+});
+
+test("A170: group buttons leave a device that asks first alone (#115)", async () => {
+  const hass = fakeHass({ states: { "light.a": "off", "light.pc": "off" } });
+  const calls = [];
+  hass.callService = async (domain, service, data) => {
+    calls.push(data.entity_id);
+    for (const id of data.entity_id) hass.states[id].state = "on";
+  };
+  const ctx = { hass, settings: { s: { confirmSwitch: { "light.pc": true } } } };
+  // "All lights on" switches the lamp and passes the PC light by: there is nothing to tap twice on
+  // a button that means "everything".
+  await switchLights(ctx, ["light.a", "light.pc"], true);
+  assert.deepEqual(calls, [["light.a"]]);
+  assert.equal(hass.states["light.pc"].state, "off");
 });

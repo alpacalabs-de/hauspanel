@@ -12,21 +12,21 @@ import { cameraList, CAM_CONTAINER } from "./securityview.js";
 import { openMotionCams, motionCamPref, frigateCams } from "./visitors.js";
 import { openWelcome } from "./welcome.js";
 import { setupHints } from "./hints.js";
-import { missingIntegrations, integrationLink, INTG_AREAS } from "./integrations.js";
+import { missingIntegrations, integrationLink, INTG_AREAS, asideIntegrations } from "./integrations.js";
 import { noticesSection } from "./notices.js";
 import { setPref } from "./userprefs.js";
 import { takeSettings } from "./store.js";
 import { WASTE_MARKS } from "./waste.js";
 import { powerSensors, gridRate, solarName } from "./energy.js";
 import { batteryKey, batteryName, socSensors, deviceSoc } from "./battery.js";
-import { meterSensors, deviceName } from "./usage.js";
+import { meterSensors, deviceName, houseAppliances } from "./usage.js";
 import { doorbells, bellCameras, openers, bellEnabled, bellCamera, bellOpener, ringNow } from "./doorbell.js";
 import { SAVER_MINUTES, saverLayout } from "./screensaver.js";
 import { PHOTO_EVERY, PHOTO_ORDERS, photoEvery, openPhotoPicker, photoPairsOn } from "./photos.js";
 import { camModes, NIGHT_ENTITY_DOMAINS } from "./nightview.js";
 import { controlDevices } from "./camera.js";
 import { linkList, linkSub, linkTarget, createLink } from "./links.js";
-import { THEMES, DARK_CARDS } from "./look.js";
+import { THEMES, DARK_CARDS, bgImageUrl } from "./look.js";
 import { fuelStations, fuelPrefs, FUEL_KINDS, FUEL_LABEL } from "./fuel.js";
 import { openDiagnostics } from "./diagnostics.js";
 import { lockMode, choosePin } from "./editlock.js";
@@ -51,15 +51,20 @@ export const ACCENTS = {
 };
 
 /** Backgrounds; "glow" fades in with the lights that are on. */
+/**
+ * The eight backgrounds. Besides the gradient each one carries the veil behind a popup, the thinner
+ * veil behind the settings and the popup's own colour: those used to be fixed plum tones, which left
+ * a brown haze over a slate or ocean house (#103).
+ */
 export const BACKGROUNDS = {
-  slate: { base: "radial-gradient(90% 70% at 75% 10%, #4a5f7c 0%, transparent 60%), radial-gradient(80% 70% at 10% 90%, #33465e 0%, transparent 60%), linear-gradient(160deg, #28354a, #171f2c)", glow: "radial-gradient(60% 50% at 32% 30%, rgba(255,235,190,.16), transparent 70%)" },
-  plum: { base: "radial-gradient(120% 90% at 30% 20%, #5a3550 0%, #432639 45%, #2c1a28 100%)", glow: "radial-gradient(70% 60% at 32% 30%, rgba(255,190,200,.22), transparent 70%), radial-gradient(60% 50% at 85% 90%, rgba(255,170,120,.12), transparent 70%)" },
-  dusk: { base: "radial-gradient(120% 90% at 30% 20%, #3c3a66 0%, #2b2a4c 45%, #1a1a30 100%)", glow: "radial-gradient(70% 60% at 30% 30%, rgba(190,170,255,.22), transparent 70%)" },
-  ocean: { base: "radial-gradient(120% 90% at 30% 20%, #23506a 0%, #1b3a50 45%, #0f2231 100%)", glow: "radial-gradient(70% 60% at 30% 30%, rgba(140,220,255,.18), transparent 70%)" },
-  ember: { base: "radial-gradient(120% 90% at 30% 20%, #6a3a3a 0%, #4c2a2c 45%, #2c1819 100%)", glow: "radial-gradient(70% 60% at 30% 30%, rgba(255,170,120,.24), transparent 70%)" },
-  forest: { base: "radial-gradient(120% 90% at 30% 20%, #3b5a44 0%, #2a4232 45%, #18261d 100%)", glow: "radial-gradient(70% 60% at 30% 30%, rgba(200,240,170,.16), transparent 70%)" },
-  aurora: { base: "radial-gradient(120% 90% at 30% 20%, #2f5c5a 0%, #2b3d55 50%, #1e1c33 100%)", glow: "radial-gradient(70% 60% at 25% 25%, rgba(120,255,210,.18), transparent 70%), radial-gradient(60% 50% at 85% 85%, rgba(190,130,255,.16), transparent 70%)" },
-  graphite: { base: "radial-gradient(120% 90% at 30% 20%, #3c3a3e 0%, #2a292c 50%, #19181a 100%)", glow: "radial-gradient(70% 60% at 30% 30%, rgba(255,255,255,.08), transparent 70%)" },
+  slate: { base: "radial-gradient(90% 70% at 75% 10%, #4a5f7c 0%, transparent 60%), radial-gradient(80% 70% at 10% 90%, #33465e 0%, transparent 60%), linear-gradient(160deg, #28354a, #171f2c)", glow: "radial-gradient(60% 50% at 32% 30%, rgba(255,235,190,.16), transparent 70%)", veil: "rgba(12,18,28,.5)", veilSoft: "rgba(16,24,36,.35)", sheet: "#1a2130" },
+  plum: { base: "radial-gradient(120% 90% at 30% 20%, #5a3550 0%, #432639 45%, #2c1a28 100%)", glow: "radial-gradient(70% 60% at 32% 30%, rgba(255,190,200,.22), transparent 70%), radial-gradient(60% 50% at 85% 90%, rgba(255,170,120,.12), transparent 70%)", veil: "rgba(20,10,18,.5)", veilSoft: "rgba(30,15,25,.35)", sheet: "#1e1a1f" },
+  dusk: { base: "radial-gradient(120% 90% at 30% 20%, #3c3a66 0%, #2b2a4c 45%, #1a1a30 100%)", glow: "radial-gradient(70% 60% at 30% 30%, rgba(190,170,255,.22), transparent 70%)", veil: "rgba(14,13,28,.5)", veilSoft: "rgba(20,19,38,.35)", sheet: "#1e1c2e" },
+  ocean: { base: "radial-gradient(120% 90% at 30% 20%, #23506a 0%, #1b3a50 45%, #0f2231 100%)", glow: "radial-gradient(70% 60% at 30% 30%, rgba(140,220,255,.18), transparent 70%)", veil: "rgba(8,20,30,.5)", veilSoft: "rgba(12,28,40,.35)", sheet: "#13212c" },
+  ember: { base: "radial-gradient(120% 90% at 30% 20%, #6a3a3a 0%, #4c2a2c 45%, #2c1819 100%)", glow: "radial-gradient(70% 60% at 30% 30%, rgba(255,170,120,.24), transparent 70%)", veil: "rgba(26,12,12,.5)", veilSoft: "rgba(36,18,18,.35)", sheet: "#271a1a" },
+  forest: { base: "radial-gradient(120% 90% at 30% 20%, #3b5a44 0%, #2a4232 45%, #18261d 100%)", glow: "radial-gradient(70% 60% at 30% 30%, rgba(200,240,170,.16), transparent 70%)", veil: "rgba(10,22,14,.5)", veilSoft: "rgba(16,30,20,.35)", sheet: "#1a241c" },
+  aurora: { base: "radial-gradient(120% 90% at 30% 20%, #2f5c5a 0%, #2b3d55 50%, #1e1c33 100%)", glow: "radial-gradient(70% 60% at 25% 25%, rgba(120,255,210,.18), transparent 70%), radial-gradient(60% 50% at 85% 85%, rgba(190,130,255,.16), transparent 70%)", veil: "rgba(10,20,26,.5)", veilSoft: "rgba(16,28,34,.35)", sheet: "#1c222b" },
+  graphite: { base: "radial-gradient(120% 90% at 30% 20%, #3c3a3e 0%, #2a292c 50%, #19181a 100%)", glow: "radial-gradient(70% 60% at 30% 30%, rgba(255,255,255,.08), transparent 70%)", veil: "rgba(14,14,15,.5)", veilSoft: "rgba(20,20,22,.35)", sheet: "#1d1c1e" },
 };
 
 /** Home Assistant's first screen: per user ("user") or for everyone ("system", admins only). */
@@ -82,6 +87,11 @@ async function setDefaultPanel(hass, scope, on, panel) {
 
 const PANEL_TITLES = { hauspanel: "HausPanel", iphonepanel: "MobilePanel", securitypanel: "SecurityPanel" };
 const panelTitle = (id) => PANEL_TITLES[id] || id;
+/** The address a panel is reached at, for a file name people can read (#113). */
+const PANEL_PATHS = { iphonepanel: "mobilepanel" };
+export const panelFileName = (id) => PANEL_PATHS[id] || id;
+/** A settings file may name the MobilePanel by its address or by its internal name (#113). */
+export const panelIdOf = (name) => (name === "mobilepanel" ? "iphonepanel" : name);
 
 const FOLD_AT = 6;
 const unfolded = new Set();
@@ -96,11 +106,53 @@ function foldRows(rows, key) {
   return [...rows.slice(0, FOLD_AT), ...rest, more];
 }
 
-/** The same for a list element: its children fold. */
-function fold(list, key) {
+/** How many of a pick list are switched on: "4 of 6 on" (#109). */
+export const pickedText = (on, total) => t("picked_n_of_m", { n: on, m: total });
+
+/**
+ * The order of a pick list: what was picked goes on top, and each part keeps its own order. `was` is
+ * a yes/no per row, taken when the list is first drawn and then frozen, so a row switched off does
+ * not jump away under the finger (the idea of onTop from A58) (#109).
+ */
+export function pickedFirst(items, was) {
+  const on = (items || []).filter((x, i) => was?.[i]);
+  const off = (items || []).filter((x, i) => !was?.[i]);
+  return [...on, ...off];
+}
+
+// What was picked in each list when it was first drawn, and which lists have been opened. Both last
+// as long as the settings window: next time it opens, every long list starts folded again.
+const frozenTop = new Map();
+
+/** Forgets what was folded and frozen. Called when the settings open. */
+export function resetFolds() {
+  unfolded.clear();
+  frozenTop.clear();
+}
+
+/**
+ * A pick list, folded away behind one line that sums it up ("4 of 6 on"), with what is picked on top.
+ * A tap opens it and it stays open while this window is. These lists used to stand open, so the pages
+ * with cameras, speakers or calendars ran on for screens (#109).
+ *
+ * A row that is not picked carries the class "off" — that is how all of these lists already mark it.
+ */
+function fold(list, key, label) {
   const rows = [...list.children];
-  const out = foldRows(rows, key);
-  return out.length > rows.length ? h("div", {}, list, out[out.length - 1]) : list;
+  const on = rows.filter((r) => !r.classList.contains("off"));
+  if (!frozenTop.has(key)) frozenTop.set(key, rows.map((r) => !r.classList.contains("off")));
+  const ordered = pickedFirst(rows, frozenTop.get(key));
+  if (ordered.length === rows.length) list.replaceChildren(...ordered);
+  if (rows.length < FOLD_AT || unfolded.has(key)) return list;
+  const box = h("div", {});
+  const head = h("div", { class: "hp-set-row hp-fold-head", role: "button", tabindex: "0" },
+    h("div", { class: "hp-set-label" }, h("span", {}, label || t("show_all")), h("small", {}, pickedText(on.length, rows.length))),
+    icon("mdi:chevron-right"));
+  const open = () => { unfolded.add(key); box.replaceChildren(list); };
+  head.addEventListener("click", open);
+  head.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+  box.append(head);
+  return box;
 }
 
 function row(label, control, hint) {
@@ -135,8 +187,13 @@ export function nextPageIcon(pages) {
 }
 
 export function openSettings(ctx) {
+  resetFolds();
   const sheet = openSheet(ctx, { title: t("settings"), subtitle: t("settings_sub"), cls: "settings" });
   let tab = "home";
+  // Which integration groups are folded open. Only while this window is open: next time it starts
+  // over, so nobody has to remember what they folded away weeks ago (#78).
+  const intgOpen = {};
+  let asideOpen = false;
   const S = ctx.settings;
   const isAdmin = !!ctx.hass.user?.is_admin;
   // A setting of a feature an admin switched off for everybody who is not one: shown greyed out, with a short hint.
@@ -416,7 +473,7 @@ export function openSettings(ctx) {
           h("div", { class: "hp-qrow-text" }, h("b", {}, nameOf(id))), up, sw);
       }));
       return h("div", { class: "hp-side-camset" }, h("p", { class: "hp-muted small" }, chosen.length ? t("side_cams_hint") : t("set_cams_motion_none")),
-        rest.length || chosen.length ? fold(list, "sidecams") : null);
+        rest.length || chosen.length ? fold(list, "sidecams", t("set_cams")) : null);
     };
     // Cameras: which ones the Security page shows (for everyone), and whose movements the security
     // popup lists (only for the signed-in user). Before, both were only in edit mode and the popup.
@@ -465,7 +522,7 @@ export function openSettings(ctx) {
             h("span", {}, t("set_cams_motion"), " ", h("span", { class: "hp-set-own" }, t("only_you"))), motionSub), pickBtn)
         : null;
       return ruled(section(t("set_cams"), h("p", { class: "hp-muted small" }, t("set_cams_hint")),
-        all.length ? h("div", { class: "hp-set-sub" }, t("set_cams_page")) : null, all.length ? fold(list, "cams") : null, motion), "cameras");
+        all.length ? h("div", { class: "hp-set-sub" }, t("set_cams_page")) : null, all.length ? fold(list, "cams", t("set_cams_page")) : null, motion), "cameras");
     };
     if (kind === "main") {
       const lay = h("div", { class: "hp-layout-pick" });
@@ -497,15 +554,19 @@ export function openSettings(ctx) {
           b.addEventListener("click", () => { S.setDevice("tileCols", k); draw(); });
           return b;
         }));
-        // Rooms get their own column count (#77); until it is set, the one for Home holds.
-        const colsRoom = h("div", { class: "hp-seg" }, ["auto", "2", "3", "4", "5", "6"].map((k) => {
-          const b = h("button", { class: String(dev.tileColsRoom ?? dev.tileCols ?? "auto") === k ? "active" : "" }, k === "auto" ? t("cols_auto") : k);
-          b.addEventListener("click", () => { S.setDevice("tileColsRoom", k); draw(); });
+        // The room cards of the Rooms tab and the tiles inside one room each get their own count
+        // (#77, #107); until one is set, the count for Home holds.
+        const colsPick = (key) => h("div", { class: "hp-seg" }, ["auto", "2", "3", "4", "5", "6"].map((k) => {
+          const b = h("button", { class: String(dev[key] ?? dev.tileCols ?? "auto") === k ? "active" : "" }, k === "auto" ? t("cols_auto") : k);
+          b.addEventListener("click", () => { S.setDevice(key, k); draw(); });
           return b;
         }));
+        const colsRooms = colsPick("tileColsRooms");
+        const colsRoom = colsPick("tileColsRoom");
         add("device", section(t("tile_size"), sizes, h("p", { class: "hp-muted small" }, t("tile_size_hint")),
           heights ? row(t("tile_height"), heights, t("tile_height_hint")) : null,
           row(t("tile_cols_home"), cols, t("tile_cols_hint")),
+          row(t("tile_cols_rooms"), colsRooms),
           row(t("tile_cols_room"), colsRoom)));
       }
       if (dev.layout === "sidebar") {
@@ -581,11 +642,60 @@ export function openSettings(ctx) {
       }
       return box;
     };
+    /**
+     * A background picture of your own (#105). Home Assistant's own image store takes it (JPEG, PNG or
+     * GIF, 10 MB at most) and serves it without a login, which is what a wall tablet needs. Uploading
+     * needs a login but no admin rights, so the button is there for everyone (checked against
+     * homeassistant/components/image_upload and helpers/http.py at 2025.6.0).
+     */
+    const ownBackground = () => {
+      const url = bgImageUrl(look.bgImage);
+      // A picture nobody wants any more is of no use in Home Assistant either. If the delete is
+      // refused the setting still goes, so the picture is off the panel in any case.
+      const forget = (id) => { try { ctx.hass.callWS({ type: "image/delete", image_id: id }); } catch { /* fine */ } };
+      const file = h("input", { type: "file", accept: "image/jpeg,image/png,image/gif", hidden: true });
+      file.addEventListener("change", async () => {
+        const f = file.files?.[0];
+        file.value = "";
+        if (!f) return;
+        try {
+          const body = new FormData();
+          body.append("file", f);
+          const res = await ctx.hass.fetchWithAuth("/api/image/upload", { method: "POST", body });
+          const img = res.ok ? await res.json() : null;
+          if (!img?.id) throw new Error("upload");
+          const old = look.bgImage;
+          S.update((x) => { x.look.bgImage = img.id; });
+          if (old && old !== img.id) forget(old);
+          ctx.rerender?.();
+          draw();
+        } catch {
+          ctx.toast(t("bg_failed"));
+        }
+      });
+      const pick = h("button", { class: "hp-btn ghost" }, icon("mdi:image-outline"), url ? t("bg_change") : t("bg_pick"));
+      pick.addEventListener("click", () => file.click());
+      const drop = url ? h("button", { class: "hp-btn ghost" }, icon("mdi:close"), t("bg_remove")) : null;
+      drop?.addEventListener("click", () => {
+        forget(look.bgImage);
+        S.update((x) => { delete x.look.bgImage; });
+        ctx.rerender?.();
+        draw();
+      });
+      return h("div", { class: "hp-bg-own-box" },
+        h("div", { class: "hp-set-sub" }, t("bg_own")),
+        url ? h("div", { class: "hp-bg-own", style: { backgroundImage: `url("${url}")` } }) : null,
+        h("p", { class: "hp-muted small" }, t("bg_own_hint")),
+        h("div", { class: "hp-row-btns" }, pick, drop), file);
+    };
     const bgs = h("div", { class: "hp-bg-row" });
     for (const [name, bg] of Object.entries(BACKGROUNDS)) {
-      const b = h("button", { class: `hp-bg-opt ${look.background === name ? "active" : ""}`, style: { background: `${bg.glow === "none" ? "" : bg.glow + ","} ${bg.base}` } }, h("span", {}, t(`bg_${name}`)));
+      const b = h("button", { class: `hp-bg-opt ${look.background === name && !look.bgImage ? "active" : ""}`, style: { background: `${bg.glow === "none" ? "" : bg.glow + ","} ${bg.base}` } }, h("span", {}, t(`bg_${name}`)));
       b.addEventListener("click", () => {
-        S.update((x) => { x.look.background = name; });
+        // A gradient and a picture are one and the same choice, so picking a gradient drops the
+        // picture as the background (#105). The picture itself stays in Home Assistant until removed.
+        S.update((x) => { x.look.background = name; delete x.look.bgImage; });
+        ctx.rerender?.();
         draw();
       });
       bgs.append(b);
@@ -629,7 +739,7 @@ export function openSettings(ctx) {
       glow ? null : h("small", { class: "hp-set-sub" }, t("card_light")), glow ? null : swatches(CARD_COLORS, "cardColor"),
       glow ? null : h("small", { class: "hp-set-sub" }, t("card_dark")), glow ? null : swatches(DARK_CARDS, "cardColor"),
       h("div", { class: "hp-set-title" }, t("accent_color")), h("small", {}, t("accent_color_hint")), swatches(ACCENTS, "accent")),
-      section(t("background"), h("p", { class: "hp-muted small" }, t("background_hint")), bgs,
+      section(t("background"), h("p", { class: "hp-muted small" }, t("background_hint")), bgs, ownBackground(),
         row(t("follow_lights"), tog(["look", "followLights"], look.followLights !== false), t("follow_lights_hint")),
         row(t("weather_fx"), tog(["look", "weatherFx"], !!look.weatherFx), t("weather_fx_hint"))),
       section(t("style"),
@@ -660,7 +770,7 @@ export function openSettings(ctx) {
             draw();
           }));
       }));
-      return h("div", { class: "hp-set-sub-block" }, h("p", { class: "hp-muted small" }, t("persons_pick_hint")), list);
+      return h("div", { class: "hp-set-sub-block" }, h("p", { class: "hp-muted small" }, t("persons_pick_hint")), fold(list, "persons", t("header_persons")));
     };
     // Header and Home
     // The iPhone header has no calendar buttons; the security screen has no Home page.
@@ -685,12 +795,19 @@ export function openSettings(ctx) {
       const cats = { ...CAT_DEFAULTS, ...(s.cats || {}) };
       const chipsSection = section(t("cat_chips"), h("p", { class: "hp-muted small" }, t("cat_chips_hint")),
         ...[["light", "mdi:lightbulb-outline", t("cat_light")], ["climate", "mdi:thermometer", t("climate")], ["shades", "mdi:blinds-horizontal", t("shades")], ["security", "mdi:shield-outline", t("security")],
-          ["energy", "mdi:lightning-bolt-outline", t("energy")], ["today", "mdi:calendar-blank-outline", t("cat_today")], ["waste", "mdi:delete-variant", t("waste")], ["parcels", "mdi:package-variant-closed", t("parcels")], ["maint", "mdi:wrench-outline", t("maintenance")], ["leave", "mdi:home-export-outline", t("leave_chip")],
+          ["energy", "mdi:lightning-bolt-outline", t("energy")], ["today", "mdi:calendar-blank-outline", t("cat_today")], ["waste", "mdi:delete-variant", t("waste")], ["parcels", "mdi:package-variant-closed", t("parcels")], ...(houseAppliances(ctx.hass).length ? [["appliances", "mdi:washing-machine", t("appliances")]] : []), ["maint", "mdi:wrench-outline", t("maintenance")], ["leave", "mdi:home-export-outline", t("leave_chip")],
           ...(fuelStations(ctx.hass).length ? [["fuel", "mdi:gas-station", t("fuel")]] : []) ].map(([k, ic, label]) =>
           ruled(row(h("span", {}, icon(ic), " ", label), toggleSwitch(cats[k], () => {
             S.update((x) => { x.cats = { ...cats, [k]: !cats[k] }; });
             draw();
           })), k)),
+        // Whether the chip waits for a pickup or stays on Home all the time (#108).
+        cats.waste ? ruled(row(t("waste_show"), h("div", { class: "hp-seg" }, [false, true].map((v) => {
+          const on = (s.wasteAlways === true) === v;
+          const b = h("button", { class: on ? "active" : "" }, t(v ? "waste_show_always" : "waste_show_soon"));
+          b.addEventListener("click", () => { S.update((x) => { x.wasteAlways = v || null; }); ctx.rerender?.(); draw(); });
+          return b;
+        })), t("waste_show_hint")), "wasteAlways") : null,
         // After this time today's pickup counts as done and the chip shows tomorrow's (#99).
         cats.waste ? ruled(row(t("waste_done"), (() => {
           const inp = h("input", { class: "hp-input narrow", type: "time", value: typeof s.wasteDone === "string" ? s.wasteDone : "" });
@@ -725,9 +842,16 @@ export function openSettings(ctx) {
         cats.fuel && fuelStations(ctx.hass).length ? (() => {
           const fp = fuelPrefs(s);
           const setFuel = (fn) => { S.update((x) => { const f = { ...(x.fuel || {}) }; fn(f); x.fuel = f; }); ctx.rerender?.(); draw(); };
+          // More than one fuel may be picked (a diesel and a petrol car), at least one always is (#68).
           const kinds = h("div", { class: "hp-seg" }, FUEL_KINDS.map((k) => {
-            const b = h("button", { class: fp.kind === k ? "active" : "" }, FUEL_LABEL[k]);
-            b.addEventListener("click", () => setFuel((f) => { f.kind = k; }));
+            const on = fp.kinds.includes(k);
+            const b = h("button", { class: on ? "active" : "" }, FUEL_LABEL[k]);
+            b.addEventListener("click", () => setFuel((f) => {
+              const next = on ? fp.kinds.filter((x) => x !== k) : [...fp.kinds, k];
+              if (!next.length) return;
+              f.kinds = FUEL_KINDS.filter((x) => next.includes(x));
+              delete f.kind;
+            }));
             return b;
           }));
           const all = fuelStations(ctx.hass);
@@ -743,7 +867,7 @@ export function openSettings(ctx) {
                 f.stations = next.length && next.length < all.length ? next : null;
               })));
           }));
-          return h("div", {}, row(t("fuel_kind"), kinds), h("div", { class: "hp-set-sub" }, t("fuel_stations")), list);
+          return h("div", {}, row(t("fuel_kind"), kinds), h("div", { class: "hp-set-sub" }, t("fuel_stations")), fold(list, "fuel", t("fuel_stations")));
         })() : null,
         // What the energy chip shows: the grid, or the whole house (grid, solar and battery together).
         cats.energy ? row(t("energy_chip_shows"), h("div", { class: "hp-seg" }, [["grid", t("grid")], ["house", t("ef_house")]].map(([v, label]) => {
@@ -866,7 +990,7 @@ export function openSettings(ctx) {
             return h("div", { class: `hp-qrow ${shown ? "" : "off"}` }, h("span", { class: "hp-qrow-ic" }, icon(st?.attributes.device_class === "tv" ? "mdi:television" : "mdi:speaker")),
               h("div", { class: "hp-qrow-text" }, h("b", {}, st?.attributes.friendly_name || id), h("small", {}, [where(id), ctx.hass.entities?.[id]?.platform === "music_assistant" ? "Music Assistant" : ""].filter(Boolean).join(" · "))), sw);
           }));
-          add("rooms", section(t("players"), h("p", { class: "hp-muted small" }, t("set_players_hint")), fold(list, "players")));
+          add("rooms", section(t("players"), h("p", { class: "hp-muted small" }, t("set_players_hint")), fold(list, "players", t("players"))));
         }
       }
       // Energy: which sensor shows the power right now. Totals and costs stay with Home Assistant's energy settings.
@@ -1206,7 +1330,7 @@ export function openSettings(ctx) {
       const exp = h("button", { class: "hp-chip" }, icon("mdi:download-outline"), t("backup_export"));
       exp.addEventListener("click", () => {
         const data = { hauspanel: ctx.version, panel: panelId, exported: new Date().toISOString(), settings: JSON.parse(JSON.stringify(S.s)) };
-        const a = h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" })), download: `hauspanel-${panelId}-${new Date().toISOString().slice(0, 10)}.json` });
+        const a = h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" })), download: `hauspanel-${panelFileName(panelId)}-${new Date().toISOString().slice(0, 10)}.json` });
         document.body.append(a);
         a.click();
         setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
@@ -1221,7 +1345,7 @@ export function openSettings(ctx) {
         let data;
         try { data = JSON.parse(await f.text()); } catch { data = null; }
         if (!data || typeof data.settings !== "object" || !("hauspanel" in data)) { ctx.toast(t("backup_bad")); return; }
-        confirmDialog(ctx, { title: t("backup_import"), text: t("backup_import_confirm", { panel: panelTitle(data.panel || panelId), date: (data.exported || "").slice(0, 10) }), ok: t("backup_import_ok"), danger: true,
+        confirmDialog(ctx, { title: t("backup_import"), text: t("backup_import_confirm", { panel: panelTitle(panelIdOf(data.panel) || panelId), date: (data.exported || "").slice(0, 10) }), ok: t("backup_import_ok"), danger: true,
           onOk: () => {
             // The rules for all dashboards (and per person) are not this panel's: a backup leaves them as they are.
             S.update((x) => {
@@ -1321,29 +1445,50 @@ export function openSettings(ctx) {
     }
     // Integrations worth adding (#78): the ones HausPanel reads that are not set up here, by area; each can be put aside.
     const missing = kind === "security" ? [] : missingIntegrations(ctx.hass.config?.components, ctx.prefs?.intgHidden);
-    if (missing.length) {
+    // Even with nothing missing there can be something put aside, and that needs a way back (#78).
+    if (missing.length || asideIntegrations(ctx.hass.config?.components, ctx.prefs?.intgHidden).length) {
       const isAdmin = !!ctx.hass.user?.is_admin;
       const rows = [];
+      // One row per integration, with the eye that puts it aside or brings it back (#78).
+      const intgRow = (it, aside) => {
+        const href = integrationLink(it, isAdmin);
+        const eye = h("button", { class: "hp-round small", "aria-label": aside ? t("show") : t("hide"), title: aside ? t("show") : t("hide") },
+          icon(aside ? "mdi:eye-outline" : "mdi:eye-off-outline"));
+        eye.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const was = ctx.prefs?.intgHidden || [];
+          setPref(ctx, "intgHidden", aside ? was.filter((d) => d !== it.domain) : [...new Set([...was, it.domain])]);
+          setTimeout(draw, 80);
+        });
+        const text = h("div", { class: "hp-qrow-text" }, h("b", {}, it.name), h("small", {}, `${t(`intg_${it.domain}`)} · ${it.repo ? "HACS" : "Home Assistant"}`));
+        const inner = [h("span", { class: "hp-qrow-ic" }, icon(it.repo ? "mdi:github" : "mdi:home-assistant")), text, href ? icon("mdi:open-in-new", "hp-hint-go") : null, eye];
+        if (!href) return h("div", { class: `hp-qrow ${aside ? "off" : ""}` }, ...inner);
+        const a = h("a", { class: `hp-qrow hp-hint ${aside ? "off" : ""}`, href, target: it.repo ? "_blank" : "_self", rel: "noopener" }, ...inner);
+        if (!it.repo) a.addEventListener("click", (e) => { e.preventDefault(); history.pushState(null, "", href); window.dispatchEvent(new CustomEvent("location-changed")); });
+        return a;
+      };
+      // A group label that folds its own rows away. The list runs long in a house with few
+      // integrations, and most people only care about one or two areas (#78).
+      const fold = (key, label, n, open, onTap) => {
+        const el = h("div", { class: `hp-group-label hp-fold ${open ? "open" : ""}`, role: "button", tabindex: "0" },
+          icon(open ? "mdi:chevron-down" : "mdi:chevron-right"), h("span", {}, label), h("span", { class: "hp-count" }, String(n)));
+        el.addEventListener("click", onTap);
+        el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onTap(); } });
+        return el;
+      };
       for (const area of INTG_AREAS) {
         const here = missing.filter((x) => x.area === area);
         if (!here.length) continue;
-        rows.push(h("div", { class: "hp-group-label" }, t(`intg_area_${area}`)));
-        for (const it of here) {
-          const href = integrationLink(it, isAdmin);
-          const off = h("button", { class: "hp-round small", "aria-label": t("hide"), title: t("hide") }, icon("mdi:eye-off-outline"));
-          off.addEventListener("click", (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            setPref(ctx, "intgHidden", [...new Set([...(ctx.prefs?.intgHidden || []), it.domain])]);
-            setTimeout(draw, 80);
-          });
-          const text = h("div", { class: "hp-qrow-text" }, h("b", {}, it.name), h("small", {}, `${t(`intg_${it.domain}`)} · ${it.repo ? "HACS" : "Home Assistant"}`));
-          const inner = [h("span", { class: "hp-qrow-ic" }, icon(it.repo ? "mdi:github" : "mdi:home-assistant")), text, href ? icon("mdi:open-in-new", "hp-hint-go") : null, off];
-          if (!href) { rows.push(h("div", { class: "hp-qrow" }, ...inner)); continue; }
-          const a = h("a", { class: "hp-qrow hp-hint", href, target: it.repo ? "_blank" : "_self", rel: "noopener" }, ...inner);
-          if (!it.repo) a.addEventListener("click", (e) => { e.preventDefault(); history.pushState(null, "", href); window.dispatchEvent(new CustomEvent("location-changed")); });
-          rows.push(a);
-        }
+        const open = intgOpen[area] !== false;
+        rows.push(fold(area, t(`intg_area_${area}`), here.length, open, () => { intgOpen[area] = !open; draw(); }));
+        if (open) for (const it of here) rows.push(intgRow(it, false));
+      }
+      // At the bottom, what was put aside — the only way back to it.
+      const aside = asideIntegrations(ctx.hass.config?.components, ctx.prefs?.intgHidden);
+      if (aside.length) {
+        rows.push(fold("aside", t("intg_aside"), aside.length, asideOpen, () => { asideOpen = !asideOpen; draw(); }));
+        if (asideOpen) for (const it of aside) rows.push(intgRow(it, true));
       }
       (groups.home ||= []).splice(hints.length ? 1 : 0, 0, section(t("intg_title"), h("p", { class: "hp-muted small" }, t(isAdmin ? "intg_hint" : "intg_hint_user")), h("div", { class: "hp-qlist" }, ...rows)));
     }

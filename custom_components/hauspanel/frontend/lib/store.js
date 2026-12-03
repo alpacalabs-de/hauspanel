@@ -30,7 +30,7 @@ export const DEFAULT_SETTINGS = {
  * the Security page shows, doorbell, baby monitor, calendars and weather … Copying "the house" from
  * another panel takes these; looks, order and the Home screen stay as they are.
  */
-export const HOUSE_KEYS = ["hide", "secAllow", "doorbell", "baby", "calendars", "calColors", "todayMax", "todos", "camControl", "headerPersons", "fuel", "links", "todoDone", "hueGroups", "weather", "meters", "maintIgnore", "nightCheck", "wasteDone", "wasteMark", "sceneConfirm", "energyPick", "notices", "modes", "leaveSkip", "leaveAdd", "uncounted", "windowHeat", "airHint", "hazardHint", "haNotes", "editLock", "editPin", "xmas", "plugPick", "powerDevices", "roomPower", "roomPowerEnergy", "weatherTemp", "roomClimate", "roomPics", "personMap", "adminRules"];
+export const HOUSE_KEYS = ["hide", "secAllow", "doorbell", "baby", "calendars", "calColors", "todayMax", "todos", "camControl", "headerPersons", "fuel", "links", "todoDone", "hueGroups", "weather", "meters", "maintIgnore", "nightCheck", "wasteDone", "wasteMark", "wasteAlways", "sceneConfirm", "energyPick", "notices", "modes", "leaveSkip", "leaveAdd", "uncounted", "tapToggle", "confirmSwitch", "windowHeat", "airHint", "hazardHint", "haNotes", "editLock", "editPin", "xmas", "plugPick", "powerDevices", "roomPower", "roomPowerEnergy", "weatherTemp", "roomClimate", "roomPics", "personMap", "adminRules"];
 const houseContainer = (k) => k.startsWith("security:");
 
 /** The settings after taking `from` (another panel's) into `to`: "house" or "all". Neither is changed. */
@@ -398,6 +398,24 @@ export class Settings {
 
   toggleSize(key) {
     this.cycleSize(key);
+  }
+
+  /** A device that only switches after a second tap: the socket of a PC or a server (#115). */
+  toggleConfirmSwitch(key) {
+    this.update((s) => {
+      s.confirmSwitch = { ...(s.confirmSwitch || {}) };
+      if (s.confirmSwitch[key]) delete s.confirmSwitch[key];
+      else s.confirmSwitch[key] = true;
+    });
+  }
+
+  /** A tile whose whole face switches on a tap instead of opening the controls (#97). */
+  toggleTapToggle(key) {
+    this.update((s) => {
+      s.tapToggle = { ...(s.tapToggle || {}) };
+      if (s.tapToggle[key]) delete s.tapToggle[key];
+      else s.tapToggle[key] = true;
+    });
   }
 
   /** A light that keeps its tile but is left out of the counts and the group buttons. */

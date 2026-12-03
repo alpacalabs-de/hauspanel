@@ -6,7 +6,7 @@ import { fakeHass, LIB } from "./fake.mjs";
 
 const { countedLights } = await import(LIB + "model.js");
 const { roomStats, onText } = await import(LIB + "layouts.js");
-const { editToggle } = await import(LIB + "tile.js");
+const { editToggle, canTapSwitch, tapSwitches } = await import(LIB + "tile.js");
 
 /** A context with just enough of HausPanel for roomStats: the states and the panel settings. */
 const ctx = (hass, s = {}) => ({
@@ -203,4 +203,48 @@ test("Hue rooms and zones: groups by default, lights of their own with the switc
   } finally {
     setHueGroups(false);
   }
+});
+
+// --- A149 (#97): "tap switches" per tile --------------------------------------------------------
+test("A149: only tiles with one thing to switch are offered 'tap switches' (#97)", () => {
+  const hass = fakeHass({
+    states: {
+      "light.ceiling": "on",
+      "switch.plug": { state: "on" },
+      "cover.blind": { state: "open", attributes: { device_class: "blind" } },
+      "valve.water": { state: "closed" },
+      "media_player.tv": "off",
+      // No single obvious action: these keep opening their controls on a tap.
+      "climate.living": { state: "heat" },
+      "water_heater.boiler": { state: "eco" },
+      "vacuum.robot": "docked",
+      "sensor.plug_power": { state: "42", attributes: { device_class: "power" } },
+    },
+    entities: { "switch.plug": { device_id: "d1" }, "sensor.plug_power": { device_id: "d1" } },
+  });
+  for (const id of ["light.ceiling", "switch.plug", "cover.blind", "valve.water", "media_player.tv"]) {
+    assert.equal(canTapSwitch(ctx(hass), id), true, id);
+  }
+  for (const id of ["climate.living", "water_heater.boiler", "vacuum.robot", "sensor.plug_power"]) {
+    assert.equal(canTapSwitch(ctx(hass), id), false, id);
+  }
+  // A row carries its own switch already, so there is nothing to offer there.
+  assert.equal(canTapSwitch(ctx(hass), "light.ceiling", "row"), false);
+  // A socket set to "meter only" must not switch at all, nor a power sensor shown as a device.
+  assert.equal(canTapSwitch(ctx(hass, { meters: { "switch.plug": true } }), "switch.plug"), false);
+  assert.equal(canTapSwitch(ctx(hass, { powerDevices: { "sensor.plug_power": {} } }), "sensor.plug_power"), false);
+  // A bundle key, a separator and an entity that is gone.
+  assert.equal(canTapSwitch(ctx(hass), "wbx:garden"), false);
+  assert.equal(canTapSwitch(ctx(hass), "sep:1"), false);
+  assert.equal(canTapSwitch(ctx(hass), "light.gone"), false);
+  assert.equal(canTapSwitch(ctx(hass), undefined), false);
+});
+
+test("A149: nothing switches on a tap until it is set, one tile at a time (#97)", () => {
+  const hass = fakeHass({ states: { "light.ceiling": "on", "light.lamp": "on" } });
+  // No default per kind: a fresh panel behaves exactly as before.
+  assert.equal(tapSwitches(ctx(hass), "light.ceiling"), false);
+  const set = ctx(hass, { tapToggle: { "light.ceiling": true } });
+  assert.equal(tapSwitches(set, "light.ceiling"), true);
+  assert.equal(tapSwitches(set, "light.lamp"), false, "the setting is per tile");
 });

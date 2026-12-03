@@ -118,16 +118,35 @@ export async function loadPickups(hass, fetchEvents, { days = 14, now = new Date
  * date alone never says whether the lorry has already been; after that time the chip moves on to
  * tomorrow's pickup, while the popup goes on listing today's (#99).
  */
+/**
+ * Is today's pickup over and done with, going by the time set in the settings? Nonsense in the setting
+ * (empty, "25:00", a number) means no time is set, so nothing is ever hidden by mistake (#99).
+ */
+export function pickupDone(done, now = new Date()) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(done ?? ""));
+  if (!m) return false;
+  const mins = Number(m[1]) * 60 + Number(m[2]);
+  if (!(mins >= 0 && mins <= 24 * 60)) return false;
+  return now.getHours() * 60 + now.getMinutes() >= mins;
+}
+
 export function chipPickups(list, done, now = new Date()) {
   const today = new Date(new Date(now).toDateString());
   const days = (p) => Math.round((p.day - today) / 86400e3);
   const soon = (list || []).filter((p) => days(p) <= 1);
-  const m = /^(\d{1,2}):(\d{2})$/.exec(String(done ?? ""));
-  if (!m) return soon;
-  const mins = Number(m[1]) * 60 + Number(m[2]);
-  if (!(mins >= 0 && mins <= 24 * 60)) return soon;
-  if (now.getHours() * 60 + now.getMinutes() < mins) return soon;
-  return soon.filter((p) => days(p) > 0);
+  return pickupDone(done, now) ? soon.filter((p) => days(p) > 0) : soon;
+}
+
+/**
+ * What the chip shows when it is set to stay on Home: the next pickup, however far off, with today's
+ * dropped once the done time has passed. `chipPickups` keeps its own meaning — the day before and the
+ * day of — so the highlight and the edge still only come when it is nearly time (#108).
+ */
+export function nextPickups(list, done, now = new Date()) {
+  const today = new Date(new Date(now).toDateString());
+  const days = (p) => Math.round((p.day - today) / 86400e3);
+  const ahead = (list || []).filter((p) => days(p) >= 0);
+  return pickupDone(done, now) ? ahead.filter((p) => days(p) > 0) : ahead;
 }
 
 /** The three ways the waste chip can be marked (#101). Off is the default. */

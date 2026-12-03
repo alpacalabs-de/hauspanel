@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIB } from "./fake.mjs";
 
-const { once, memo, memoBox } = await import(`${LIB}/util.js`);
+const { once, memo, memoBox, movedPath } = await import(`${LIB}/util.js`);
 
 test("once runs the function a single time, however often it is called", () => {
   let n = 0;
@@ -79,4 +79,26 @@ test("a popup's close fires onClose once, also when the fading layer is tapped",
   close();
   assert.equal(closed, 1);
   assert.ok(cls.has("closing") && !cls.has("open"));
+});
+
+// --- A169 (#113): the MobilePanel moved to /mobilepanel -----------------------------------------
+test("A169: the old address leads to the same place under the new one (#113)", () => {
+  const go = (u) => movedPath(u, "iphonepanel", "mobilepanel");
+  assert.equal(go("/iphonepanel"), "/mobilepanel");
+  assert.equal(go("/iphonepanel/"), "/mobilepanel/");
+  assert.equal(go("/iphonepanel/rooms"), "/mobilepanel/rooms");
+  // The query and the hash come along, so a link into the panel still lands where it meant to.
+  assert.equal(go("/iphonepanel/rooms?room=kitchen"), "/mobilepanel/rooms?room=kitchen");
+  assert.equal(go("/iphonepanel?x=1#y"), "/mobilepanel?x=1#y");
+  assert.equal(go("/iphonepanel#top"), "/mobilepanel#top");
+
+  // Anything that is not under the old address is left alone.
+  assert.equal(go("/mobilepanel/rooms"), null, "already there");
+  assert.equal(go("/hauspanel"), null);
+  assert.equal(go("/iphonepanel2"), null, "a different panel that starts the same way");
+  assert.equal(go("/iphonepanelx/rooms"), null);
+  assert.equal(go("iphonepanel"), null, "no leading slash");
+  assert.equal(go(""), null);
+  assert.equal(go(null), null);
+  assert.equal(go(undefined), null);
 });

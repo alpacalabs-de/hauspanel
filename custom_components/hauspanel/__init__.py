@@ -31,6 +31,7 @@ from .config_flow import ADMIN_ONLY
 from .const import (
     DOMAIN,
     PANEL_URL,
+    PHONE_PANEL_PATH,
     PHONE_PANEL_URL,
     SECURITY_PANEL_URL,
     SIGNAL_SETTINGS_UPDATED,
@@ -192,17 +193,31 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         **SAFE_AREA,
         config={"version": VERSION},
     )
-    # The same dashboard, always in the iPhone layout (tab bar at the bottom, Back button).
+    # The same dashboard, always in the iPhone layout (tab bar at the bottom, Back button). It is
+    # reached at /mobilepanel; "panel" tells the page which settings are its own, which is still the
+    # old name (#113).
     await panel_custom.async_register_panel(
         hass,
         webcomponent_name="hauspanel-panel",
-        frontend_url_path=PHONE_PANEL_URL,
+        frontend_url_path=PHONE_PANEL_PATH,
         module_url=module_url,
         sidebar_title="MobilePanel",
         sidebar_icon="mdi:cellphone",
         require_admin=admin[PHONE_PANEL_URL],
         **SAFE_AREA,
-        config={"version": VERSION, "phone": True},
+        config={"version": VERSION, "phone": True, "panel": PHONE_PANEL_URL},
+    )
+    # The old address keeps working and forwards to the new one. Without a sidebar title or icon it
+    # gets no entry of its own in Home Assistant's sidebar (frontend.async_register_built_in_panel
+    # has no switch for that; both default to None, and the frontend lists only panels with a title).
+    await panel_custom.async_register_panel(
+        hass,
+        webcomponent_name="hauspanel-panel",
+        frontend_url_path=PHONE_PANEL_URL,
+        module_url=module_url,
+        require_admin=admin[PHONE_PANEL_URL],
+        **SAFE_AREA,
+        config={"version": VERSION, "phone": True, "panel": PHONE_PANEL_URL, "moved_to": PHONE_PANEL_PATH},
     )
     # The same dashboard as a security screen: pages of live cameras, then locks and doors.
     await panel_custom.async_register_panel(
@@ -227,6 +242,7 @@ async def _options_changed(hass: HomeAssistant, entry: ConfigEntry) -> None:
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Remove the panel."""
     frontend.async_remove_panel(hass, PANEL_URL)
+    frontend.async_remove_panel(hass, PHONE_PANEL_PATH)
     frontend.async_remove_panel(hass, PHONE_PANEL_URL)
     frontend.async_remove_panel(hass, SECURITY_PANEL_URL)
     hass.data.pop(DOMAIN, None)

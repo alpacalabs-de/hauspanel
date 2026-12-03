@@ -9,6 +9,8 @@ import { openSheet } from "./dialogs.js";
 
 export const FUEL_KINDS = ["e5", "e10", "diesel"];
 export const FUEL_LABEL = { e5: "Super E5", e10: "Super E10", diesel: "Diesel" };
+/** Short names, for a chip that has to fit two or three prices side by side (#68). */
+export const FUEL_SHORT = { e5: "E5", e10: "E10", diesel: "D" };
 const PLATFORM = "tankerkoenig";
 
 /** The stations: [{ dev, name, prices: { e5, e10, diesel } (entity ids), open (entity id or null) }], by name. */
@@ -30,7 +32,11 @@ export function fuelStations(hass) {
 /** The settings: which fuel (house setting fuel.kind, E10 by default) and which stations (fuel.stations, missing = all). */
 export function fuelPrefs(s) {
   const f = s?.fuel || {};
-  return { kind: FUEL_KINDS.includes(f.kind) ? f.kind : "e10", stations: Array.isArray(f.stations) && f.stations.length ? f.stations : null };
+  // One fuel used to be `kind`. Several are `kinds`, in the order of FUEL_KINDS so the chip reads the
+  // same everywhere; an old `kind` counts as a list of one, so a panel set up before is unchanged (#68).
+  const picked = new Set((Array.isArray(f.kinds) ? f.kinds : []).filter((k) => FUEL_KINDS.includes(k)));
+  const kinds = picked.size ? FUEL_KINDS.filter((k) => picked.has(k)) : [FUEL_KINDS.includes(f.kind) ? f.kind : "e10"];
+  return { kinds, kind: kinds[0], stations: Array.isArray(f.stations) && f.stations.length ? f.stations : null };
 }
 
 /** The stations picked in the settings. */
@@ -56,33 +62,60 @@ export function cheapestFuel(hass, stations, kind) {
   return best;
 }
 
+/** The cheapest open station for each of these fuels: { [kind]: { dev, name, price } | null } (#68). */
+export function cheapestByKind(hass, stations, kinds) {
+  const out = {};
+  for (const k of kinds || []) out[k] = cheapestFuel(hass, stations, k);
+  return out;
+}
+
 export const priceText = (hass, v) => (v == null ? "–" : `${formatNumber(hass, v, 3)} €`);
 
 /** The chip: the cheapest price and where, or that none is open. */
 export function fuelChipText(hass, prefs) {
-  const best = cheapestFuel(hass, pickedStations(hass, prefs), prefs.kind);
-  return best ? `${priceText(hass, best.price)} · ${best.name}` : t("fuel_none_open");
+  const stations = pickedStations(hass, prefs);
+  const kinds = prefs.kinds?.length ? prefs.kinds : [prefs.kind];
+  // One fuel: the price and where, as before.
+  if (kinds.length === 1) {
+    const best = cheapestFuel(hass, stations, kinds[0]);
+    return best ? `${priceText(hass, best.price)} · ${best.name}` : t("fuel_none_open");
+  }
+  // Several: the station name would not fit next to two or three prices, so each fuel is named short
+  // and the cheapest open price follows it. A fuel nobody sells right now is left out (#68).
+  const best = cheapestByKind(hass, stations, kinds);
+  const parts = kinds.filter((k) => best[k]).map((k) => `${FUEL_SHORT[k]} ${priceText(hass, best[k].price)}`);
+  return parts.length ? parts.join(" · ") : t("fuel_none_open");
 }
 
 /** The popup: every picked station with its prices, closed ones dimmed, the cheapest lit. Live. */
 export function openFuel(ctx) {
   const prefs = fuelPrefs(ctx.settings.s);
-  const sheet = openSheet(ctx, { title: t("fuel"), subtitle: FUEL_LABEL[prefs.kind], cls: "qsheet fuel" });
+  const sheet = openSheet(ctx, { title: t("fuel"), subtitle: prefs.kinds.map((k) => FUEL_LABEL[k]).join(" · "), cls: "qsheet fuel" });
   const list = h("div", { class: "hp-qlist" });
   sheet.body.append(list);
   const draw = (hs) => {
     const stations = pickedStations(hs, prefs);
-    const best = cheapestFuel(hs, stations, prefs.kind);
-    // Open ones by price of the picked fuel, the closed ones after them.
-    const key = (s) => [stationOpen(hs, s) ? 0 : 1, fuelPrice(hs, s.prices[prefs.kind]) ?? 99];
+    const best = cheapestByKind(hs, stations, prefs.kinds);
+    // Open ones by the price of the first picked fuel, the closed ones after them.
+    const key = (s) => [stationOpen(hs, s) ? 0 : 1, fuelPrice(hs, s.prices[prefs.kinds[0]]) ?? 99];
     const sorted = [...stations].sort((a, b) => key(a)[0] - key(b)[0] || key(a)[1] - key(b)[1]);
     list.replaceChildren(...(sorted.length ? sorted.map((s) => {
       const open = stationOpen(hs, s);
-      const prices = FUEL_KINDS.filter((k) => s.prices[k]).map((k) =>
-        h("span", { class: `hp-fuel-price ${k === prefs.kind ? "main" : ""}` }, h("small", {}, FUEL_LABEL[k]), h("b", {}, priceText(hs, fuelPrice(hs, s.prices[k])))));
-      return h("div", { class: `hp-qrow hp-fuel-row ${open ? "" : "off"} ${best?.dev === s.dev ? "best" : ""}` },
+      // Every picked fuel stands out, and "cheapest" sits at the price it belongs to: with two fuels
+      // one station can be cheapest for the one and dearest for the other (#68).
+      const prices = FUEL_KINDS.filter((k) => s.prices[k]).map((k) => {
+        const mine = prefs.kinds.includes(k);
+        const won = mine && best[k]?.dev === s.dev;
+        return h("span", { class: `hp-fuel-price ${mine ? "main" : ""} ${won ? "best" : ""}`, title: won ? t("fuel_cheapest") : null },
+          h("small", {}, FUEL_LABEL[k]), h("b", {}, priceText(hs, fuelPrice(hs, s.prices[k]))));
+      });
+      const wins = prefs.kinds.filter((k) => best[k]?.dev === s.dev);
+      return h("div", { class: `hp-qrow hp-fuel-row ${open ? "" : "off"} ${wins.length ? "best" : ""}` },
         h("span", { class: "hp-qrow-ic" }, icon("mdi:gas-station")),
-        h("div", { class: "hp-qrow-text" }, h("b", {}, s.name), h("small", {}, best?.dev === s.dev ? `${t("fuel_cheapest")} · ${t("fuel_open")}` : open ? t("fuel_open") : t("fuel_closed"))),
+        h("div", { class: "hp-qrow-text" }, h("b", {}, s.name),
+          h("small", {}, wins.length
+            ? `${t("fuel_cheapest")} ${wins.map((k) => FUEL_SHORT[k]).join(", ")} · ${t("fuel_open")}`
+            : open ? t("fuel_open") : t("fuel_closed"))),
         h("div", { class: "hp-fuel-prices" }, ...prices));
     }) : [h("div", { class: "hp-muted small" }, t("none_found"))]));
   };

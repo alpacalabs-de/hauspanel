@@ -334,6 +334,28 @@ function card(cls, ic, label, big, sub) {
     sub ? h("div", { class: "hp-sub" }, sub) : null);
 }
 
+/**
+ * Gas per time slot, added across the meters that count in the same unit. The gas card adds them the
+ * same way, so the row below the chart and the card can never disagree. null without a gas source (#96).
+ */
+export function gasSeries(src, cur) {
+  const gas = (src && src.gas) || [];
+  const rows = (cur && cur.gas) || [];
+  if (!gas.length || !rows.length) return null;
+  const unit = gas[0].unit;
+  const mine = gas.map((g, i) => (g.unit === unit ? rows[i] : null)).filter(Array.isArray);
+  if (!mine.length) return null;
+  const n = Math.max(...mine.map((s) => s.length));
+  const values = [];
+  for (let i = 0; i < n; i += 1) values.push(mine.reduce((a, s) => a + (Number(s[i]) || 0), 0));
+  return { unit, values };
+}
+
+/** An amount of gas in the meter's own unit: kWh as everywhere else, m³ and the rest as they come. */
+export function gasAmount(ctx, v, unit) {
+  return /kwh/i.test(unit) ? kwh(ctx, v) : `${formatNumber(ctx.hass, v, v < 10 ? 2 : 1)} ${unit}`;
+}
+
 const COLORS = ["var(--hp-accent)", "#7fb4e8", "#c79be8", "#e89b9b"];
 const SOLAR = "var(--hp-green)";
 const BATTERY = "#b49cff";
@@ -381,6 +403,19 @@ function chart(ctx, data, range) {
     src.solar.length ? h("span", {}, h("i", { style: { background: SOLAR } }), t("solar_self")) : null);
   const last = [...stacks.keys()].reverse().find((i) => sum(stacks[i]) > 0);
   if (last != null) showInfo(last);
+  // Gas as its own row of bars, a little taller than water's and on its own scale: a gas meter counts
+  // in kWh or m³ and neither would stack with the electricity above. A bar says when and how much (#96).
+  let gasRow = null;
+  const gs = gasSeries(src, cur);
+  if (gs) {
+    const gmax = Math.max(0.001, ...gs.values);
+    gasRow = h("div", { class: "hp-en-gas" },
+      h("small", {}, t("gas")),
+      h("div", { class: "hp-en-gas-bars" }, gs.values.map((v, i) => h("i", {
+        style: { height: `${(v / gmax) * 100}%` },
+        title: `${label(sp.buckets[i])} · ${gasAmount(ctx, v, gs.unit)}`,
+      }))));
+  }
   // Water as its own thin row of bars below, on its own scale (litres don't stack with kWh).
   let waterRow = null;
   if (data.waterCur) {
@@ -390,7 +425,7 @@ function chart(ctx, data, range) {
       h("small", {}, t("water")),
       h("div", { class: "hp-en-water-bars" }, wl.map((v) => h("i", { style: { height: `${(v / wmax) * 100}%` }, title: litresText(ctx.hass, v) }))));
   }
-  return h("div", { class: "hp-card hp-en-chart" }, h("div", { class: "hp-en-chart-head" }, legend, info), bars, waterRow, axis);
+  return h("div", { class: "hp-card hp-en-chart" }, h("div", { class: "hp-en-chart-head" }, legend, info), bars, gasRow, waterRow, axis);
 }
 
 /** How many consumers show before "Show all". */
@@ -561,7 +596,7 @@ export function energyView(ctx) {
       cards.push(card("auto", "mdi:leaf", t("self_sufficiency"), `${formatNumber(ctx.hass, cur.use > 0 ? Math.min(100, (own / cur.use) * 100) : 0, 0)} %`, t("own_solar", { v: kwh(ctx, self) })));
     }
     if (s.gas.length) {
-      // Several gas meters add up when they count in the same unit.
+      // Several gas meters add up when they count in the same unit, as in gasSeries for the row.
       const g = s.gas[0];
       const gasTotal = sum(s.gas.flatMap((x, i) => (x.unit === g.unit ? cur.gas[i] : [])));
       const gasText = /kwh/i.test(g.unit) ? kwh(ctx, gasTotal) : `${formatNumber(ctx.hass, gasTotal, gasTotal < 10 ? 2 : 1)} ${g.unit}`;

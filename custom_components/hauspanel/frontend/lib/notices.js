@@ -140,6 +140,8 @@ export const windowHeatOn = (ctx) => ctx.settings.s.windowHeat !== false;
 
 /** From here on a room asks for fresh air: CO2 in ppm, humidity in %. */
 export const CO2_HIGH = 1400;
+/** From here on the fine dust is worth a warning colour in the room header (WHO daily guide) (#104). */
+export const PM25_HIGH = 25;
 export const HUMID_HIGH = 70;
 
 /**
@@ -517,7 +519,7 @@ export function noticesSection(ctx, S, draw, state, { section, row }) {
     const q = (state.noticeQuery || "").trim().toLowerCase();
     results.replaceChildren();
     if (!q) return;
-    const hits = candidateEntities(hass).filter((id) => !picked.has(id) && (id.toLowerCase().includes(q) || name(id).toLowerCase().includes(q)))
+    const hits = candidateEntities(hass, { hidden: true }).filter((id) => !picked.has(id) && (id.toLowerCase().includes(q) || name(id).toLowerCase().includes(q)))
       .sort((a, b) => name(a).localeCompare(name(b)));
     for (const id of hits.slice(0, 12)) {
       const add = h("button", { class: "hp-round ghost", "aria-label": t("add") }, icon("mdi:plus"));

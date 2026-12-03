@@ -29,6 +29,17 @@ export function missingIntegrations(components, hidden = []) {
   return KNOWN_INTEGRATIONS.filter(([d]) => !have.has(d) && !skip.has(d)).map(([domain, name, area, repo]) => ({ domain, name, area, repo }));
 }
 
+/**
+ * The integrations put aside with the eye that are still not installed, so they can be brought back
+ * (#78). One that has been set up since is simply gone from both lists — there is nothing to bring
+ * back about an integration that is already there.
+ */
+export function asideIntegrations(components, hidden = []) {
+  const have = new Set(components || []);
+  const skip = new Set(hidden || []);
+  return KNOWN_INTEGRATIONS.filter(([d]) => !have.has(d) && skip.has(d)).map(([domain, name, area, repo]) => ({ domain, name, area, repo }));
+}
+
 /** Where to get one: Home Assistant's add dialog (admins only) or the HACS repository on GitHub. */
 export function integrationLink(it, isAdmin) {
   if (it.repo) return `https://github.com/${it.repo}`;

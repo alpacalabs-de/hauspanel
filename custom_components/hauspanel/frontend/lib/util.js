@@ -332,3 +332,17 @@ export function toggleSwitch(on, onToggle) {
   };
   return sw;
 }
+
+/**
+ * The same place under a new address: turns "/iphonepanel/rooms?x=1" into "/mobilepanel/rooms?x=1".
+ * Keeps the rest of the path, the query and the hash, so a link or a bookmark into the panel still
+ * lands where it meant to. Anything not under the old address gives null (#113).
+ */
+export function movedPath(url, from, to) {
+  const u = String(url || "");
+  const head = `/${from}`;
+  if (!u.startsWith(head)) return null;
+  const rest = u.slice(head.length);
+  if (rest && !"/?#".includes(rest[0])) return null;
+  return `/${to}${rest}`;
+}

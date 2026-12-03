@@ -119,12 +119,16 @@ const ROOM_MIN_W = 150;
  * headings together, `heads` how many there are (each is a grid row of its own). `scroll`: even the smallest
  * rows do not fit.
  */
-export function planRoomsFit(counts, W, H, { heads = 0, headH = 0, gap = 8 } = {}) {
+export function planRoomsFit(counts, W, H, { heads = 0, headH = 0, gap = 8, cols = 0 } = {}) {
   const n = counts.reduce((a, b) => a + b, 0);
   if (!n || W <= 0 || H <= 0) return null;
   const maxC = Math.max(1, Math.min(n, Math.floor((W + gap) / (ROOM_MIN_W + gap))));
+  // A column count chosen by hand is kept, even where the rows end up narrower than they would be
+  // otherwise: that is what choosing it means. Only the row height is still worked out (#107).
+  const from = cols > 0 ? cols : 1;
+  const to = cols > 0 ? cols : maxC;
   let best = null;
-  for (let c = 1; c <= maxC; c++) {
+  for (let c = from; c <= to; c++) {
     const rows = counts.reduce((a, k) => a + Math.ceil(k / c), 0);
     const w = (W - gap * (c - 1)) / c;
     const rh = (H - headH - gap * (rows + heads - 1)) / rows;
@@ -137,7 +141,7 @@ export function planRoomsFit(counts, W, H, { heads = 0, headH = 0, gap = 8 } = {
   return { cols: best.c, rowH: Math.floor(rh), scale: Math.round(scale * 100) / 100, scroll };
 }
 
-function fitRooms(scroller, box) {
+function fitRooms(scroller, box, fixed = 0) {
   for (const p of ["grid-template-columns", "--hp-fr-h", "--hp-fr-s"]) box.style.removeProperty(p);
   box.classList.remove("sized");
   if (window.innerWidth < NARROW) return; // a small window: compact rows that scroll
@@ -151,7 +155,7 @@ function fitRooms(scroller, box) {
   const headH = heads.reduce((a, el) => a + el.getBoundingClientRect().height + (parseFloat(getComputedStyle(el).marginTop) || 0), 0);
   const gap = parseFloat(getComputedStyle(box).rowGap) || 8;
   const H = spaceToDock(scroller, box) - 2;
-  const plan = planRoomsFit(counts.filter(Boolean), box.clientWidth, H, { heads: heads.length, headH, gap });
+  const plan = planRoomsFit(counts.filter(Boolean), box.clientWidth, H, { heads: heads.length, headH, gap, cols: fixed });
   if (!plan || plan.scroll) scroller.classList.remove("hp-fitted");
   if (!plan) return;
   box.style.gridTemplateColumns = `repeat(${plan.cols}, minmax(0, 1fr))`;
@@ -195,22 +199,35 @@ export function planTiles(items, W, H, { gap = 12, cols = 0 } = {}) {
 
 /** A fixed number of columns per device (A89): 2 to 6, anything else is "auto" (0). */
 /**
- * The column choice for a view (#77): Home takes tileCols, room pages tileColsRoom, which falls back to
- * tileCols until it is set (so a choice from before holds for both).
+ * The column choice for a view (#77, #107): "home" takes tileCols, "room" (a single room) tileColsRoom
+ * and "rooms" (the Rooms tab with every room card) tileColsRooms. Both of those fall back to tileCols
+ * until they are set, so a choice made before holds everywhere it used to.
  */
-export const colsFor = (dev, room) => (room ? dev?.tileColsRoom ?? dev?.tileCols ?? "auto" : dev?.tileCols ?? "auto");
+export const colsFor = (dev, view) => {
+  if (view === "room" || view === true) return dev?.tileColsRoom ?? dev?.tileCols ?? "auto";
+  if (view === "rooms") return dev?.tileColsRooms ?? dev?.tileCols ?? "auto";
+  return dev?.tileCols ?? "auto";
+};
 
 export const fixedCols = (v) => (Number.isInteger(Number(v)) && Number(v) >= 2 && Number(v) <= 6 ? Number(v) : 0);
 
-export function fitToScreen(main, { editing = false, size = "auto", height = "normal", cols = "auto", colsRoom = cols } = {}) {
+export function fitToScreen(main, { editing = false, size = "auto", height = "normal", cols = "auto", colsRoom = cols, colsRooms = cols } = {}) {
   const scroller = main.querySelector(".hp-side-main") || main.querySelector(".hp-layout");
   // The room list on the left reaches down to the bottom of the screen.
   if (scroller) scroller.style.setProperty("--hp-avail", `${scroller.clientHeight}px`);
   scroller?.classList.remove("hp-fitted");
   const wall = scroller?.querySelector(".hp-camwall:not(.edit)");
   if (wall) return fitCamWall(scroller, wall);
-  const rooms = scroller?.querySelector(".hp-rooms-all.fit");
-  if (rooms) return fitRooms(scroller, rooms);
+  // The Rooms tab has a column count of its own (#77, #107). The views that do not fit to the screen
+  // are laid out by the stylesheet, so a fixed count is set here rather than there.
+  const rooms = scroller?.querySelector(".hp-rooms-all");
+  if (rooms) {
+    const fixed = fixedCols(colsRooms);
+    rooms.style.removeProperty("grid-template-columns");
+    if (rooms.classList.contains("fit")) return fitRooms(scroller, rooms, fixed);
+    if (fixed) rooms.style.gridTemplateColumns = `repeat(${fixed}, minmax(0, 1fr))`;
+    return undefined;
+  }
   const energy = scroller?.querySelector(".hp-energy");
   if (energy) return fitEnergy(scroller, energy);
   const grid = scroller?.querySelector(".hp-overview, .hp-room-view .hp-items.grid");

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { LIB } from "./fake.mjs";
 
-const { planRoomsFit } = await import(`${LIB}/fit.js`);
+const { planRoomsFit, colsFor } = await import(`${LIB}/fit.js`);
 
 test("21 rooms on 3 floors fit a tablet next to the panel without scrolling", () => {
   // iPad in landscape with the Sidebar layout: about 800 × 640 for the rooms, three floor headings of 34 px.
@@ -74,4 +74,48 @@ test("columns for Home and room pages apart; rooms follow Home until set (#77)",
   assert.equal(colsFor({ tileCols: "4", tileColsRoom: "3" }, true), "3");
   assert.equal(colsFor({ tileCols: "4", tileColsRoom: "3" }, false), "4");
   assert.equal(colsFor({ tileColsRoom: "auto", tileCols: "5" }, true), "auto");
+});
+
+// --- A162 (#77, #107): the Rooms tab has its own column count -----------------------------------
+test("A162: Home, the Rooms tab and a single room each have their own count, falling back to Home (#107)", () => {
+  // Nothing set: everything follows the screen.
+  assert.equal(colsFor({}, "home"), "auto");
+  assert.equal(colsFor({}, "rooms"), "auto");
+  assert.equal(colsFor({}, "room"), "auto");
+  assert.equal(colsFor(undefined, "rooms"), "auto");
+
+  // Only Home set: the other two follow it, so a choice made before this change still holds.
+  const home = { tileCols: "4" };
+  assert.equal(colsFor(home, "home"), "4");
+  assert.equal(colsFor(home, "rooms"), "4");
+  assert.equal(colsFor(home, "room"), "4");
+
+  // Each one set: each view keeps its own, which is the whole point (3 room cards, 5 tiles in a room).
+  const all = { tileCols: "auto", tileColsRooms: "3", tileColsRoom: "5" };
+  assert.equal(colsFor(all, "home"), "auto");
+  assert.equal(colsFor(all, "rooms"), "3");
+  assert.equal(colsFor(all, "room"), "5");
+  // The Rooms tab does not take the count of a single room, and the other way round.
+  assert.equal(colsFor({ tileColsRoom: "5" }, "rooms"), "auto");
+  assert.equal(colsFor({ tileColsRooms: "3" }, "room"), "auto");
+  // An unknown view is Home's.
+  assert.equal(colsFor(all, "whatever"), "auto");
+});
+
+test("A162: a column count chosen by hand is kept, and only the row height worked out (#107)", () => {
+  // Nine rooms on one floor in a wide box: on its own the planner balances height against width.
+  const free = planRoomsFit([9], 1200, 700, {});
+  assert.ok(free.cols >= 1, `free choice takes ${free.cols} columns`);
+  // Asked for a different count, it takes that one instead.
+  const want = free.cols === 3 ? 4 : 3;
+  const fixed = planRoomsFit([9], 1200, 700, { cols: want });
+  assert.equal(fixed.cols, want, "a count chosen by hand wins over the planner's own balance");
+  assert.ok(fixed.rowH > 0 && fixed.scale > 0, "the row height is still worked out");
+  // Even a count wider than it would ever choose by itself is kept.
+  assert.equal(planRoomsFit([9], 1200, 700, { cols: 6 }).cols, 6);
+  assert.equal(planRoomsFit([9], 1200, 700, { cols: 1 }).cols, 1);
+  // Zero means "no choice made": as before.
+  assert.equal(planRoomsFit([9], 1200, 700, { cols: 0 }).cols, free.cols);
+  // No rooms, no plan.
+  assert.equal(planRoomsFit([], 1200, 700, { cols: 3 }), null);
 });

@@ -26,6 +26,8 @@ ha-icon.hp-ic { --mdc-icon-size: 20px; display: inline-flex; flex: none; }
 .hp-root[data-lit="glow"] :is(.hp-tile.on, .hp-card.lit, .hp-scene.flash, .hp-spill.alert, .hp-room-pill.lit) {
   border-color: color-mix(in srgb, var(--hp-accent) 75%, transparent) !important;
   box-shadow: 0 0 20px color-mix(in srgb, var(--hp-accent) 32%, transparent), inset 0 0 22px color-mix(in srgb, var(--hp-accent) 12%, transparent); }
+/* The glow edge is no edge over a photo either (#74). */
+.hp-root[data-lit="glow"] .hp-roomcard.pic.lit { border-color: var(--hp-border) !important; box-shadow: none; }
 /* Light mode (A140, variant A): light background, milky cards with a soft shadow, dark text. The popups, the
    settings, the night view and the screensaver keep their dark design (they reset the variables below). */
 .hp-root[data-theme="light"] {
@@ -133,6 +135,8 @@ ha-icon.hp-ic { --mdc-icon-size: 20px; display: inline-flex; flex: none; }
 .hp-room-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .hp-room-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--hp-sub); padding: 3px 10px; border-radius: 999px; background: var(--hp-glass); font-variant-numeric: tabular-nums; }
 .hp-room-chip ha-icon { --mdc-icon-size: 14px; }
+/* Bad air in the room: the chip in a warning colour, like the window chip in the popup (#104). */
+.hp-room-chip.warn { color: var(--hp-red); background: color-mix(in srgb, var(--hp-red) 16%, transparent); }
 .hp-groups { display: flex; flex-direction: column; gap: 26px; }
 .hp-group-head { display: flex; align-items: center; gap: 10px; margin: 6px 2px 12px; }
 .hp-group-title { font-size: 21px; font-weight: 400; display: flex; align-items: center; gap: 10px; }
@@ -140,6 +144,14 @@ ha-icon.hp-ic { --mdc-icon-size: 20px; display: inline-flex; flex: none; }
 .editing .hp-handle { display: inline-flex; }
 .hp-qlist-sort .hp-handle { display: inline-flex; align-items: center; padding: 8px 2px; margin-right: -4px; }
 .hp-group-label { font-size: 11.5px; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; color: var(--hp-sub); margin: 18px 2px 10px; display: flex; align-items: center; gap: 10px; }
+/* A group label that folds its rows away (#78). */
+.hp-group-label.hp-fold { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+.hp-group-label.hp-fold ha-icon { --mdc-icon-size: 18px; }
+.hp-group-label.hp-fold .hp-count { margin-left: auto; }
+/* A folded pick list: one line with its summary, a tap opens it (#109). */
+.hp-set-row.hp-fold-head { cursor: pointer; user-select: none; }
+.hp-set-row.hp-fold-head ha-icon { --mdc-icon-size: 20px; color: var(--hp-sub); }
+.hp-qlist .hp-qrow.off { opacity: .55; }
 .hp-group-label.red { color: var(--hp-red); }
 .hp-empty { color: var(--hp-sub); text-align: center; padding: 28px 12px; font-size: 15px; }
 .hp-empty.small { padding: 10px 2px; text-align: left; font-size: 14px; }
@@ -198,7 +210,8 @@ ha-icon.hp-ic { --mdc-icon-size: 20px; display: inline-flex; flex: none; }
 .hp-tile.size2 .hp-tile-name { font-size: 16px; }
 .hp-tile-art { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: 0; transition: opacity .4s; }
 .hp-tile.has-art .hp-tile-art { opacity: 1; }
-.hp-tile.has-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(30,15,25,.15), rgba(30,15,25,.8)); }
+/* The fade over a room picture used a fixed plum too; the veil of the chosen background fits better (#103). */
+.hp-tile.has-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, var(--hp-veil-soft, rgba(30,15,25,.35)), var(--hp-veil, rgba(20,10,18,.5))); }
 .hp-tile.has-art > :not(.hp-tile-art) { position: relative; z-index: 1; }
 .hp-tile.has-art { color: #fff; }
 .hp-tile.has-art .hp-tile-state { color: rgba(255,255,255,.75); }
@@ -398,8 +411,10 @@ ha-icon.hp-ic { --mdc-icon-size: 20px; display: inline-flex; flex: none; }
 .hp-roomcard.pic:not(.lit) .hp-tile-icon, .hp-roomcard.pic:not(.lit) .hp-power { background: rgba(0,0,0,.32); color: #fff; }
 .hp-roomcard.pic:not(.lit) .hp-dots i:not(.on) { background: rgba(255,255,255,.3); }
 /* Light on (#74): the picture stays bright, a dark fade only under the text, white text, a warm edge and glow. */
-.hp-roomcard.pic.lit { color: #fff; background-color: #1e1a1f; background-image: linear-gradient(180deg, rgba(20,14,24,0) 30%, rgba(20,14,24,.72) 82%), var(--hp-room-pic);
-  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--hp-lit) 85%, transparent), 0 0 22px color-mix(in srgb, var(--hp-lit) 45%, transparent); }
+/* Light on, and the card has a picture: no edge, no glow. The rim was drawn in the card colour, which
+   starts out almost white, and a white frame over a photo looks pasted on. The picture brightening at
+   the top, the icon and the dots already say the light is on (#74). */
+.hp-roomcard.pic.lit { color: #fff; background-color: #1e1a1f; background-image: linear-gradient(180deg, rgba(20,14,24,0) 30%, rgba(20,14,24,.72) 82%), var(--hp-room-pic); }
 .hp-roomcard.pic.lit .hp-sub, .hp-roomcard.pic.lit .hp-roomcard-temp { color: rgba(255,255,255,.85); }
 .hp-roomcard.pic.lit .hp-tile-icon, .hp-roomcard.pic.lit .hp-power { background: rgba(0,0,0,.32); color: var(--hp-lit); }
 .hp-roomcard.pic.lit .hp-dots i:not(.on) { background: rgba(255,255,255,.3); }
@@ -587,10 +602,17 @@ ha-icon.hp-ic { --mdc-icon-size: 20px; display: inline-flex; flex: none; }
 .hp-layout-sidebar { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 26px; padding-top: 0; overflow: hidden; }
 .hp-layout-sidebar.no-side { grid-template-columns: minmax(0, 1fr) !important; }
 .hp-side-mini { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+/* The handle that folds the sidebar away: at its edge while it is there, in the slim row while it is
+   not (#117). */
+.hp-side-handle { width: 24px; height: 36px; border-radius: 9px; display: grid; place-items: center; background: var(--hp-glass-2);
+  border: 1px solid var(--hp-border); color: var(--hp-text); z-index: 4; flex: none; }
+.hp-side-handle ha-icon { --mdc-icon-size: 18px; }
+.hp-side-panel .hp-side-handle { position: absolute; top: 50%; right: -12px; margin-top: -18px; }
+.hp-side-mini .hp-side-handle { margin-left: auto; }
 .hp-side-mini .hp-clock { font-size: 28px; font-weight: 600; }
 .hp-side-tabs { margin: 10px 0 0; flex: none; }
 .hp-dock[hidden] { display: none !important; }
-.hp-side-panel { border-radius: 26px; background: var(--hp-glass); border: 1px solid var(--hp-border); padding: 22px 18px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; scrollbar-width: none; margin: 18px 0 96px; }
+.hp-side-panel { position: relative; border-radius: 26px; background: var(--hp-glass); border: 1px solid var(--hp-border); padding: 22px 18px; display: flex; flex-direction: column; gap: 12px; overflow-y: auto; scrollbar-width: none; margin: 18px 0 96px; }
 .hp-side-panel .hp-clock { font-size: 50px; font-weight: 300; }
 .hp-side-panel .hp-status-big { font-size: 22px; margin-top: 4px; }
 .hp-side-panel .hp-status-btns .hp-btn { flex: 1; justify-content: center; }
@@ -770,7 +792,7 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 
 /* ---------- sheets ---------- */
 .hp-layer { position: absolute; inset: 0; z-index: 20; pointer-events: none; }
-.hp-backdrop { position: absolute; inset: 0; background: rgba(20,10,18,.5); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 20px; opacity: 0; transition: opacity .2s; pointer-events: auto; }
+.hp-backdrop { position: absolute; inset: 0; background: var(--hp-veil, rgba(20,10,18,.5)); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 20px; opacity: 0; transition: opacity .2s; pointer-events: auto; }
 .hp-backdrop.open { opacity: 1; }
 .hp-sheet { width: min(520px, 100%); max-height: calc(100% - 20px); display: flex; flex-direction: column; background: var(--hp-sheet); color: #f7efe9; border: 1px solid rgba(255,255,255,.08);
   border-radius: 24px; box-shadow: 0 30px 80px rgba(10,4,8,.55); transform: translateY(14px) scale(.985); transition: transform .22s ease; overflow: hidden; }
@@ -816,7 +838,7 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 
 /* ---------- settings (full screen with a side menu) ---------- */
 .hp-sheet.settings { width: 100%; height: 100%; max-height: 100%; border-radius: 0; background: transparent; border: 0; box-shadow: none; color: var(--hp-text); }
-.hp-backdrop:has(.hp-sheet.settings) { padding: 0; background: rgba(30,15,25,.35); backdrop-filter: blur(24px) saturate(1.2); -webkit-backdrop-filter: blur(24px) saturate(1.2); }
+.hp-backdrop:has(.hp-sheet.settings) { padding: 0; background: var(--hp-veil-soft, rgba(30,15,25,.35)); backdrop-filter: blur(24px) saturate(1.2); -webkit-backdrop-filter: blur(24px) saturate(1.2); }
 .hp-sheet.settings .hp-sheet-head { padding: 26px 28px 10px; }
 .hp-sheet.settings .hp-sheet-title { font-size: 34px; font-weight: 400; }
 .hp-sheet.settings .hp-sheet-sub { color: var(--hp-sub); }
@@ -838,6 +860,8 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-input:focus { border-color: var(--hp-accent); }
 .hp-pat-add { display: flex; gap: 8px; align-items: center; }
 .hp-pat-add .hp-input { flex: 1; }
+/* A control locked down by an admin: greyed out and deaf to taps. A lock that is simply shut uses
+   the class is-locked instead, so it stays tappable (#121). */
 .hp-toggle.locked, .locked { opacity: .45; pointer-events: none; }
 .hp-set-title { font-weight: 500; font-size: 15px; margin: 14px 0 2px; }
 .hp-set-title + small { display: block; color: var(--hp-sub); font-size: 12.5px; margin-bottom: 10px; }
@@ -848,6 +872,9 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-layout-opt small { color: var(--hp-sub); font-size: 12px; line-height: 1.3; }
 .hp-layout-opt.active { border-color: #f7f1ea; background: var(--hp-glass-2); }
 .hp-swatch-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+/* The picture picked as the background, as a preview in the settings (#105). */
+.hp-bg-own { height: 92px; border-radius: 14px; background-size: cover; background-position: center; border: 1px solid var(--hp-border); margin: 6px 0; }
+.hp-row-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 .hp-bg-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
 .hp-bg-opt { height: 66px; border-radius: 14px; display: flex; align-items: flex-end; padding: 8px 10px; font-size: 12px; font-weight: 500; color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.5); border: 2px solid transparent; }
 .hp-bg-opt.active { border-color: #f7f1ea; }
@@ -1023,6 +1050,9 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
   padding: 3px 8px max(6px, calc(env(safe-area-inset-bottom) - 14px)); background: rgba(38,24,34,.78); border-top: 1px solid var(--hp-border);
   backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); }
 .hp-root.layout-phone.light-bg .hp-dock { background: rgba(255,255,255,.75); }
+/* The light look (A140) only reached the tabs inside the bar, so the bar itself stayed dark around
+   them. It follows the look now, whether it was chosen or taken from Home Assistant (#103). */
+.hp-root[data-theme="light"].layout-phone .hp-dock { background: rgba(255,255,255,.75); border-top-color: rgba(43,33,37,.1); }
 .hp-root.layout-phone .hp-dock-tabs { flex: 1; max-width: 560px; justify-content: space-around; gap: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 .hp-root.layout-phone .hp-tab { flex: 1 1 0; min-width: 58px; flex-direction: column; justify-content: center; gap: 2px; height: 44px; padding: 2px; border-radius: 14px;
   font-size: 10.5px; font-weight: 500; opacity: .6; background: none; color: var(--hp-text); }
@@ -1211,6 +1241,10 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-favgrid > .fs-2x1 { grid-column: span 2; grid-row: span 1; }
 .hp-favgrid > .fs-4x1 { grid-column: span 4; grid-row: span 1; }
 .hp-favgrid > .fs-4x2 { grid-column: span 4; grid-row: span 2; }
+/* Taller sizes, for cards that hold a list (#85). */
+.hp-favgrid > .fs-2x3 { grid-column: span 2; grid-row: span 3; }
+.hp-favgrid > .fs-4x3 { grid-column: span 4; grid-row: span 3; }
+.hp-favgrid > .fs-4x4 { grid-column: span 4; grid-row: span 4; }
 .hp-favgrid > .hp-addcard { grid-column: span 2; grid-row: span 2; }
 .hp-fav-size { width: auto !important; min-width: 30px; padding: 0 6px; border-radius: 11px !important; font-size: 11px; font-weight: 600; }
 /* Half-height favourites: one line, icon left, buttons right. */
@@ -1421,7 +1455,7 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-onpill-text small { font-size: 11.5px; color: var(--hp-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hp-onnow-more { align-self: flex-start; }
 .hp-onnow-more[hidden] { display: none; }
-.editing .hp-onnow .hp-edit-minus, .editing .hp-onnow .hp-edit-resize, .editing .hp-onnow .hp-edit-meter, .editing .hp-onnow .hp-edit-count { display: none; }
+.editing .hp-onnow .hp-edit-minus, .editing .hp-onnow .hp-edit-resize, .editing .hp-onnow .hp-edit-meter, .editing .hp-onnow .hp-edit-count, .editing .hp-onnow .hp-edit-tap, .editing .hp-onnow .hp-edit-ask { display: none; }
 .hp-onnow-empty { padding: 2px 4px; }
 .hp-fav-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 26px 16px; border: 1.5px dashed var(--hp-border); border-radius: var(--hp-radius); color: var(--hp-sub); text-align: center; font-size: 14px; }
 .hp-fav-empty > ha-icon { --mdc-icon-size: 28px; }
@@ -1457,6 +1491,11 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-en-chart { padding: 14px 16px 10px; }
 .hp-en-card.water .hp-tile-icon { background: rgba(127,200,248,.22); color: #7fc8f8; }
 .hp-en-card.tap { cursor: pointer; }
+/* Gas as its own row of bars under the chart, a little taller than water's (#96). */
+.hp-en-gas { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; }
+.hp-en-gas small { font-size: 11px; color: var(--hp-sub); }
+.hp-en-gas-bars { display: flex; align-items: flex-end; gap: 3px; height: 44px; }
+.hp-en-gas-bars i { flex: 1; background: #f0a33c; border-radius: 3px 3px 1px 1px; min-height: 1px; opacity: .85; }
 .hp-en-water { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; }
 .hp-en-water small { font-size: 11px; color: var(--hp-sub); }
 .hp-en-water-bars { display: flex; align-items: flex-end; gap: 3px; height: 36px; }
@@ -1542,6 +1581,23 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-edit-meter ha-icon { --mdc-icon-size: 13px; }
 .hp-edit-meter.active { background: var(--hp-accent); color: var(--hp-acc-text); }
 .editing .hp-edit-meter { display: inline-flex; }
+
+/* edit mode: "tap switches", bottom left so it never covers the meter or count pill (#97) */
+.hp-edit-tap { position: absolute; z-index: 3; bottom: -8px; left: -6px; height: 22px; padding: 0 8px 0 5px; border-radius: 11px; display: none; align-items: center; gap: 3px;
+  font-size: 10.5px; font-weight: 600; background: rgba(43,33,37,.85); color: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.3); white-space: nowrap; }
+.hp-edit-tap ha-icon { --mdc-icon-size: 13px; }
+.hp-edit-tap.active { background: var(--hp-accent); color: var(--hp-acc-text); }
+.editing .hp-edit-tap { display: inline-flex; }
+/* edit mode: "ask before switching", bottom right beside it (#115) */
+.hp-edit-ask { position: absolute; z-index: 3; bottom: -8px; right: -6px; height: 22px; padding: 0 8px 0 5px; border-radius: 11px; display: none; align-items: center; gap: 3px;
+  font-size: 10.5px; font-weight: 600; background: rgba(43,33,37,.85); color: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.3); white-space: nowrap; }
+.hp-edit-ask ha-icon { --mdc-icon-size: 13px; }
+.hp-edit-ask.active { background: var(--hp-accent); color: var(--hp-acc-text); }
+.editing .hp-edit-ask { display: inline-flex; }
+/* A tile that switched on a tap dips once, so the tap is felt before the new state arrives (#97). */
+.hp-tile.hp-tapped { animation: hp-tap-dip .22s ease-out; }
+@keyframes hp-tap-dip { 50% { transform: scale(.96); } }
+@media (prefers-reduced-motion: reduce) { .hp-tile.hp-tapped { animation: none; } }
 
 /* edit mode: a light that counts, or one that is left out of the counts */
 .hp-edit-count { position: absolute; z-index: 3; top: -8px; right: -6px; height: 22px; padding: 0 8px 0 5px; border-radius: 11px; display: none; align-items: center; gap: 3px;
@@ -1756,6 +1812,16 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-todo-head span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hp-todo-list { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; min-height: 0; flex: 1; }
 .hp-todo-item { display: flex; align-items: center; gap: 8px; padding: 5px 0; font-size: 14px; cursor: pointer; --mdc-icon-size: 18px; }
+/* A long entry used to be cut off at the edge of the card. Now it runs onto a second line and only
+   then stops, which is enough for a shopping list ("2 Flaschen Milch, am besten die ohne Laktose") (#85). */
+.hp-todo-item > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* On a card four tiles wide the list runs in two columns instead of one long thin strip (#85). */
+.hp-todocard { container-type: inline-size; }
+@container (min-width: 330px) {
+  .hp-todo-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; column-gap: 14px; }
+}
+/* The heading took a whole line on a small card; a little smaller leaves room for one more entry (#85). */
+.hp-todo-head { font-size: 10.5px; line-height: 1.15; }
 .hp-todo-item.done { opacity: .5; text-decoration: line-through; cursor: default; }
 .hp-todo-input { margin: 2px 0 4px; }
 .hp-todo-done { align-self: flex-start; }
@@ -1769,6 +1835,10 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-fuel-price small { font-size: 10.5px; opacity: .6; }
 .hp-fuel-price b { font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .hp-fuel-price.main b { font-size: 16px; font-weight: 700; }
+/* With several fuels one station can be cheapest for the one and dearest for the other, so the
+   mark sits at the price, not on the row (#68). */
+.hp-fuel-price.best b { color: var(--hp-green); }
+.hp-fuel-price.best small { color: var(--hp-green); opacity: .8; }
 .hp-fuel-row.best .hp-fuel-price.main b { color: #7bd88f; }
 @media (max-width: 600px) { .hp-fuel-prices { gap: 8px; } .hp-fuel-price:not(.main) { display: none; } }
 .hp-calcolor { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 10px; }
@@ -2995,7 +3065,7 @@ a.hp-parcel-row { color: inherit; text-decoration: none; }
 .hp-rp-ct.gate.on { border-color: rgba(246,201,69,.5); background: radial-gradient(120% 100% at 20% 0%, rgba(246,201,69,.2), transparent 75%), var(--hp-glass); }
 .hp-rp-ct.gate.on .ic { background: #f6c945; color: var(--hp-acc-text); }
 .hp-rp-ct.gate.moving .ic ha-icon { animation: hp-app-glow 1s ease-in-out infinite; }
-.hp-rp-ct.lock.locked .ic { background: color-mix(in srgb, var(--hp-green) 22%, transparent); color: var(--hp-green); }
+.hp-rp-ct.lock.is-locked .ic { background: color-mix(in srgb, var(--hp-green) 22%, transparent); color: var(--hp-green); }
 .hp-rp-ct.lock.on { border-color: color-mix(in srgb, var(--hp-red) 45%, transparent); background: radial-gradient(120% 100% at 20% 0%, color-mix(in srgb, var(--hp-red) 22%, transparent), transparent 75%), var(--hp-glass); }
 .hp-rp-ct.lock.on .ic { background: var(--hp-red); color: #fff; }
 .hp-rp-hero2.noring { grid-template-columns: auto minmax(0, 1fr); }

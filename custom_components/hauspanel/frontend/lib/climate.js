@@ -31,6 +31,33 @@ const PRESET_IC = { boost: "mdi:rocket-launch-outline", eco: "mdi:leaf", comfort
 /** The presets a thermostat offers as chips: all of them except "none" (that is no preset at all). */
 export const thermostatPresets = (attrs) => (attrs?.preset_modes || []).filter((p) => p && p !== "none");
 
+/**
+ * Which humidity belongs to a thermostat: the room's own sensor first — the very one the room popup
+ * reads — then a humidity sensor on the thermostat's own device, and the thermostat's own number last.
+ * A KNX thermostat measures the air right at the wall, so it read 77 % where the room sensor in the
+ * middle of the room said 64 %, and the two popups disagreed about the same room (#106).
+ *
+ * Gives { value, id, from } with `from` one of "room", "device", "climate" or null, so the popup can
+ * follow the sensor it ends up using.
+ */
+export function climateHumidity(hass, area, climateId) {
+  const read = (id) => {
+    const st = id ? hass?.states?.[id] : null;
+    const v = Number(st?.state);
+    // An empty state is no reading: Number("") is 0, which would pass as 0 % humidity.
+    return st && st.state !== "" && Number.isFinite(v) && v >= 0 && v <= 100 ? v : null;
+  };
+  const room = read(area?.humidity);
+  if (room != null) return { value: room, id: area.humidity, from: "room" };
+  const dev = hass?.entities?.[climateId]?.device_id;
+  const mate = dev ? Object.keys(hass.states || {}).find((id) => id.startsWith("sensor.")
+    && hass.states[id]?.attributes?.device_class === "humidity" && hass.entities?.[id]?.device_id === dev) : null;
+  const near = read(mate);
+  if (near != null) return { value: near, id: mate, from: "device" };
+  const own = Number(hass?.states?.[climateId]?.attributes?.current_humidity);
+  return Number.isFinite(own) ? { value: own, id: null, from: "climate" } : { value: null, id: null, from: null };
+}
+
 export function openThermostat(ctx, entityId) {
   const hass = ctx.hass;
   const st0 = hass.states[entityId];
@@ -41,7 +68,6 @@ export function openThermostat(ctx, entityId) {
   const step = a0.target_temp_step || (a0.temperature_unit === "°F" ? 1 : 0.5);
   const areaId = ctx.model.areaOf[entityId];
   const areaName = ctx.model.areaById.get(areaId)?.name;
-  const dev = hass.entities?.[entityId]?.device_id;
   const toDeg = (v) => START + ((Math.min(max, Math.max(min, v)) - min) / (max - min)) * SWEEP;
 
   // Dial
@@ -98,8 +124,8 @@ export function openThermostat(ctx, entityId) {
   // Room facts: humidity, windows
   // Through windowState, so a window that reports closed, tilted or open is counted too, and once (#95).
   const windows = windowsOf(hass, (id) => !!areaId && ctx.model.areaOf[id] === areaId).map((w) => w.id);
-  const humidId = Object.keys(hass.states).find((id) => domainOf(id) === "sensor" && hass.states[id].attributes.device_class === "humidity"
-    && (hass.entities?.[id]?.device_id === dev || (areaId && ctx.model.areaOf[id] === areaId)));
+  // The humidity comes from climateHumidity, so this popup and the room popup read the same sensor (#106).
+  const area = areaId ? ctx.model.areaById?.get(areaId) : null;
   const sNow = stat("mdi:thermometer", t("th_now"));
   const sHum = stat("mdi:water-percent", t("th_humidity"));
   const sWin = stat("mdi:window-closed-variant", t("th_windows"));
@@ -187,9 +213,9 @@ export function openThermostat(ctx, entityId) {
     }
     curDot.style.display = okNow ? "" : "none";
     sNow.set(okNow ? `${fmt(hs, now, 1)}°` : "–");
-    const hum = a.current_humidity ?? Number(hs.states[humidId]?.state);
-    sHum.set(Number.isFinite(hum) ? `${Math.round(hum)} %` : "–");
-    sHum.hidden = !Number.isFinite(hum);
+    const hum = climateHumidity(hs, area, entityId).value;
+    sHum.set(hum != null ? `${Math.round(hum)} %` : "–");
+    sHum.hidden = hum == null;
     // Tilted counts as open for the heating: the warmth goes out either way (#95).
     const open = windows.filter((id) => windowAjar(windowState(hs, id)));
     sWin.set(open.length ? t("th_n_open", { n: open.length }) : t("th_closed"));

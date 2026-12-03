@@ -247,6 +247,24 @@ function applianceList(hass, area, devs, idx) {
   return machines.filter((a) => !machines.some((b) => b !== a && name(b) === name(a) && (slots(b) > slots(a) || (slots(b) === slots(a) && b.dev < a.dev))));
 }
 
+/**
+ * Every household machine in the house, running or not: [{ dev, area, name, … }] with the sensor ids
+ * of APPLIANCE_SLOTS. The chip needs the idle ones too, to know whether to offer itself at all (#102).
+ */
+export function houseAppliances(hass, idx) {
+  const out = [];
+  for (const [area, devs] of applianceDevs(hass)) {
+    for (const a of applianceList(hass, area, devs, idx)) {
+      const d = hass.devices?.[a.dev];
+      const name = d?.name_by_user || d?.name || a.state;
+      // The same machine seen twice (Home Connect and WashData): one line is enough.
+      if (out.some((o) => o.area === area && o.name.toLowerCase() === name.toLowerCase())) continue;
+      out.push({ ...a, name, area });
+    }
+  }
+  return out;
+}
+
 /** Every appliance in the house that runs right now (washer, dryer, dishwasher …): [{ dev, name, text }]. */
 export function runningAppliances(hass, idx) {
   const out = [];

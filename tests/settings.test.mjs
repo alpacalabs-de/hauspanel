@@ -69,3 +69,88 @@ test("the look: light or dark per screen, and the colours of cards that are on (
   assert.equal(Object.keys(DARK_CARDS).length, 8);
   for (const k of Object.keys(DARK_CARDS)) assert.ok(!CARD_COLORS[k], `${k} is not also a light card colour`);
 });
+
+// --- A153 (#103): the veil and the popups follow the background ---------------------------------
+test("A153: every background brings its own veil and popup colour, plum unchanged (#103)", async () => {
+  const { BACKGROUNDS } = await import(LIB + "settings.js");
+  const names = Object.keys(BACKGROUNDS);
+  assert.equal(names.length, 8, "eight backgrounds");
+  for (const name of names) {
+    const b = BACKGROUNDS[name];
+    for (const k of ["base", "glow", "veil", "veilSoft", "sheet"]) {
+      assert.ok(b[k], `${name} has ${k}`);
+    }
+    assert.match(b.veil, /^rgba\(/, name);
+    assert.match(b.veilSoft, /^rgba\(/, name);
+    assert.match(b.sheet, /^#[0-9a-f]{6}$/i, name);
+  }
+  // Plum is the default and must look exactly as it did before: these were the fixed values.
+  assert.equal(BACKGROUNDS.plum.veil, "rgba(20,10,18,.5)");
+  assert.equal(BACKGROUNDS.plum.veilSoft, "rgba(30,15,25,.35)");
+  assert.equal(BACKGROUNDS.plum.sheet, "#1e1a1f");
+  // And no two backgrounds share a popup colour, or there would be no point to the change.
+  assert.equal(new Set(names.map((n) => BACKGROUNDS[n].sheet)).size, 8);
+});
+
+// --- A156 (#105): a background picture of your own ----------------------------------------------
+test("A156: only Home Assistant's own image ids become a picture URL (#105)", async () => {
+  const { bgImageUrl } = await import(LIB + "look.js");
+  const id = "0123456789abcdef0123456789abcdef";
+  // Home Assistant serves only 256x256, 512x512 and the original; both squares are useless as a
+  // background, so the original is what is asked for.
+  assert.equal(bgImageUrl(id), `/api/image/serve/${id}/original`);
+  assert.equal(bgImageUrl(id.toUpperCase()), `/api/image/serve/${id.toUpperCase()}/original`);
+  // Anything that is not 32 hex characters gives nothing, so a stray setting cannot turn into a
+  // request to somewhere else.
+  for (const bad of ["", null, undefined, 42, "nope", id.slice(0, 31), `${id}0`, "../../etc/passwd",
+    "0123456789abcdef0123456789abcdeg", `${id}/../x`, "http://example.com/x.png"]) {
+    assert.equal(bgImageUrl(bad), null, String(bad));
+  }
+});
+
+test("A156: the picture wins over the gradient, and the shade follows light or dark (#105)", async () => {
+  const { backgroundOf } = await import(LIB + "look.js");
+  const id = "0123456789abcdef0123456789abcdef";
+  const sets = { dark: "DARK-GRADIENT", bright: "LIGHT-GRADIENT" };
+
+  // No picture: the gradient of the chosen look, exactly as before.
+  assert.equal(backgroundOf({ background: "slate" }, { ...sets, light: false }), "DARK-GRADIENT");
+  assert.equal(backgroundOf({ background: "slate" }, { ...sets, light: true }), "LIGHT-GRADIENT");
+  assert.equal(backgroundOf({}, {}), "");
+
+  // With a picture: the picture, covering the screen, under a shade that keeps text readable.
+  const dark = backgroundOf({ bgImage: id }, { ...sets, light: false });
+  assert.ok(dark.includes(`url("/api/image/serve/${id}/original")`), dark);
+  assert.ok(dark.includes("cover"), "it covers the screen");
+  assert.ok(dark.includes("rgba(0,0,0,"), "darkened under the dark look");
+  const bright = backgroundOf({ bgImage: id }, { ...sets, light: true });
+  assert.ok(bright.includes("rgba(255,255,255,"), "lightened under the light look");
+  assert.ok(!dark.includes("GRADIENT") && !bright.includes("GRADIENT"), "the gradient is out of the way");
+
+  // A broken id falls back to the gradient rather than to an empty screen.
+  assert.equal(backgroundOf({ background: "slate", bgImage: "nonsense" }, { ...sets, light: false }), "DARK-GRADIENT");
+});
+
+// --- A168 (#109): long pick lists fold away -----------------------------------------------------
+test("A168: the summary says how many are on, and the picked ones come first (#109)", async () => {
+  const { pickedText, pickedFirst } = await import(LIB + "settings.js");
+
+  assert.equal(pickedText(4, 6), "4 of 6 on");
+  assert.equal(pickedText(0, 3), "0 of 3 on");
+  assert.equal(pickedText(6, 6), "6 of 6 on");
+
+  // Picked first, each part keeping its own order, so the list reads the same way every time.
+  assert.deepEqual(pickedFirst(["a", "b", "c", "d"], [false, true, false, true]), ["b", "d", "a", "c"]);
+  assert.deepEqual(pickedFirst(["a", "b", "c"], [true, true, true]), ["a", "b", "c"], "all on: unchanged");
+  assert.deepEqual(pickedFirst(["a", "b", "c"], [false, false, false]), ["a", "b", "c"], "none on: unchanged");
+  // Nothing to go on: the list is left exactly as it is, rather than shuffled.
+  assert.deepEqual(pickedFirst(["a", "b"], undefined), ["a", "b"]);
+  assert.deepEqual(pickedFirst(["a", "b"], []), ["a", "b"]);
+  assert.deepEqual(pickedFirst([], [true]), []);
+  assert.deepEqual(pickedFirst(null, [true]), []);
+  // Every row comes back exactly once, whatever was picked.
+  const rows = ["a", "b", "c", "d", "e"];
+  const out = pickedFirst(rows, [true, false, true, false, false]);
+  assert.equal(out.length, rows.length);
+  assert.deepEqual([...out].sort(), [...rows].sort());
+});

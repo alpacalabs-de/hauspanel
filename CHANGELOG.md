@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.34.0
+
+- **MobilePanel address**: the MobilePanel now lives at /mobilepanel. The old /iphonepanel address keeps working and forwards there, and all settings stay as they are.
+- **Panel layout**: a handle on the sidebar folds it away and back, and each screen remembers it.
+- **Settings**: long pick lists, like cameras, speakers or fuel stations, fold in with a summary such as 4 of 6 on, the picked ones on top.
+- **Ask before switching** (*edit mode → tile*): a switch, light or button can be set to need a second tap, like the socket of a PC. Room, floor and all-lights buttons leave it alone.
+- **Remote control**: Fire TV and other Android devices through the Android Debug Bridge integration get the remote in the player popup.
+- **Room header**: a room with shades gets up and down buttons for all of them, like the floor header.
+- **Room popup**: devices with a power meter only and appliances like a dishwasher follow the order you dragged them into.
+- **Notices** (*Settings → Home → Notices*): the search also finds entities hidden in Home Assistant, like a hidden NINA warning sensor.
+- **Light mode**: the tab bar at the bottom of the MobilePanel turns light too.
+- **Group light buttons**: switching on and off again within a few seconds no longer turns the lights back on; the second try only follows the latest command.
+- **Room popup**: a locked lock can be tapped again; it showed greyed out and did nothing.
+- **Columns** (*Settings → This screen → Tile size*): the Rooms tab gets its own column count for the room cards, next to Home and inside a room.
+- **To-do and Today cards** (*Favourites and own pages*): sizes with three and four rows, long entries wrap onto a second line, and a wide card splits its list into two columns.
+- **Integrations worth adding** (*Settings → Worth a look*): the groups fold in and out, and integrations you put aside can be brought back from a line at the bottom.
+- **Waste chip** (*Settings → Home → Status chips*): can stay on Home all the time and show the next pickup; it only stands out from the day before.
+- **Room pictures**: with the light on, a card with a picture no longer gets a bright edge; the bright picture, the icon and the dots show the light is on.
+- **Thermostat popup**: shows the same humidity as the room popup, the room's humidity sensor first and the thermostat's own value only when the room has none.
+- **Own background picture** (*Settings → Look → Background*): upload a picture of your own as the background, with a shade over it so everything stays readable.
+- **Air in the room header**: the room page and the room popup show CO2 and PM2.5 next to temperature and humidity when the room has such a sensor, in a warning colour when the air gets bad.
+- **Fuel chip** (*Settings → Home → Status chips*): pick more than one fuel, like Diesel and Super E5. The chip shows the cheapest price of each, and the popup highlights all of them.
+- **Popups**: the veil behind popups and the popups themselves follow the chosen background instead of always the plum one.
+- **Appliances chip** (*Settings → Home → Status chips*): shows on Home while a washing machine, dishwasher or dryer runs or is done and waits to be emptied, and a tap lists them with their state.
+- **Tap switches** (*edit mode → tile*): lights, switches, covers, valves and players can be set to switch with a tap on the whole tile; holding still opens the details.
+- **Gas in the energy chart** (*energy page*): gas gets its own row of bars below the chart, on its own scale and in the meter's unit, following the day, week, month and year view.
+
 ## 1.33.0
 
 - **Tilted windows**: a window sensor that reports closed, tilted and open, like a Zigbee or Homematic one, shows tilted as a state of its own, counted apart from open windows in security and when leaving home. Airing and the window and heating notice still count tilted as open.
