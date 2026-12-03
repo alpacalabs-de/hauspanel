@@ -13,6 +13,7 @@ import { deviceKeyTile, deviceKeyInfo, roomItems, machineParts } from "./layouts
 import { createTile, editToggle, editChip } from "./tile.js";
 import { withTimer, groupTimerText } from "./timers.js";
 import { switchLights } from "./switching.js";
+import { windowsOf, windowState, windowAjar, windowIcon } from "./windows.js";
 import { roomPowerIds, roomPowerWith, roomPowerCandidates, roomPowerText, roomEnergyIds, roomTodayKwh, powerDeviceOf, energyCandidates, energyForPower } from "./powerdevice.js";
 
 /** Which sections were opened, per room, while the panel is open. */
@@ -76,7 +77,10 @@ export function openRoomPopup(ctx, areaId) {
   const players = tiles.filter((id) => domainOf(id) === "media_player");
   const switches = once.filter((id) => ["switch", "fan", "input_boolean"].includes(domainOf(id)) && !ctx.settings.s.meters?.[id]);
   const locks = tiles.filter((id) => domainOf(id) === "lock");
-  const windows = area.all.filter((id) => domainOf(id) === "binary_sensor" && ["window", "opening"].includes(hass.states[id]?.attributes.device_class));
+  // A window with a state sensor comes through that sensor and its contacts drop out, so it stands
+  // in the popup once (#95).
+  const inRoom = new Set(area.all);
+  const windows = windowsOf(hass, (id) => inRoom.has(id)).map((w) => w.id);
   // Presence (or motion) in the room: shown only for people who switched it on (a personal choice).
   const showPresence = !!ctx.prefs?.roomMotion;
   const humidity = area.humidity;
@@ -579,9 +583,16 @@ export function openRoomPopup(ctx, areaId) {
     }
     const lit = lights.filter((id) => isOn(hs.states[id]));
     hero.style.setProperty("--glow", lit.length ? lightColor(hs.states[lit[0]]) || "#ffc46e" : "rgba(120,140,220,.5)");
-    const openWin = windows.filter((id) => hs.states[id]?.state === "on").length;
-    pills.replaceChildren(...(windows.length ? [h("div", { class: `hp-rp-fact ${openWin ? "warn" : ""}` }, icon(openWin ? "mdi:window-open-variant" : "mdi:window-closed-variant"),
-      h("div", {}, h("b", {}, openWin ? t("th_n_open", { n: openWin }) : t("rp_windows_closed")), h("small", {}, t("th_windows"))))] : []),
+    const ajar = windows.map((id) => windowState(hs, id)).filter(windowAjar);
+    const openWin = ajar.length;
+    const tiltWin = ajar.filter((w) => w === "tilted").length;
+    // "2 open, 1 tilted", and the tilted icon while that is all there is (#95).
+    const winTxt = !openWin ? t("rp_windows_closed")
+      : tiltWin === openWin ? t("n_tilted", { n: tiltWin })
+      : tiltWin ? t("n_open_tilted", { n: openWin - tiltWin, k: tiltWin }) : t("th_n_open", { n: openWin });
+    pills.replaceChildren(...(windows.length ? [h("div", { class: `hp-rp-fact ${openWin ? "warn" : ""} ${openWin && tiltWin === openWin ? "tilt" : ""}` },
+      icon(windowIcon(!openWin ? "closed" : tiltWin === openWin ? "tilted" : "open")),
+      h("div", {}, h("b", {}, winTxt), h("small", {}, t("th_windows"))))] : []),
       ...(motionFact(hs) ? [motionFact(hs)] : []));
     // A room without temperature, humidity or heating (a utility room) skips the top card.
     hero.hidden = tv == null && hv == null && !climate && !pills.childElementCount && !powerBox;

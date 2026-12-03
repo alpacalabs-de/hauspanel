@@ -283,6 +283,12 @@ ha-icon.hp-ic { --mdc-icon-size: 20px; display: inline-flex; flex: none; }
 .hp-spill.alert { background: var(--hp-lit); color: var(--hp-lit-text); border-color: transparent; }
 .hp-spill.alert .hp-spill-icon { background: var(--hp-red, #ef5f67); color: #fff; }
 .hp-spill.alert small { color: var(--hp-lit-sub); }
+/* A tilted window is open, but not wide open: the same pill, row and line in a calmer colour (#95). */
+.hp-spill.alert.tilt .hp-spill-icon { background: #f0a33c; }
+.hp-sec-row.alert.tilt .hp-sec-ic { background: #f0a33c; }
+.hp-sec-row.alert.tilt .hp-sec-text small { color: #f0a33c; }
+.hp-rp-fact.warn.tilt { color: #f0a33c; }
+.hp-leave-group.tilted { border-color: color-mix(in srgb, #f0a33c 35%, transparent); }
 .hp-spill.unavail { opacity: .5; }
 .hp-secview-label { margin-top: 6px; }
 .hp-camwall { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -2604,6 +2610,12 @@ a.hp-parcel-row { color: inherit; text-decoration: none; }
 @keyframes hp-spin { to { transform: rotate(360deg); } }
 /* Waste collection */
 .hp-cat.waste.active .hp-cat-ic { background: var(--bin, #f6c945); color: #1d1a16; }
+/* An edge on the waste chip, off unless asked for: red on the day, orange the day before (#101). */
+.hp-cat.waste.bin-tomorrow { border-color: #f0a33c; box-shadow: inset 0 0 0 1px #f0a33c; }
+.hp-cat.waste.bin-today { border-color: var(--hp-red, #e5484d); box-shadow: inset 0 0 0 1px var(--hp-red, #e5484d); }
+.hp-cat.waste.bin-blink { animation: hp-bin-blink 2.4s ease-in-out infinite; }
+@keyframes hp-bin-blink { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .hp-cat.waste.bin-blink { animation: none; } }
 .hp-waste-row { align-items: center; }
 .hp-waste-row.soon b { color: var(--hp-text); }
 .hp-waste-bins { display: flex; gap: 4px; flex: none; }

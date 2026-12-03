@@ -1,5 +1,6 @@
 // Builds the home model by following Areas → Devices → Entities in the registries.
 import { domainOf, memo } from "./util.js";
+import { windowsOf } from "./windows.js";
 
 /** Domains that get a tile, in their default order inside a room. */
 export const TILE_DOMAINS = [
@@ -408,6 +409,12 @@ export function buildModel(hass, hide) {
   model.areas = [...areas.values()].sort(
     (a, b) => (a.floor?.level ?? 0) - (b.floor?.level ?? 0) || a.name.localeCompare(b.name)
   );
+  // A window that reports closed, tilted and open speaks for its whole device: that sensor joins the
+  // security list and the contacts it speaks for leave it, so the window stands there once (#95).
+  const wins = windowsOf(hass);
+  const spoken = new Set(wins.flatMap((w) => w.speaks));
+  const speaks = wins.map((w) => w.id).filter((id) => id.startsWith("sensor.") && !model.security.includes(id));
+  model.security = model.security.filter((id) => !spoken.has(id)).concat(speaks);
   model.security.sort(byName);
   return model;
 }

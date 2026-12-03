@@ -138,3 +138,46 @@ test("photo pairs: two portrait photos on a landscape screen, two landscape ones
   assert.equal(photoPairsOn({}), true);
   assert.equal(photoPairsOn({ saverPhotoPairs: false }), false);
 });
+
+
+// --- A146 + A147 (#54): the frame must not hang, and a partner may sit further away --------------
+
+test("A147: a partner is found among the known shapes of the whole round, not only the next few", async () => {
+  const { partnerFrom, PAIR_LOOKAHEAD } = await import(LIB + "photos.js");
+  const P = 0.75, L = 1.5;
+  // Landscape screen: a portrait photo looks for another portrait one.
+  assert.equal(partnerFrom([P, L, L, L, L, L, L, L, L, L, P], 0, true), 10, "far beyond the lookahead");
+  assert.equal(partnerFrom([P, L, P, L], 0, true), 2, "the nearest one wins");
+  // Only what comes after it: already shown photos are not shown again.
+  assert.equal(partnerFrom([P, P, L], 1, true), -1);
+  // Unknown shapes are skipped, not guessed.
+  assert.equal(partnerFrom([P, null, P], 0, true), 2);
+  assert.equal(partnerFrom([P, null, null], 0, true), -1);
+  // Portrait screen: the other way round.
+  assert.equal(partnerFrom([L, P, L], 0, false), 2);
+  assert.equal(partnerFrom([L, L], 0, false), 1);
+  // Nothing to go on.
+  assert.equal(partnerFrom([], 0, true), -1);
+  assert.equal(partnerFrom(undefined, 0, true), -1);
+  // And the look-ahead itself reaches further than it did.
+  assert.ok(PAIR_LOOKAHEAD >= 8, "looks further ahead than the old four");
+});
+
+test("A146: the frame gives up an attempt that hangs well past the interval", async () => {
+  const { photoStalled, PHOTO_PREPARE_TIMEOUT_MS } = await import(LIB + "photos.js");
+  // A minute between photos: still waiting at 90 s means something is stuck.
+  assert.equal(photoStalled(60, 60), false);
+  assert.equal(photoStalled(89, 60), false);
+  assert.equal(photoStalled(90, 60), true);
+  // A 30 s change: half of it on top, so 45 s.
+  assert.equal(photoStalled(44, 30), false);
+  assert.equal(photoStalled(45, 30), true);
+  // The floor of 10 s only bites below a 20 s interval, which the settings do not offer.
+  assert.equal(photoStalled(19, 10), false);
+  assert.equal(photoStalled(20, 10), true);
+  // Five minutes between photos: proportionally longer.
+  assert.equal(photoStalled(449, 300), false);
+  assert.equal(photoStalled(450, 300), true);
+  // One attempt is dropped long before the watchdog would notice.
+  assert.ok(PHOTO_PREPARE_TIMEOUT_MS > 0 && PHOTO_PREPARE_TIMEOUT_MS <= 15000);
+});

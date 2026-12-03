@@ -12,7 +12,7 @@ import { t, currentLang } from "./i18n.js";
 import { sideWidgets, sideShownOn, SIDE_DEFAULTS } from "./sidepanel.js";
 import { openCalendar } from "./agenda.js";
 import { openLightSheet, openClimateSheet, openEnergySheet, openMaintenanceSheet, maintenanceItems } from "./catsheets.js";
-import { openSecuritySheet, openSecurity } from "./securityview.js";
+import { openSecuritySheet, openSecurity, openText } from "./securityview.js";
 import { createShadeGroupTile, shadeGroupKey } from "./shades.js";
 import { openSheet } from "./dialogs.js";
 import { openAppliance, applianceKind } from "./appliance.js";
@@ -33,7 +33,7 @@ import { babyCamera, babyMotion, babyCry, babyAreaOf, openBaby } from "./baby.js
 import { doorbells } from "./doorbell.js";
 import { snapshotUrl } from "./camera.js";
 import { ago, since } from "./popkit.js";
-import { wasteSources, loadPickups, openWaste, whenText } from "./waste.js";
+import { wasteSources, loadPickups, openWaste, whenText, chipPickups, wasteMarkKind, WASTE_MARKS } from "./waste.js";
 import { noticesBlock } from "./notices.js";
 import { xmasPrefs, xmasDevices, xmasChipShown, xmasEnabled, openChristmas, xmasOnNowFilter } from "./christmas.js";
 import { hasParcels, incomingParcels, deliveredParcels, parcelChipText, openParcels, shownParcels } from "./parcels.js";
@@ -254,7 +254,8 @@ export function homeCats(ctx) {
     if (sec) {
       const s = openSecurity(ctx, hass);
       const open = s.unlocked.length + s.open.length;
-      sec.val.textContent = open ? t("n_open", { n: open }) : t("all_closed_short");
+      // "2 open, 1 tilted" where a window knows the difference (#95).
+      sec.val.textContent = open ? openText(s) : t("all_closed_short");
       sec.classList.toggle("alert", open > 0);
       sec.classList.toggle("ok", !open);
     }
@@ -322,7 +323,7 @@ export function homeCats(ctx) {
           .catch(() => { ctx._waste = { ...ctx._waste, loading: false }; });
       }
       const list = ctx._waste?.list || [];
-      const soonDays = list.filter((p) => Math.round((p.day - new Date(new Date().toDateString())) / 86400e3) <= 1);
+      const soonDays = chipPickups(list, ctx.settings.s.wasteDone);
       const first = soonDays[0];
       const same = first ? soonDays.filter((p) => p.key === first.key) : [];
       waste.hidden = !first && !editing;
@@ -331,6 +332,13 @@ export function homeCats(ctx) {
         waste.val.textContent = `${whenText(hass, first.day)}: ${same.map((p) => p.what).join(", ")}`;
         waste.style.setProperty("--bin", first.color);
       } else waste.val.textContent = list[0] ? whenText(hass, list[0].day) : "–";
+      // An edge, red on the day and orange the day before, and a slow blink if asked for (#101).
+      // In lite mode the stylesheet stops every animation anyway, as does reduced motion.
+      const markMode = WASTE_MARKS.includes(ctx.settings.s.wasteMark) ? ctx.settings.s.wasteMark : "off";
+      const binMark = markMode === "off" ? "" : wasteMarkKind(soonDays);
+      waste.classList.toggle("bin-today", binMark === "today");
+      waste.classList.toggle("bin-tomorrow", binMark === "tomorrow");
+      waste.classList.toggle("bin-blink", !!binMark && markMode === "blink");
     }
   };
   box.update(ctx.hass);
@@ -505,11 +513,13 @@ function securityCard(ctx, container) {
   bindTapHold(el, { canStart: () => !ctx.editing, tap: () => ctx.goTab("security") });
   el.update = (hass) => {
     const sec = ctx.securityItems();
-    const { unlocked, open } = openSecurity(ctx, hass);
+    const { unlocked, open, tilted } = openSecurity(ctx, hass);
     const issues = unlocked.length + open.length;
+    const wide = open.length - (tilted?.length || 0);
     big.textContent = issues ? t("needs_attention") : t("everything_secure");
     sub.textContent = issues
-      ? [unlocked.length ? t("unlocked_n", { n: unlocked.length }) : null, open.length ? t("open_n", { n: open.length }) : null].filter(Boolean).join(" · ")
+      ? [unlocked.length ? t("unlocked_n", { n: unlocked.length }) : null, wide ? t("open_n", { n: wide }) : null,
+        tilted?.length ? t("n_tilted", { n: tilted.length }) : null].filter(Boolean).join(" · ")
       : t("monitored_n", { n: sec.length });
     ic.querySelector("ha-icon").icon = issues ? "mdi:shield-alert-outline" : "mdi:shield-check-outline";
     el.classList.toggle("alert", issues > 0);

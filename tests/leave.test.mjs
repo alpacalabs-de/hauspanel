@@ -185,3 +185,30 @@ test("a fuel station's or NINA's status sensor is no open window or door; a real
   const it = leaveItems(leaveCtx(hass), hass);
   assert.deepEqual(it.open, ["binary_sensor.living_window"]);
 });
+
+// --- A145 (#95): tilted windows are listed on their own before leaving --------------------------
+test("A145: leaving home lists a tilted window apart from an open one (#95)", async () => {
+  const hass = fakeHass({
+    states: {
+      "binary_sensor.living_window": { state: "on", attributes: { device_class: "window" } },
+      "binary_sensor.bath_window": { state: "off", attributes: { device_class: "window" } },
+      "sensor.bath_window_state": { state: "tilted" },
+      "binary_sensor.front_door": { state: "on", attributes: { device_class: "door" } },
+    },
+    areas: { living: { area_id: "living", name: "Living room" }, bath: { area_id: "bath", name: "Bath" } },
+    devices: { d_bath: { area_id: "bath" } },
+    entities: {
+      "binary_sensor.living_window": { area_id: "living" },
+      "binary_sensor.front_door": { area_id: "living" },
+      "binary_sensor.bath_window": { device_id: "d_bath" },
+      "sensor.bath_window_state": { device_id: "d_bath" },
+    },
+  });
+  const { buildModel } = await import(LIB + "model.js");
+  const ctx = { hass, model: buildModel(hass, {}), settings: { s: {} } };
+  const it = leaveItems(ctx, hass);
+  assert.deepEqual(it.open.sort(), ["binary_sensor.front_door", "binary_sensor.living_window"], "the door and the open window");
+  assert.deepEqual(it.tilted, ["sensor.bath_window_state"], "the tilted one on its own");
+  // Both still count toward "there is something to look at".
+  assert.equal(it.count, 3);
+});

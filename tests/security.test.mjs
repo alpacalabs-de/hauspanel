@@ -96,7 +96,7 @@ test("the open count skips a lock that shows together with its lock sensor", () 
   });
   const ids = ["lock.car_doors", "binary_sensor.car_locked"];
   const ctx = secCtx(hass, ids);
-  assert.deepEqual(sv.openSecurity(ctx), { unlocked: [], open: [] }, "the sensor says locked, so nothing is open");
+  assert.deepEqual(sv.openSecurity(ctx), { unlocked: [], open: [], tilted: [] }, "the sensor says locked, so nothing is open");
   hass.states["lock.car_doors"].state = "unavailable";
   assert.equal(sv.openSecurity(ctx).unlocked.length, 0, "unavailable counts no differently");
   hass.states["binary_sensor.car_locked"].state = "on";
@@ -249,4 +249,14 @@ test("the pills under the security banner: only what is open or unlocked, not wh
   } });
   // Locks first, a closed window stays out.
   assert.deepEqual(sv.openIds(secCtx(hass, ["binary_sensor.bath_window", "lock.front"])), ["lock.front"]);
+});
+
+// --- A145 (#95): "2 open, 1 tilted" --------------------------------------------------------------
+test("A145: the counting names tilted windows apart, and keeps them among the open ones (#95)", () => {
+  assert.equal(sv.openText({ unlocked: [], open: [], tilted: [] }), "", "all shut: each caller words that itself");
+  assert.equal(sv.openText({ unlocked: [], open: ["a", "b"], tilted: [] }), "2 open");
+  assert.equal(sv.openText({ unlocked: ["l"], open: ["a"], tilted: [] }), "2 open", "an unlocked lock counts along");
+  assert.equal(sv.openText({ unlocked: [], open: ["a", "b", "c"], tilted: ["c"] }), "2 open, 1 tilted");
+  assert.equal(sv.openText({ unlocked: [], open: ["c"], tilted: ["c"] }), "1 tilted", "nothing wide open");
+  assert.equal(sv.openText({}), "");
 });

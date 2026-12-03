@@ -12,6 +12,7 @@ import { carDevices } from "./car.js";
 import { weatherWarningRow } from "./weather.js";
 import { switchLights } from "./switching.js";
 import { isHeating } from "./notices.js";
+import { windowsOf } from "./windows.js";
 
 const UNDO_SCENE = "hauspanel_leave_undo";
 const UNDO_HOURS = 12;
@@ -66,16 +67,23 @@ export function leaveItems(ctx, hass) {
   const lights = countedLights(ctx.settings?.s, m.lights).filter((id) => keep(id) && inHouse(id) && isOn(hass.states[id]));
   // A picked player belongs to its own group, not to the music as well.
   const media = all.filter((id) => keep(id) && !isExtra.has(id) && domainOf(id) === "media_player" && hass.states[id].state === "playing" && !hass.entities?.[id]?.hidden);
-  const open = all.filter((id) => keep(id) && domainOf(id) === "binary_sensor" && OPENINGS.includes(hass.states[id].attributes.device_class)
-    && hass.states[id].state === "on" && notCar(id) && inHouse(id) && !hass.entities?.[id]?.hidden && !isWarningPlatform(hass, id));
+  const openOk = (id) => keep(id) && notCar(id) && inHouse(id) && !hass.entities?.[id]?.hidden && !isWarningPlatform(hass, id);
+  const isWin = (id) => ["window", "opening"].includes(hass.states[id].attributes.device_class);
+  // Doors and gates as before. Windows go through windowState, so a tilted one is listed on its own:
+  // worth knowing before leaving, but not the same as a window standing wide open (#95).
+  const open = all.filter((id) => domainOf(id) === "binary_sensor" && OPENINGS.includes(hass.states[id].attributes.device_class)
+    && hass.states[id].state === "on" && !isWin(id) && openOk(id));
+  const wins = windowsOf(hass, openOk);
+  for (const w of wins) if (w.state === "open") open.push(w.id);
+  const tilted = wins.filter((w) => w.state === "tilted").map((w) => w.id);
   const locks = all.filter((id) => keep(id) && domainOf(id) === "lock" && hass.states[id].state === "unlocked" && notCar(id) && !/bediensperre|child|kindersicherung/i.test(id));
   const covers = all.filter((id) => keep(id) && domainOf(id) === "cover" && ["garage", "gate"].includes(hass.states[id].attributes.device_class) && hass.states[id].state === "open");
   const apps = runningAppliances(hass);
   const heat = all.filter((id) => keep(id) && domainOf(id) === "climate" && inHouse(id) && !hass.entities?.[id]?.hidden && isHeating(hass.states[id]));
   // Only what is still there: an entity that has vanished should not keep a line in the window.
   const skipped = [...skip].filter((id) => hass.states[id]);
-  return { lights, media, extra, open, locks, covers, heat, apps, skipped,
-    count: lights.length + media.length + extra.length + open.length + locks.length + covers.length + heat.length };
+  return { lights, media, extra, open, tilted, locks, covers, heat, apps, skipped,
+    count: lights.length + media.length + extra.length + open.length + tilted.length + locks.length + covers.length + heat.length };
 }
 
 /** How a thermostat is set back when nobody is home: its away or eco preset if it has one, otherwise off. */
@@ -129,6 +137,7 @@ export function openLeave(ctx) {
     const it = leaveItems(ctx, hs);
     const groups = [
       group("open", "mdi:window-open-variant", t("leave_open", { n: it.open.length }), it.open, { action: false, sub: t("leave_open_sub") }),
+      group("tilted", "mdi:window-open", t("leave_tilted", { n: it.tilted.length }), it.tilted, { action: false, sub: t("leave_tilted_sub") }),
       group("locks", "mdi:lock-open-variant-outline", t("leave_locks", { n: it.locks.length }), it.locks, { sub: t("leave_locks_sub"), tap: true }),
       group("covers", "mdi:garage-open-variant", t("leave_covers", { n: it.covers.length }), it.covers, { sub: t("leave_covers_sub"), tap: true }),
       group("heat", "mdi:radiator", t("leave_heat", { n: it.heat.length }), it.heat, { sub: t("leave_heat_sub"), tap: true }),

@@ -16,6 +16,7 @@ import { missingIntegrations, integrationLink, INTG_AREAS } from "./integrations
 import { noticesSection } from "./notices.js";
 import { setPref } from "./userprefs.js";
 import { takeSettings } from "./store.js";
+import { WASTE_MARKS } from "./waste.js";
 import { powerSensors, gridRate, solarName } from "./energy.js";
 import { batteryKey, batteryName, socSensors, deviceSoc } from "./battery.js";
 import { meterSensors, deviceName } from "./usage.js";
@@ -690,6 +691,21 @@ export function openSettings(ctx) {
             S.update((x) => { x.cats = { ...cats, [k]: !cats[k] }; });
             draw();
           })), k)),
+        // After this time today's pickup counts as done and the chip shows tomorrow's (#99).
+        cats.waste ? ruled(row(t("waste_done"), (() => {
+          const inp = h("input", { class: "hp-input narrow", type: "time", value: typeof s.wasteDone === "string" ? s.wasteDone : "" });
+          const clr = h("button", { class: "hp-round small", "aria-label": t("remove") }, icon("mdi:close"));
+          inp.addEventListener("change", () => { S.update((x) => { x.wasteDone = inp.value || null; }); ctx.rerender?.(); });
+          clr.addEventListener("click", () => { S.update((x) => { x.wasteDone = null; }); inp.value = ""; ctx.rerender?.(); });
+          return h("div", { class: "hp-notice-ctl" }, inp, clr);
+        })(), t("waste_done_hint")), "wasteDone") : null,
+        // An edge on the chip when a pickup is due, and a slow blink if asked for (#101).
+        cats.waste ? ruled(row(t("waste_mark"), h("div", { class: "hp-seg" }, WASTE_MARKS.map((v) => {
+          const cur = WASTE_MARKS.includes(s.wasteMark) ? s.wasteMark : "off";
+          const b = h("button", { class: cur === v ? "active" : "" }, t("waste_mark_" + v));
+          b.addEventListener("click", () => { S.update((x) => { x.wasteMark = v === "off" ? null : v; }); ctx.rerender?.(); draw(); });
+          return b;
+        })), t("waste_mark_hint")), "wasteMark") : null,
         // Modes: the chip only shows once switches or helpers are picked, so the picker sits right here.
         (() => {
           const picked = modeIds(s);

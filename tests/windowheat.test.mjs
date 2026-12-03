@@ -48,3 +48,32 @@ test("a room shows when one of its windows is open and its heating runs", () => 
   assert.deepEqual(rooms[0].windows, ["binary_sensor.living_window"], "doors don't count");
   assert.deepEqual(rooms[0].climates, ["climate.living"]);
 });
+
+// --- A145 (#95): a window that knows it is tilted -----------------------------------------------
+test("A145: a tilted window counts as open while the heating runs, and counts once (#95)", () => {
+  const mk = (state) => fakeHass({
+    states: {
+      // One window, three entities: two contacts and the sensor that says which state it is in.
+      "binary_sensor.living_window_tilt": { state: "on", attributes: { device_class: "window" } },
+      "binary_sensor.living_window_full": { state: "off", attributes: { device_class: "window" } },
+      "sensor.living_window_state": { state },
+      "climate.living": heat("heating"),
+    },
+    devices: { d_win: { area_id: "living" }, d_cl: { area_id: "living" } },
+    entities: {
+      "binary_sensor.living_window_tilt": { device_id: "d_win" },
+      "binary_sensor.living_window_full": { device_id: "d_win" },
+      "sensor.living_window_state": { device_id: "d_win" },
+      "climate.living": { device_id: "d_cl" },
+    },
+    areas: { living: { name: "Living room" } },
+  });
+  // Tilted: the heat still goes out, so the room is listed — once, through its state sensor.
+  const tilted = windowHeatRooms(mk("tilted"));
+  assert.equal(tilted.length, 1);
+  assert.deepEqual(tilted[0].windows, ["sensor.living_window_state"], "one window, not two contacts");
+  // Wide open: listed as well.
+  assert.equal(windowHeatRooms(mk("open")).length, 1);
+  // Shut: nothing to say, even though one contact is still on (the contacts alone used to decide).
+  assert.deepEqual(windowHeatRooms(mk("closed")), []);
+});

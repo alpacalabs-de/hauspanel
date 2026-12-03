@@ -1,6 +1,7 @@
 // Security page: a status row (locks, doors, alarm, smoke) and a wall of live cameras.
 import { h, icon, entityName, bindTapHold, domainOf, isUnavailable, memo, linkCache } from "./util.js";
 import { isOn, hideMatcher, securityLabelHidden } from "./model.js";
+import { windowState, windowAjar, windowIcon, windowText, isWindowSensor } from "./windows.js";
 import { entityIcon, stateText, tapAction, linkedCover, HAZARD, hazardInfo } from "./domains.js";
 import { openSheet } from "./dialogs.js";
 import { liveVideo, snapshotUrl, trackAspect, openCameraFull } from "./camera.js";
@@ -33,7 +34,9 @@ function secItems(ctx, hass) {
   const alarm = sec.filter((id) => domainOf(id) === "alarm_control_panel");
   // Lock sensors (binary_sensor, device class lock) stand with the locks.
   const locks = sec.filter((id) => (domainOf(id) === "lock" && !linked.has(id)) || (domainOf(id) === "binary_sensor" && dc(id) === "lock"));
-  const doors = sec.filter((id) => domainOf(id) === "binary_sensor" && OPENING.has(dc(id)));
+  // A window that only says closed, tilted or open stands with the doors; its own contacts are
+  // already out of the security list, so it is there once (#95).
+  const doors = sec.filter((id) => (domainOf(id) === "binary_sensor" && OPENING.has(dc(id))) || isWindowSensor(hass, id));
   const smoke = sec.filter((id) => domainOf(id) === "binary_sensor" && HAZARD.includes(dc(id)));
   const other = sec.filter((id) => domainOf(id) === "binary_sensor" && !doors.includes(id) && !smoke.includes(id) && !locks.includes(id));
   return { alarm, locks, gates, doors, smoke, other };
@@ -71,6 +74,9 @@ export function isAllowedOpen(hass, id) {
 function rawOpen(hass, id) {
   const st = hass.states[id];
   if (!st) return false;
+  // Tilted is not shut, so it is open here; the counting below tells the two apart (#95).
+  const win = windowState(hass, id);
+  if (win) return windowAjar(win);
   const d = domainOf(id);
   if (d === "lock") return st.state !== "locked";
   if (d === "cover") return st.state !== "closed";
@@ -83,6 +89,8 @@ export function isAlert(hass, id) {
   if (!st) return false;
   const d = domainOf(id);
   if (d !== "alarm_control_panel" && allowedNow(id)) return false;
+  const win = windowState(hass, id);
+  if (win) return windowAjar(win);
   if (d === "lock") return st.state !== "locked";
   if (d === "cover") return st.state !== "closed";
   if (d === "alarm_control_panel") return st.state === "triggered";
@@ -120,7 +128,22 @@ function countOpen(ctx, hass) {
   const s = statusItems(ctx, hass);
   const shown = secShown(ctx, hass);
   const bad = (ids) => ids.filter((id) => shown(id) && isAlert(hass, id));
-  return { unlocked: bad(s.locks), open: [...bad(s.alarm), ...bad(s.gates), ...bad(s.doors)] };
+  const open = [...bad(s.alarm), ...bad(s.gates), ...bad(s.doors)];
+  // Tilted windows stay in `open` as well, so no view quietly loses one, and they are named apart,
+  // so the chip, the cards and the popup can say "2 open, 1 tilted" (#95).
+  return { unlocked: bad(s.locks), open, tilted: open.filter((id) => windowState(hass, id) === "tilted") };
+}
+
+/**
+ * How much is open, in words: "2 open", "2 open, 1 tilted", "1 tilted". Empty when everything is
+ * shut, so each caller keeps its own wording for that (#95).
+ */
+export function openText(c) {
+  const k = c?.tilted?.length || 0;
+  const n = (c?.unlocked?.length || 0) + (c?.open?.length || 0) - k;
+  if (!n && !k) return "";
+  if (!k) return t("n_open", { n });
+  return n ? t("n_open_tilted", { n, k }) : t("n_tilted", { n: k });
 }
 
 /**
@@ -176,7 +199,8 @@ export function secIcon(hass, id, open) {
   const gate = dc === "gate" || GATE_NAME.test(`${id} ${st?.attributes.friendly_name || ""}`);
   if (d === "lock") return open ? "mdi:lock-open-variant-outline" : "mdi:lock";
   if (d === "cover") return gate && dc !== "garage" ? (open ? "mdi:gate-open" : "mdi:gate") : open ? "mdi:garage-open-variant" : "mdi:garage-variant";
-  if (dc === "window") return open ? "mdi:window-open-variant" : "mdi:window-closed-variant";
+  // Tilted has an icon of its own, so a glance tells it from a window standing wide open (#95).
+  if (dc === "window" || isWindowSensor(hass, id)) return windowIcon(windowState(hass, id) || (open ? "open" : "closed"));
   if (dc === "garage_door") return open ? "mdi:garage-open-variant" : "mdi:garage-variant";
   if (gate) return open ? "mdi:gate-open" : "mdi:gate";
   return open ? "mdi:door-open" : "mdi:door-closed";
@@ -200,7 +224,9 @@ function statusPill(ctx, id, { byRoom = false } = {}) {
     const opening = domainOf(id) === "lock" || domainOf(id) === "cover" || (id.startsWith("binary_sensor.") && ["door", "window", "opening", "garage_door", "gate"].includes(st.attributes.device_class));
     ic.icon = opening ? secIcon(hass, id, rawOpen(hass, id)) : entityIcon(hass, st);
     // Open inside its time window: "OK until 19:00" (short, the pill is narrow; closed again, it says Closed).
-    const txt = isAllowedOpen(hass, id) ? t("sec_allowed_short", { t: allowRule(id).to }) : stateText(hass, st);
+    const win = windowState(hass, id);
+    const txt = isAllowedOpen(hass, id) ? t("sec_allowed_short", { t: allowRule(id).to })
+      : win ? windowText(win) : stateText(hass, st);
     // Room on top, name and state under it, so two windows both called "Window" can be told apart.
     const lbl = secLabel(hass, ctx.model, id);
     name.textContent = byRoom ? roomLabel(ctx, id) : lbl.room || lbl.name;
@@ -208,6 +234,7 @@ function statusPill(ctx, id, { byRoom = false } = {}) {
     el.classList.toggle("alert", isAlert(hass, id));
     el.classList.toggle("ok", !isAlert(hass, id) && !isUnavailable(st));
     el.classList.toggle("unavail", isUnavailable(st));
+    el.classList.toggle("tilt", win === "tilted");
   };
   el.update(ctx.hass);
   ctx.live.push(el);
@@ -272,10 +299,13 @@ function secRow(ctx, id) {
     const opening = domainOf(id) === "lock" || domainOf(id) === "cover" || (id.startsWith("binary_sensor.") && ["door", "window", "opening", "garage_door", "gate"].includes(st.attributes.device_class));
     ic.icon = opening ? secIcon(hass, id, rawOpen(hass, id)) : entityIcon(hass, st);
     const lbl = secLabel(hass, ctx.model, id);
+    const win = windowState(hass, id);
+    const txt = win ? windowText(win) : stateText(hass, st);
     name.textContent = lbl.room || lbl.name;
-    state.textContent = lbl.room ? `${lbl.name} · ${stateText(hass, st)}` : stateText(hass, st);
+    state.textContent = lbl.room ? `${lbl.name} · ${txt}` : txt;
     el.classList.toggle("alert", alert);
     el.classList.toggle("unavail", isUnavailable(st));
+    el.classList.toggle("tilt", win === "tilted");
     const a = alert ? closeAction(hass, id) : null;
     act.hidden = !a;
     if (a && (force || !act.classList.contains("armed"))) act.replaceChildren(icon(a.icon), h("span", {}, a.label));
@@ -361,7 +391,8 @@ export function openSecuritySheet(ctx) {
     const openIds = items.filter((k) => k !== SMOKE_KEY && isAlert(hs, k));
     hero.classList.toggle("alert", openIds.length > 0);
     heroIc.icon = openIds.length ? "mdi:shield-alert-outline" : "mdi:shield-check-outline";
-    heroBig.textContent = openIds.length ? t("n_open", { n: openIds.length }) : t("sec_all_closed");
+    const tiltedIds = openIds.filter((k) => windowState(hs, k) === "tilted");
+    heroBig.textContent = openIds.length ? openText({ open: openIds, tilted: tiltedIds }) : t("sec_all_closed");
     heroSub.textContent = openIds.length ? openIds.map((k) => secLine(hs, ctx.model, k)).join(" · ") : t("sec_all_closed_sub");
   };
   const state = () => {

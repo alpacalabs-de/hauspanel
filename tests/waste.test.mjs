@@ -169,3 +169,63 @@ test("a generic sensor with several kinds shows only the kinds of its next picku
   const list = await loadPickups(hass, async () => [], { now: NOW });
   assert.deepEqual(list.map((p) => [p.key, p.what]), [[day(10), "Papier"]]);
 });
+
+
+// --- A150 (#99): today's pickup is done after a set time ----------------------------------------
+test("A150: after the set time the chip moves on to tomorrow's pickup (#99)", async () => {
+  const { chipPickups } = await import(LIB + "waste.js");
+  const day = (d) => new Date(2026, 11, d);
+  // A waste calendar entry is all-day, so the date alone never says the lorry has been.
+  const list = [{ day: day(2), key: "bio", what: "Bio" }, { day: day(3), key: "paper", what: "Paper" }, { day: day(9), key: "bio", what: "Bio" }];
+  const morning = new Date(2026, 11, 2, 9, 0);
+  const evening = new Date(2026, 11, 2, 19, 0);
+
+  // Off: today and tomorrow, exactly as before.
+  assert.deepEqual(chipPickups(list, null, morning).map((p) => p.what), ["Bio", "Paper"]);
+  assert.deepEqual(chipPickups(list, null, evening).map((p) => p.what), ["Bio", "Paper"]);
+  assert.deepEqual(chipPickups(list, undefined, evening).map((p) => p.what), ["Bio", "Paper"]);
+
+  // With a time: before it nothing changes, from it today's is gone and tomorrow's stays.
+  assert.deepEqual(chipPickups(list, "18:00", morning).map((p) => p.what), ["Bio", "Paper"]);
+  assert.deepEqual(chipPickups(list, "18:00", evening).map((p) => p.what), ["Paper"]);
+  // Exactly on the minute counts as done, a minute later does not.
+  assert.deepEqual(chipPickups(list, "19:00", evening).map((p) => p.what), ["Paper"]);
+  assert.deepEqual(chipPickups(list, "19:01", evening).map((p) => p.what), ["Bio", "Paper"]);
+  // A leading zero is the same time.
+  assert.deepEqual(chipPickups(list, "09:00", evening).map((p) => p.what), ["Paper"]);
+
+  // Only today's pickup: the chip has nothing left to show.
+  assert.deepEqual(chipPickups([list[0]], "18:00", evening), []);
+  // Pickups further out were never on the chip in the first place.
+  assert.ok(!chipPickups(list, null, morning).some((p) => p.day.getDate() === 9));
+  // Nonsense in the setting is ignored rather than hiding a pickup.
+  for (const bad of ["", "later", "25:00", "7", "12:3", 18, {}]) {
+    assert.deepEqual(chipPickups(list, bad, evening).map((p) => p.what), ["Bio", "Paper"], String(bad));
+  }
+  assert.deepEqual(chipPickups(null, "18:00", evening), []);
+});
+
+
+// --- A151 (#101): the mark on the chip ----------------------------------------------------------
+test("A151: the chip is marked red on the day and orange the day before (#101)", async () => {
+  const { wasteMarkKind, WASTE_MARKS, chipPickups } = await import(LIB + "waste.js");
+  const day = (d) => new Date(2026, 11, d);
+  const now = new Date(2026, 11, 2, 9, 0);
+
+  assert.equal(wasteMarkKind([{ day: day(2) }], now), "today");
+  assert.equal(wasteMarkKind([{ day: day(3) }], now), "tomorrow");
+  assert.equal(wasteMarkKind([{ day: day(4) }], now), "");
+  // A pickup that is already past stays "today" rather than quietly dropping the mark.
+  assert.equal(wasteMarkKind([{ day: day(1) }], now), "today");
+  assert.equal(wasteMarkKind([], now), "");
+  assert.equal(wasteMarkKind(null, now), "");
+
+  // It reads the pickups the chip counts, so the done time from #99 moves the mark along with it.
+  const list = [{ day: day(2), key: "bio" }, { day: day(3), key: "paper" }];
+  const evening = new Date(2026, 11, 2, 19, 0);
+  assert.equal(wasteMarkKind(chipPickups(list, null, evening), evening), "today");
+  assert.equal(wasteMarkKind(chipPickups(list, "18:00", evening), evening), "tomorrow", "today is done, so the mark is tomorrow's");
+
+  // Off is the default and is one of the three choices.
+  assert.deepEqual(WASTE_MARKS, ["off", "edge", "blink"]);
+});

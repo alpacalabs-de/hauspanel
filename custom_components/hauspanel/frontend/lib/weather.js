@@ -4,6 +4,7 @@ import { WEATHER_ICONS } from "./domains.js";
 import { openSheet } from "./dialogs.js";
 import { t } from "./i18n.js";
 import { hideMatcher, isWarningPlatform } from "./model.js";
+import { windowsOf, windowAjar } from "./windows.js";
 
 function meteoCondition(code, isDay = true) {
   if (code === 0) return isDay ? "sunny" : "clear-night";
@@ -427,9 +428,9 @@ function stat(ic, label, value) {
  */
 export function openWindows(hass, hide) {
   const hidden = hideMatcher(hass, hide);
-  return Object.keys(hass.states).filter((id) => id.startsWith("binary_sensor.") && hass.states[id].state === "on"
-    && ["window", "opening"].includes(hass.states[id].attributes.device_class)
-    && !isWarningPlatform(hass, id) && !hass.entities?.[id]?.hidden && !hidden(id));
+  // Tilted counts as open: rain, a storm and frost do not care how far a window stands open (#95).
+  return windowsOf(hass, (id) => !isWarningPlatform(hass, id) && !hass.entities?.[id]?.hidden && !hidden(id))
+    .filter((w) => windowAjar(w.state)).map((w) => w.id);
 }
 
 /**

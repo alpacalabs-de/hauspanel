@@ -112,6 +112,38 @@ export async function loadPickups(hass, fetchEvents, { days = 14, now = new Date
 }
 
 /** "Today", "Tomorrow" or the weekday with date. */
+/**
+ * The pickups the chip still counts: today's and tomorrow's, but today's only until the time set
+ * under Settings -> Home -> Status chips. Waste calendars are nearly always all-day entries, so the
+ * date alone never says whether the lorry has already been; after that time the chip moves on to
+ * tomorrow's pickup, while the popup goes on listing today's (#99).
+ */
+export function chipPickups(list, done, now = new Date()) {
+  const today = new Date(new Date(now).toDateString());
+  const days = (p) => Math.round((p.day - today) / 86400e3);
+  const soon = (list || []).filter((p) => days(p) <= 1);
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(done ?? ""));
+  if (!m) return soon;
+  const mins = Number(m[1]) * 60 + Number(m[2]);
+  if (!(mins >= 0 && mins <= 24 * 60)) return soon;
+  if (now.getHours() * 60 + now.getMinutes() < mins) return soon;
+  return soon.filter((p) => days(p) > 0);
+}
+
+/** The three ways the waste chip can be marked (#101). Off is the default. */
+export const WASTE_MARKS = ["off", "edge", "blink"];
+
+/**
+ * How the chip is marked: "today", "tomorrow" or "" for nothing. It reads the pickups the chip
+ * already counts, so a pickup the done time has retired (#99) is no longer "today" here either.
+ */
+export function wasteMarkKind(pickups, now = new Date()) {
+  const first = (pickups || [])[0];
+  if (!first) return "";
+  const days = Math.round((first.day - new Date(new Date(now).toDateString())) / 86400e3);
+  return days <= 0 ? "today" : days === 1 ? "tomorrow" : "";
+}
+
 export function whenText(hass, day, now = new Date()) {
   const d = Math.round((startOfDay(day) - startOfDay(now)) / 86400e3);
   if (d === 0) return t("today");

@@ -698,15 +698,19 @@ class HausPanelElement extends HTMLElement {
   _securitySummary() {
     const box = h("div", { class: "hp-card hp-sec-summary" });
     box.update = (hass) => {
-      const { unlocked, open } = openSecurity(this, hass);
+      const { unlocked, open, tilted } = openSecurity(this, hass);
       const ok = !unlocked.length && !open.length;
+      // A tilted window is counted on its own, next to the windows standing wide open (#95).
+      const wide = open.length - (tilted?.length || 0);
       const sig = `${unlocked}|${open}`;
       if (box.dataset.sig === sig) return;
       box.dataset.sig = sig;
       box.classList.toggle("ok", ok);
       box.replaceChildren(icon(ok ? "mdi:shield-check" : "mdi:shield-alert-outline", "hp-sec-icon"),
         h("div", {}, h("b", {}, ok ? t("everything_secure") : t("needs_attention")),
-          h("small", {}, [unlocked.length ? t("unlocked_n", { n: unlocked.length }) : t("all_locked"), open.length ? t("open_n", { n: open.length }) : t("all_closed")].join(" · "))));
+          h("small", {}, [unlocked.length ? t("unlocked_n", { n: unlocked.length }) : t("all_locked"),
+            wide ? t("open_n", { n: wide }) : tilted?.length ? null : t("all_closed"),
+            tilted?.length ? t("n_tilted", { n: tilted.length }) : null].filter(Boolean).join(" · "))));
     };
     box.update(this._hass);
     this.live.push(box);

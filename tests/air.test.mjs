@@ -39,3 +39,18 @@ test("an open window, outdoor rooms, outdoor sensors and hidden sensors don't co
   });
   assert.deepEqual(airRooms(hass).map((x) => x.area), ["wg"], "a winter garden is indoors");
 });
+
+// --- A145 (#95): a tilted window airs the room too ----------------------------------------------
+test("A145: a room with a tilted window is being aired already (#95)", () => {
+  const mk = (state) => fakeHass({
+    states: {
+      "sensor.bed_co2": co2(1800),
+      "sensor.bed_window": { state, attributes: { options: ["closed", "tilted", "open"] } },
+    },
+    entities: { "sensor.bed_co2": { area_id: "bed" }, "sensor.bed_window": { area_id: "bed" } },
+    areas,
+  });
+  assert.deepEqual(airRooms(mk("tilted")), [], "tilted is open enough: no notice");
+  assert.deepEqual(airRooms(mk("open")), []);
+  assert.equal(airRooms(mk("closed")).length, 1, "shut and 1800 ppm: time to air");
+});

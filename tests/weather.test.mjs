@@ -138,3 +138,22 @@ test("the weather heads-up leaves out fuel stations, NINA and hidden windows (#8
   assert.deepEqual(openWindows(hass).sort(), ["binary_sensor.cellar_window", "binary_sensor.kitchen_window"]);
   assert.deepEqual(openWindows(hass, { entities: ["binary_sensor.cellar_window"] }), ["binary_sensor.kitchen_window"]);
 });
+
+// --- A145 (#95): rain and frost do not care how far a window stands open ------------------------
+test("A145: a tilted window counts as an open window for the weather hint (#95)", () => {
+  const mk = (state) => fakeHass({
+    states: {
+      "binary_sensor.kitchen_window": { state: "off", attributes: { device_class: "window" } },
+      "sensor.kitchen_window_state": { state },
+      "binary_sensor.cellar_window": { state: "on", attributes: { device_class: "window" } },
+    },
+    devices: { d_k: {} },
+    entities: {
+      "binary_sensor.kitchen_window": { device_id: "d_k" },
+      "sensor.kitchen_window_state": { device_id: "d_k" },
+    },
+  });
+  assert.deepEqual(openWindows(mk("tilted")).sort(), ["binary_sensor.cellar_window", "sensor.kitchen_window_state"]);
+  assert.deepEqual(openWindows(mk("open")).sort(), ["binary_sensor.cellar_window", "sensor.kitchen_window_state"]);
+  assert.deepEqual(openWindows(mk("closed")), ["binary_sensor.cellar_window"]);
+});

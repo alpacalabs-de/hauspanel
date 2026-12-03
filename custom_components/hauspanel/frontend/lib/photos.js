@@ -56,7 +56,37 @@ export const nextPhoto = (len, i) => (len ? (i == null || i < 0 ? 0 : (i + 1) % 
 export const photoEvery = (dev) => (PHOTO_EVERY.includes(Number(dev?.saverPhotoEvery)) ? Number(dev.saverPhotoEvery) : 60);
 
 /** How many photos after the current one are looked at for a partner. */
-export const PAIR_LOOKAHEAD = 4;
+export const PAIR_LOOKAHEAD = 8;
+
+/**
+ * The partner for a photo among the ones whose shape is already known. `shapes` holds the width by
+ * height of every photo of the round, or null where it has not been loaded yet; only the ones still
+ * to come (after `from`) count, so nothing is shown twice. Gives the index or -1.
+ *
+ * Looking ahead alone found a partner only among the next few, and with mostly landscape photos two
+ * portraits almost never met (#54). After a round the shapes are known and the partner may sit
+ * anywhere in the rest of the round.
+ */
+export function partnerFrom(shapes, from, screenLandscape) {
+  const portrait = (r) => r > 0 && r < 0.95;
+  const landscape = (r) => r > 1.05;
+  const across = screenLandscape ? portrait : landscape;
+  for (let j = from + 1; j < (shapes?.length || 0); j++) {
+    const r = shapes[j];
+    if (r != null && across(r)) return j;
+  }
+  return -1;
+}
+
+/** How long one attempt at the next photo may take before it is given up (#54). */
+export const PHOTO_PREPARE_TIMEOUT_MS = 15000;
+
+/**
+ * Has the frame got stuck? An awaited fetch or decode can hang for good while a dialog is open, and
+ * then not even a `finally` runs: the counter walks past the interval and no photo ever arrives.
+ * Well past it the attempt is given up and a new one begins (#54).
+ */
+export const photoStalled = (sec, every) => sec >= every + Math.max(10, Math.round(every / 2));
 
 /**
  * Photo pairs: a photo that stands across the screen (portrait on a landscape screen, landscape on a
@@ -103,6 +133,12 @@ export function photoFrame(ctx) {
   let next = null; // { idx, url } ready to show
   let busy = false;
   let stopped = true;
+  // Counts the attempts at the next photo, so one given up for hanging cannot come back and
+  // overwrite what a later one found (#54).
+  let gen = 0;
+  // The shape of every photo ever loaded, by its media id. Survives rounds and the hourly
+  // reload of the list, so pairing gets better the longer the screensaver runs (#54).
+  const shapes = new Map();
 
   const dev = () => ctx.settings.device;
 
@@ -124,7 +160,9 @@ export function photoFrame(ctx) {
     const img = new Image();
     img.src = url;
     await img.decode();
-    return { url, ratio: img.naturalHeight ? img.naturalWidth / img.naturalHeight : 0 };
+    const ratio = img.naturalHeight ? img.naturalWidth / img.naturalHeight : 0;
+    shapes.set(list[i].id, ratio);
+    return { url, ratio };
   };
 
   // A photo across the screen looks for a partner of the same shape among the next few (pairPartner).
@@ -132,6 +170,19 @@ export function photoFrame(ctx) {
   const findPartner = async (i, first) => {
     const landscape = (el.clientWidth || window.innerWidth) >= (el.clientHeight || window.innerHeight);
     if (!photoPairsOn(dev()) || list.length < 2 || pairPartner([first.ratio, first.ratio], landscape) < 0) return;
+    // First among the photos of this round whose shape is already known: that reaches the whole
+    // round, not only the next few, and costs one fetch instead of several (#54).
+    const known = list.map((p) => (shapes.has(p.id) ? shapes.get(p.id) : null));
+    const far = partnerFrom(known, i, landscape);
+    if (far > 0) {
+      try {
+        const mate = await fetchPhoto(far);
+        const after = (i + 1) % list.length;
+        if (far !== after) [list[after], list[far]] = [list[far], list[after]];
+        next = { idx: after, url: first.url, pair: mate.url, column: !landscape };
+        return;
+      } catch { /* gone since: fall back to looking ahead */ }
+    }
     const got = [first];
     for (let k = 1; k <= Math.min(PAIR_LOOKAHEAD, list.length - 1); k++) {
       const j = (i + k) % list.length;
@@ -151,7 +202,11 @@ export function photoFrame(ctx) {
   // Fetches the address of the photo after the current one and lets the browser load it. Skips photos that fail.
   const prepare = async () => {
     if (busy || next) return;
+    const mine = ++gen;
     busy = true;
+    // A fetch or decode behind an open dialog can hang for good, and then the `finally` below
+    // never runs either. After this long the attempt is dropped so the next tick can try (#54).
+    const guard = setTimeout(() => { if (gen === mine) busy = false; }, PHOTO_PREPARE_TIMEOUT_MS);
     try {
       if (folder !== dev().saverPhotos + "|" + (dev().saverPhotoOrder || "") || Date.now() - loadedAt > PHOTO_REFRESH_MS) await load();
       for (let tries = 0; tries < Math.min(list.length, 5); tries++) {
@@ -159,6 +214,7 @@ export function photoFrame(ctx) {
         if (i == null) break;
         try {
           const first = await fetchPhoto(i);
+          if (gen !== mine) return; // given up meanwhile: leave the newer attempt alone
           next = { idx: i, url: first.url };
           await findPartner(i, first);
           return;
@@ -169,7 +225,8 @@ export function photoFrame(ctx) {
     } catch {
       /* folder gone or media source not reachable: stay on the plain screensaver */
     } finally {
-      busy = false;
+      clearTimeout(guard);
+      if (gen === mine) busy = false;
     }
   };
 
@@ -199,12 +256,16 @@ export function photoFrame(ctx) {
     async start() {
       stopped = false;
       sec = 0;
+      gen++;
+      busy = false; // anything still hanging from before is none of our business now (#54)
       await prepare();
       show();
     },
     stop() {
       stopped = true;
       next = null;
+      gen++;
+      busy = false;
       el.classList.remove("has");
       for (const l of layers) {
         l.el.classList.remove("on");
@@ -218,6 +279,8 @@ export function photoFrame(ctx) {
       if (stopped) return;
       sec++;
       const every = photoEvery(dev());
+      // Stuck well past the interval: drop the attempt that never finished and begin anew (#54).
+      if (busy && photoStalled(sec, every)) { gen++; busy = false; }
       if (sec >= every - PHOTO_PREPARE_SEC) prepare();
       if (sec >= every) show();
     },

@@ -7,6 +7,7 @@ import { openMoreInfo } from "./domains.js";
 import { openSheet } from "./dialogs.js";
 import { t } from "./i18n.js";
 import { ruleOff } from "./rules.js";
+import { windowsOf, windowState, windowAjar } from "./windows.js";
 import { svgEl, stat, hint, historyChart, moreButton, fmt } from "./popkit.js";
 
 const START = 135; // degrees, dial runs 270° clockwise
@@ -95,8 +96,8 @@ export function openThermostat(ctx, entityId) {
   });
 
   // Room facts: humidity, windows
-  const windows = Object.keys(hass.states).filter((id) => domainOf(id) === "binary_sensor" && ["window", "opening"].includes(hass.states[id].attributes.device_class)
-    && areaId && ctx.model.areaOf[id] === areaId);
+  // Through windowState, so a window that reports closed, tilted or open is counted too, and once (#95).
+  const windows = windowsOf(hass, (id) => !!areaId && ctx.model.areaOf[id] === areaId).map((w) => w.id);
   const humidId = Object.keys(hass.states).find((id) => domainOf(id) === "sensor" && hass.states[id].attributes.device_class === "humidity"
     && (hass.entities?.[id]?.device_id === dev || (areaId && ctx.model.areaOf[id] === areaId)));
   const sNow = stat("mdi:thermometer", t("th_now"));
@@ -189,7 +190,8 @@ export function openThermostat(ctx, entityId) {
     const hum = a.current_humidity ?? Number(hs.states[humidId]?.state);
     sHum.set(Number.isFinite(hum) ? `${Math.round(hum)} %` : "–");
     sHum.hidden = !Number.isFinite(hum);
-    const open = windows.filter((id) => hs.states[id]?.state === "on");
+    // Tilted counts as open for the heating: the warmth goes out either way (#95).
+    const open = windows.filter((id) => windowAjar(windowState(hs, id)));
     sWin.set(open.length ? t("th_n_open", { n: open.length }) : t("th_closed"));
     sWin.classList.toggle("warn", open.length > 0);
     const list = [];

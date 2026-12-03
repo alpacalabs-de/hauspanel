@@ -6,6 +6,7 @@ import { warningInfo, warningLine, openWarnings } from "./warnings.js";
 import { haNotes, haNotesOn, notesLine, openHaNotes } from "./hanotes.js";
 import { openSheet } from "./dialogs.js";
 import { t } from "./i18n.js";
+import { windowsOf, windowAjar } from "./windows.js";
 
 /** Kinds that are simply on or off: shown while on. */
 const ON_OFF = new Set(["input_boolean", "switch", "binary_sensor", "light", "fan", "siren", "humidifier", "automation"]);
@@ -99,12 +100,18 @@ export function isHeating(st) {
 export function windowHeatRooms(hass) {
   const rooms = new Map();
   const of = (area) => rooms.get(area) || rooms.set(area, { area, windows: [], climates: [] }).get(area);
+  // Windows first, through windowState: a tilted one counts as open here, because the heat goes out
+  // either way, and a window with a state sensor is counted once, not once per contact (#95).
+  for (const w of windowsOf(hass, (id) => !hass.entities?.[id]?.hidden)) {
+    if (!windowAjar(w.state)) continue;
+    const area = areaIdOf(hass, w.id) || areaIdOf(hass, w.speaks[0]);
+    if (area) of(area).windows.push(w.id);
+  }
   for (const [id, st] of Object.entries(hass.states)) {
     if (hass.entities?.[id]?.hidden) continue;
     const area = areaIdOf(hass, id);
     if (!area) continue;
-    if (id.startsWith("binary_sensor.") && st.state === "on" && ["window", "opening"].includes(st.attributes?.device_class)) of(area).windows.push(id);
-    else if (id.startsWith("climate.") && isHeating(st)) of(area).climates.push(id);
+    if (id.startsWith("climate.") && isHeating(st)) of(area).climates.push(id);
   }
   return [...rooms.values()].filter((r) => r.windows.length && r.climates.length).sort((a, b) => a.area.localeCompare(b.area));
 }
@@ -147,7 +154,7 @@ export function airRooms(hass) {
     const area = areaIdOf(hass, id);
     if (!area) continue;
     const dc = st.attributes?.device_class;
-    if (id.startsWith("binary_sensor.") && st.state === "on" && ["window", "opening"].includes(dc)) { of(area).open = true; continue; }
+    if (id.startsWith("binary_sensor.") && ["window", "opening"].includes(dc)) continue;
     if (!id.startsWith("sensor.") || !["carbon_dioxide", "humidity"].includes(dc)) continue;
     if (OUTSIDE.test(`${st.attributes.friendly_name || ""} ${id}`)) continue;
     const v = Number(st.state);
@@ -155,6 +162,12 @@ export function airRooms(hass) {
     const r = of(area);
     if (dc === "carbon_dioxide" && (r.co2 == null || v > r.co2)) { r.co2 = v; r.co2Id = id; }
     if (dc === "humidity" && v <= 100 && (r.humidity == null || v > r.humidity)) { r.humidity = v; r.humidityId = id; }
+  }
+  // A window already open, tilted included, means the room is being aired already (#95).
+  for (const w of windowsOf(hass, (id) => !hass.entities?.[id]?.hidden)) {
+    if (!windowAjar(w.state)) continue;
+    const area = areaIdOf(hass, w.id) || areaIdOf(hass, w.speaks[0]);
+    if (area) of(area).open = true;
   }
   const outdoor = (area) => {
     const a = hass.areas?.[area];

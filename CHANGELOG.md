@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.33.0
+
+- **Tilted windows**: a window sensor that reports closed, tilted and open, like a Zigbee or Homematic one, shows tilted as a state of its own, counted apart from open windows in security and when leaving home. Airing and the window and heating notice still count tilted as open.
+- **Waste chip** (*Settings → Home → Status chips*): an optional edge, red on the day and orange the day before, and a slow blink if you like.
+- **Waste chip** (*Settings → Home → Status chips*): set a time after which today's pickup is done, and the chip moves on to tomorrow's.
+- **Photos in the screensaver**: after a popup, the photos change at the set pace again instead of one staying for minutes.
+- **Photo pairs** (*screensaver*): with random order, a photo finds a partner of the same shape much more often, not only among the next few photos.
+
 ## 1.32.0
 
 - **Power per room** (*room popup → Customise → Power*): with a meter that has several channels on one device, today's use now comes from the same channel as the power, and the energy sensor can be picked by hand.
