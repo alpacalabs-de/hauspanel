@@ -167,3 +167,20 @@ test("airing and the heating notice count a tilted window as open, the icon tell
   assert.notEqual(windowIcon("tilted"), windowIcon("open"));
   assert.notEqual(windowIcon("tilted"), windowIcon("closed"));
 });
+
+test("security popup and room page count tilted windows apart from open ones (#95)", async () => {
+  const { openCountText } = await import(LIB + "overviews.js");
+  const { roomWindowChip } = await import(LIB + "layouts.js");
+  const { t } = await import(LIB + "i18n.js");
+  assert.equal(openCountText(2, 0), t("n_open", { n: 2 }));
+  assert.equal(openCountText(2, 1), t("n_open_tilted", { n: 1, k: 1 }));
+  assert.equal(openCountText(1, 1), t("n_tilted", { n: 1 }));
+  const hass = fakeHass({ states: {
+    "binary_sensor.bath_window": { state: "off", attributes: { device_class: "window" } },
+    "binary_sensor.kitchen_window": { state: "on", attributes: { device_class: "window" } },
+  } });
+  assert.equal(roomWindowChip(hass, ["binary_sensor.bath_window"]), null, "all closed: no chip");
+  const chip = roomWindowChip(hass, ["binary_sensor.bath_window", "binary_sensor.kitchen_window"]);
+  assert.deepEqual([chip[0], chip[2]], [windowIcon("open"), "warn"]);
+  assert.equal(chip[1], t("th_n_open", { n: 1 }));
+});

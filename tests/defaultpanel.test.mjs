@@ -1,0 +1,31 @@
+// The old /iphonepanel address as HA's default dashboard moves to /mobilepanel (#113).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { LIB } from "./fake.mjs";
+
+const { defaultPanelFixes, moveDefaultPanel } = await import(LIB + "defaultpanel.js");
+
+test("only places that name the old address change; the system default only for an admin", () => {
+  const from = "iphonepanel";
+  assert.deepEqual(defaultPanelFixes({ user: "iphonepanel", system: "iphonepanel", local: "iphonepanel", from, isAdmin: true }), ["user", "system", "local"]);
+  assert.deepEqual(defaultPanelFixes({ user: "iphonepanel", system: "iphonepanel", local: null, from, isAdmin: false }), ["user"]);
+  assert.deepEqual(defaultPanelFixes({ user: "lovelace", system: "hauspanel", local: "map", from, isAdmin: true }), []);
+  assert.deepEqual(defaultPanelFixes({ user: undefined, system: undefined, local: "iphonepanel", from, isAdmin: false }), ["local"]);
+});
+
+test("the user record keeps its other fields when the default moves", async () => {
+  const calls = [];
+  const data = { user: { default_panel: "iphonepanel", time_format: "24", language: "de" }, system: { default_panel: "lovelace" } };
+  const hass = { user: { is_admin: true }, callWS: async (m) => {
+    calls.push(m);
+    const scope = m.type.includes("user") ? "user" : "system";
+    if (m.type.startsWith("frontend/get_")) return { value: data[scope] };
+    return null;
+  } };
+  globalThis.localStorage = { getItem: () => null, setItem: () => {} };
+  const fixes = await moveDefaultPanel(hass, "iphonepanel", "mobilepanel");
+  assert.deepEqual(fixes, ["user"]);
+  const set = calls.find((c) => c.type === "frontend/set_user_data");
+  assert.deepEqual(set.value, { default_panel: "mobilepanel", time_format: "24", language: "de" });
+  assert.ok(!calls.some((c) => c.type === "frontend/set_system_data"));
+});

@@ -107,3 +107,89 @@ test("A148: gas meters of the same unit add up per time slot, others are left ou
   assert.equal(gasSeries({}, {}), null);
   assert.equal(gasSeries(null, null), null);
 });
+
+// Several grid meters (#135): a Shelly 3EM brings its three phases as three meters.
+const { gridMeters, meterName, gridToday, mergeGrid } = await import(LIB + "energy.js");
+const { t } = await import(LIB + "i18n.js");
+const threePhase = {
+  energy_sources: [{
+    type: "grid",
+    flow_from: [
+      { stat_energy_from: "sensor.phase_a_energy", number_energy_price: 0.3 },
+      { stat_energy_from: "sensor.phase_b_energy", number_energy_price: 0.3 },
+      { stat_energy_from: "sensor.phase_c_energy" },
+    ],
+    flow_to: [{ stat_energy_to: "sensor.feed_in" }],
+  }, { type: "solar", stat_energy_from: "sensor.pv" }],
+};
+const hass3 = { states: {
+  "sensor.phase_a_energy": { state: "1", attributes: { friendly_name: "Shelly 3EM Phase A" } },
+  "sensor.phase_b_energy": { state: "1", attributes: { friendly_name: "Shelly 3EM Phase B" } },
+} };
+
+test("every flow_from of every grid source is a meter, old and new format", () => {
+  assert.deepEqual(gridMeters(threePhase).map((m) => m.from), ["sensor.phase_a_energy", "sensor.phase_b_energy", "sensor.phase_c_energy"]);
+  assert.deepEqual(gridMeters({ energy_sources: [{ type: "grid", stat_energy_from: "sensor.old" }] }).map((m) => m.from), ["sensor.old"]);
+  assert.deepEqual(gridMeters(null), []);
+});
+
+test("meters without a name take their sensor's name, one meter stays Grid", () => {
+  const ms = gridMeters(threePhase);
+  assert.deepEqual(ms.map((m, i) => meterName(hass3, m, i, true)), ["Shelly 3EM Phase A", "Shelly 3EM Phase B", t("meter_n", { n: 3 })]);
+  assert.equal(meterName(hass3, ms[0], 0, false), t("grid"));
+  assert.equal(meterName(hass3, { ...ms[0], source: { name: "Tibber" } }, 0, true), "Tibber");
+});
+
+test("today from the grid adds all meters, cost only from the priced ones", () => {
+  const ms = gridMeters(threePhase);
+  const price = (m) => m.priceNumber ?? null;
+  const r = gridToday(ms, [1, 2, 4], price);
+  assert.equal(r.kwh, 7);
+  assert.ok(Math.abs(r.cost - 0.9) < 1e-9);
+  assert.deepEqual(gridToday(ms, [null, null, null], price), { kwh: null, cost: null });
+  assert.deepEqual(gridToday([ms[2]], [5], price), { kwh: 5, cost: null });
+});
+
+test("merged grid meters add their series and their money, one meter is left alone", () => {
+  const meters = [{ name: "A", from: "a", to: "sensor.feed_in" }, { name: "B", from: "b", to: null }];
+  const m = mergeGrid(meters, [[1, 2], [3, 4]], [1.5, null], [null, 0.5]);
+  assert.deepEqual(m.imp, [4, 6]);
+  assert.equal(m.cost, 1.5 + 3.5);
+  assert.equal(m.meter.name, t("grid"));
+  assert.equal(m.meter.to, "sensor.feed_in");
+  assert.equal(mergeGrid(meters, [[1], [1]], [null, null], [null, null]).cost, null);
+  assert.equal(mergeGrid([meters[0]], [[1]], [null], [null]), null);
+});
+
+// Solar forecast on the day chart (#100): HA's energy/solar_forecast answer onto the hours.
+const { forecastBuckets, forecastEntries } = await import(LIB + "energy.js");
+const hours = Array.from({ length: 24 }, (_, i) => new Date(2026, 11, 4, i));
+const iso = (hh, mm = 0) => new Date(2026, 11, 4, hh, mm).toISOString();
+
+test("the forecast lands in the hour it starts in, in kWh, entries add up", () => {
+  const r = forecastBuckets({
+    a: { wh_hours: { [iso(10)]: 800, [iso(11)]: 1200, [iso(10, 30)]: 100 } },
+    b: { wh_hours: { [iso(11)]: 300 } },
+  }, hours);
+  assert.equal(r.length, 24);
+  near(r[10], 0.9);
+  near(r[11], 1.5);
+  assert.equal(r[9], 0);
+});
+
+test("hours outside the day, other entries and nothing at all", () => {
+  assert.equal(forecastBuckets({ a: { wh_hours: { [new Date(2026, 11, 5, 10).toISOString()]: 500 } } }, hours), null);
+  assert.equal(forecastBuckets({}, hours), null);
+  assert.equal(forecastBuckets(null, hours), null);
+  const only = forecastBuckets({ a: { wh_hours: { [iso(12)]: 1000 } }, b: { wh_hours: { [iso(12)]: 500 } } }, hours, ["b"]);
+  near(only[12], 0.5);
+});
+
+test("the forecast entries come from the solar sources", () => {
+  assert.deepEqual(forecastEntries({ energy_sources: [
+    { type: "solar", stat_energy_from: "sensor.pv", config_entry_solar_forecast: ["e1", "e2"] },
+    { type: "solar", stat_energy_from: "sensor.pv2", config_entry_solar_forecast: ["e2"] },
+    { type: "grid" },
+  ] }), ["e1", "e2"]);
+  assert.deepEqual(forecastEntries({ energy_sources: [{ type: "solar", stat_energy_from: "sensor.pv" }] }), []);
+});

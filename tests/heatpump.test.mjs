@@ -417,3 +417,36 @@ test("EMS-ESP hot water: the charge length sits in the button, not in a note of 
   // Running: back to auto, without a length.
   assert.equal(boostLabel(true, 60), t("hp_boost_stop"));
 });
+
+/** A ViCare gas boiler (#130): water heater and flow temperature like a heat pump, but a burner. */
+const vitodens = ({ tk = true } = {}) =>
+  fakeHass({
+    devices: { gas: { name: "Vitodens 300W" } },
+    entities: {
+      "water_heater.vitodens_domestic_hot_water": { device_id: "gas", platform: "vicare" },
+      "sensor.vitodens_supply_temperature": { device_id: "gas", platform: "vicare" },
+      "sensor.vitodens_flow_temperature": { device_id: "gas", platform: "vicare" },
+      [tk ? "binary_sensor.vitodens_aktiv" : "binary_sensor.vitodens_brenner"]: { device_id: "gas", platform: "vicare", ...(tk ? { translation_key: "burner" } : {}) },
+      "climate.vitodens_heating": { device_id: "gas", platform: "vicare" },
+    },
+    states: {
+      "water_heater.vitodens_domestic_hot_water": "eco",
+      "sensor.vitodens_supply_temperature": deg(52),
+      "sensor.vitodens_flow_temperature": deg(52),
+      [tk ? "binary_sensor.vitodens_aktiv" : "binary_sensor.vitodens_brenner"]: "on",
+      "climate.vitodens_heating": "heat",
+    },
+  });
+
+test("a gas boiler with a burner is not a heat pump", () => {
+  assert.deepEqual(heatPumps(vitodens()), []);
+  assert.deepEqual(heatPumps(vitodens({ tk: false })), []);
+  assert.equal(heatPumpOf(vitodens(), "climate.vitodens_heating"), null);
+});
+
+test("a heat pump without a burner still counts, EMS-ESP stays untouched", () => {
+  assert.equal(heatPumps(classic()).length, 1);
+  const e = ems();
+  e.entities["sensor.boiler_burngas"] = { entity_id: "sensor.boiler_burngas", device_id: "boiler", platform: "mqtt" };
+  assert.equal(heatPumps(e).length, 1);
+});

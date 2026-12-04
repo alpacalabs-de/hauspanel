@@ -209,7 +209,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     # The old address keeps working and forwards to the new one. Without a sidebar title or icon it
     # gets no entry of its own in Home Assistant's sidebar (frontend.async_register_built_in_panel
-    # has no switch for that; both default to None, and the frontend lists only panels with a title).
+    # has no switch for that; both default to None, and the frontend lists only panels with a title, except the default dashboard,
+    # which it always lists; opening the old address therefore moves that default to the new one, see defaultpanel.js).
     await panel_custom.async_register_panel(
         hass,
         webcomponent_name="hauspanel-panel",

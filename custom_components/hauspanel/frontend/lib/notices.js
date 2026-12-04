@@ -144,11 +144,26 @@ export const CO2_HIGH = 1400;
 export const PM25_HIGH = 25;
 export const HUMID_HIGH = 70;
 
+/** Steps and bounds of the own limits (#111): [default, step, min, max]. */
+export const AIR_LIMITS = { co2: [CO2_HIGH, 100, 600, 5000], humidity: [HUMID_HIGH, 5, 40, 95], pm25: [PM25_HIGH, 5, 5, 200] };
+
+/** The limits that count (house setting airLimits): one set by hand inside its bounds, otherwise the default. */
+export function airLimits(s) {
+  const own = s?.airLimits || {};
+  const out = {};
+  for (const [k, [def, , min, max]] of Object.entries(AIR_LIMITS)) {
+    const v = Number(own[k]);
+    out[k] = own[k] != null && Number.isFinite(v) && v >= min && v <= max ? v : def;
+  }
+  return out;
+}
+const DEFAULT_LIMITS = airLimits({});
+
 /**
  * Rooms that should be aired: [{ area, co2, co2Id, humidity, humidityId }] with CO2 or humidity at or above the limit.
  * Outdoor rooms and outdoor sensors don't count, nor rooms with a window already open.
  */
-export function airRooms(hass) {
+export function airRooms(hass, lim = DEFAULT_LIMITS) {
   const rooms = new Map();
   const of = (area) => rooms.get(area) || rooms.set(area, { area, co2: null, co2Id: null, humidity: null, humidityId: null, open: false }).get(area);
   for (const [id, st] of Object.entries(hass.states)) {
@@ -176,16 +191,16 @@ export function airRooms(hass) {
     return !a || isOutdoorRoom({ name: a.name, floor: hass.floors?.[a.floor_id] });
   };
   return [...rooms.values()]
-    .filter((r) => !r.open && !outdoor(r.area) && ((r.co2 ?? 0) >= CO2_HIGH || (r.humidity ?? 0) >= HUMID_HIGH))
+    .filter((r) => !r.open && !outdoor(r.area) && ((r.co2 ?? 0) >= lim.co2 || (r.humidity ?? 0) >= lim.humidity))
     .map(({ open, ...r }) => r)
     .sort((a, b) => a.area.localeCompare(b.area));
 }
 
 /** "CO₂ 1,520 ppm" and/or "Humidity 74 %": only the values over the limit. */
-export function airText(hass, r) {
+export function airText(hass, r, lim = DEFAULT_LIMITS) {
   return [
-    (r.co2 ?? 0) >= CO2_HIGH ? t("air_co2", { v: formatNumber(hass, r.co2, 0) }) : null,
-    (r.humidity ?? 0) >= HUMID_HIGH ? t("air_humid", { v: formatNumber(hass, r.humidity, 0) }) : null,
+    (r.co2 ?? 0) >= lim.co2 ? t("air_co2", { v: formatNumber(hass, r.co2, 0) }) : null,
+    (r.humidity ?? 0) >= lim.humidity ? t("air_humid", { v: formatNumber(hass, r.humidity, 0) }) : null,
   ].filter(Boolean).join(" · ");
 }
 
@@ -197,14 +212,15 @@ function airPill(ctx, room) {
   const el = h("div", { class: "hp-onpill notice air on", role: "button", tabindex: "0", dataset: { key: `air:${room.area}` } },
     h("span", { class: "hp-onpill-ic" }, ic), h("div", { class: "hp-onpill-text" }, name, sub));
   let r = room;
-  const target = () => ((r.co2 ?? 0) >= CO2_HIGH ? r.co2Id : r.humidityId);
+  const lim = () => airLimits(ctx.settings?.s);
+  const target = () => ((r.co2 ?? 0) >= lim().co2 ? r.co2Id : r.humidityId);
   bindTapHold(el, { canStart: () => !ctx.editing, tap: () => ctx.openDetails(target()), hold: () => ctx.openDetails(target()) });
   el.update = (hass, next = r) => {
     r = next;
     const areaName = hass.areas?.[r.area]?.name || "";
     name.textContent = areaName || t("air_title");
-    sub.textContent = [t("air_title"), airText(hass, r)].join(" · ");
-    ic.icon = (r.co2 ?? 0) >= CO2_HIGH ? "mdi:molecule-co2" : "mdi:water-percent";
+    sub.textContent = [t("air_title"), airText(hass, r, lim())].join(" · ");
+    ic.icon = (r.co2 ?? 0) >= lim().co2 ? "mdi:molecule-co2" : "mdi:water-percent";
   };
   el.update(ctx.hass);
   return el;
@@ -440,7 +456,7 @@ export function noticesBlock(ctx) {
     // Notices of the same group that show at the same time become one pill.
     const groups = groupNotices(ctx.settings.s.notices, now);
     const wh = windowHeatOn(ctx) ? windowHeatRooms(hass) : [];
-    const air = airOn(ctx) ? airRooms(hass) : [];
+    const air = airOn(ctx) ? airRooms(hass, airLimits(ctx.settings.s)) : [];
     const secIds = ctx.securityItems?.() || null;
     const hz = hazardOn(ctx) ? hazardAlarms(hass, secIds) : [];
     const hzb = hazardOn(ctx) ? hazardBatteries(hass, ctx.settings.s.maintIgnore || [], secIds, devIdx(ctx)) : [];
@@ -537,6 +553,18 @@ export function noticesSection(ctx, S, draw, state, { section, row }) {
 
   const airIsOn = S.s.airHint !== false;
   const air = row(t("air_setting"), toggleSwitch(airIsOn, () => { S.update((x) => { x.airHint = !airIsOn; }); draw(); }), t("air_setting_hint"));
+  // Own limits for the heads-up and the warning colours of the room header (#111).
+  const lims = airLimits(S.s);
+  const limRow = (k, label, unit) => {
+    const [, step, min, max] = AIR_LIMITS[k];
+    const set = (v) => { S.update((x) => { const a = { ...(x.airLimits || {}) }; a[k] = Math.max(min, Math.min(max, v)); x.airLimits = a; }); draw(); };
+    const minus = h("button", { class: "hp-round small", "aria-label": "−" }, icon("mdi:minus"));
+    const plus = h("button", { class: "hp-round small", "aria-label": "+" }, icon("mdi:plus"));
+    minus.addEventListener("click", () => set(lims[k] - step));
+    plus.addEventListener("click", () => set(lims[k] + step));
+    return row(label, h("div", { class: "hp-notice-ctl" }, minus, h("b", { class: "hp-air-lim" }, `${lims[k]} ${unit}`), plus));
+  };
+  const airLims = airIsOn ? h("div", { class: "hp-air-lims" }, limRow("co2", t("air_lim_co2"), "ppm"), limRow("humidity", t("air_lim_humidity"), "%"), limRow("pm25", t("air_lim_pm25"), "µg/m³")) : null;
 
   const hzIsOn = S.s.hazardHint !== false;
   const hz = row(t("hz_setting"), toggleSwitch(hzIsOn, () => { S.update((x) => { x.hazardHint = !hzIsOn; }); draw(); }), t("hz_setting_hint"));
@@ -545,6 +573,6 @@ export function noticesSection(ctx, S, draw, state, { section, row }) {
   const hnIsOn = S.s.haNotes === true;
   const hn = row(t("ha_notes_setting"), toggleSwitch(hnIsOn, () => { S.update((x) => { x.haNotes = !hnIsOn; }); draw(); }), t("ha_notes_hint"));
 
-  return section(t("notices"), h("p", { class: "hp-muted small" }, t("notices_hint")), hz, wh, air, hn,
+  return section(t("notices"), h("p", { class: "hp-muted small" }, t("notices_hint")), hz, wh, air, airLims, hn,
     ...(rows.length ? rows : [h("div", { class: "hp-muted small" }, t("notices_none"))]), search, results);
 }

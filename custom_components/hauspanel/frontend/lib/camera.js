@@ -4,6 +4,7 @@ import { openSheet } from "./dialogs.js";
 import { openMoreInfo } from "./domains.js";
 import { t } from "./i18n.js";
 import { twoTap } from "./popkit.js";
+import { attachZoom } from "./zoom.js";
 
 const SNAPSHOT_EVERY = 10000;
 
@@ -440,7 +441,10 @@ export function openCamera(ctx, entityId) {
   let current = entityId;
   const areaName = (id) => ctx.model.areaById.get(ctx.model.areaOf[id])?.name;
 
-  const view = h("div", { class: "hp-cam-view" });
+  // Zoom (#134): the picture sits in its own layer that moves and scales, the frame stays put.
+  const zin = h("div", { class: "hp-zoom-in" });
+  const view = h("div", { class: "hp-cam-view" }, zin);
+  const zoom = attachZoom(view, zin);
   const full = h("button", { class: "hp-round ghost", "aria-label": t("fullscreen"), title: t("fullscreen") }, icon("mdi:fullscreen"));
   const sheet = openSheet(ctx, { title: "", subtitle: "", cls: "camera", actions: full });
   full.addEventListener("click", () => {
@@ -469,13 +473,14 @@ export function openCamera(ctx, entityId) {
     const sub = areaName(id);
     if (sub) sheet.head.querySelector(".hp-sheet-titles").append(h("div", { class: "hp-sheet-sub" }, sub));
     clearInterval(snapTimer);
-    view.replaceChildren(h("div", { class: "hp-cam-loading" }, icon("mdi:cctv"), t("loading")));
+    zoom.reset();
+    zin.replaceChildren(h("div", { class: "hp-cam-loading" }, icon("mdi:cctv"), t("loading")));
     // A still picture right away, the live stream on top as soon as it runs.
     const still = h("img", { class: "hp-cam-still", alt: "" });
     const url = snapshotUrl(st);
     if (url) still.src = url;
     still.onload = () => view.querySelector(".hp-cam-loading")?.remove();
-    view.append(still);
+    zin.append(still);
     snapTimer = setInterval(() => {
       const u = snapshotUrl(ctx.hass.states[current]);
       if (u && u !== still.src) still.src = u;
@@ -485,9 +490,9 @@ export function openCamera(ctx, entityId) {
     player = null;
     if (st && st.state !== "unavailable") {
       player = liveVideo(ctx, id, { controls: true });
-      view.append(player);
+      zin.append(player);
     } else if (st?.state === "unavailable") {
-      view.append(h("div", { class: "hp-cam-loading" }, icon("mdi:cctv-off"), t("unavailable")));
+      zin.append(h("div", { class: "hp-cam-loading" }, icon("mdi:cctv-off"), t("unavailable")));
     }
     picks.querySelectorAll(".hp-chip").forEach((b) => b.classList.toggle("active", b.dataset.id === id));
     stage.querySelector(".hp-cam-pad")?.remove();
@@ -514,7 +519,8 @@ export function openCamera(ctx, entityId) {
     clearInterval(snapTimer);
     player?.stop();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    view.replaceChildren();
+    zoom.reset();
+    zin.replaceChildren();
     close();
   });
   show(entityId);
@@ -526,7 +532,9 @@ export function openCameraFull(ctx, entityId, list = [entityId], { title: headin
   const cams = list.includes(entityId) ? list : [entityId, ...list];
   let idx = cams.indexOf(entityId);
   const areaName = (id) => ctx.model.areaById.get(ctx.model.areaOf[id])?.name;
-  const stage = h("div", { class: "hp-camfull-stage" });
+  const zin = h("div", { class: "hp-zoom-in" });
+  const stage = h("div", { class: "hp-camfull-stage" }, zin);
+  const zoom = attachZoom(stage, zin);
   const title = h("div", { class: "hp-camfull-name" });
   const closeBtn = h("button", { class: "hp-round", "aria-label": t("cam_close"), title: t("cam_close") }, icon("mdi:close"));
   const prev = h("button", { class: "hp-round hp-camfull-nav prev", "aria-label": "‹" }, icon("mdi:chevron-left"));
@@ -556,7 +564,8 @@ export function openCameraFull(ctx, entityId, list = [entityId], { title: headin
     const still = h("img", { class: "hp-cam-still", alt: "" });
     const url = snapshotUrl(st);
     if (url) still.src = url;
-    stage.replaceChildren(still);
+    zoom.reset();
+    zin.replaceChildren(still);
     snapTimer = setInterval(() => {
       const u = snapshotUrl(ctx.hass.states[id]);
       if (u && u !== still.src) still.src = u;
@@ -565,7 +574,7 @@ export function openCameraFull(ctx, entityId, list = [entityId], { title: headin
       const p = liveVideo(ctx, id, { muted: !sound });
       player = p;
       p.onPlay = () => api.onPlay?.();
-      stage.append(p);
+      zin.append(p);
       // HA's player puts its picture at the top; centre it like the still underneath.
       let tries = 0;
       const fit = setInterval(() => {
@@ -593,6 +602,7 @@ export function openCameraFull(ctx, entityId, list = [entityId], { title: headin
       clearInterval(snapTimer);
       clearTimeout(idle);
       clearTimeout(api._limit);
+      zoom.reset();
       player?.stop();
       ctx.sheets.delete(api);
       document.removeEventListener("keydown", onKey, true);
@@ -618,6 +628,8 @@ export function openCameraFull(ctx, entityId, list = [entityId], { title: headin
     if (sx === null || e.target.closest(".hp-camfull-actions")) return;
     const dx = e.clientX - sx;
     sx = null;
+    // Zoomed in, a finger moves the picture; a pinch is no swipe either (#134).
+    if (zoom.scale() > 1 || zoom.pinched()) return;
     if (Math.abs(dx) > 60 && cams.length > 1) show(idx + (dx < 0 ? 1 : -1));
   });
   document.addEventListener("keydown", onKey, true);

@@ -234,6 +234,45 @@ function sinceText(hass, when) {
 }
 
 /** Opens the popup for a person. `color` is the avatar colour the header uses when there is no picture. */
+// ---- travel time home (#126): a Waze or Google travel time sensor picked for a person
+
+/** The integrations whose sensors say how long a drive takes (homeassistant/components/<platform>/sensor.py). */
+export const TRAVEL_PLATFORMS = ["waze_travel_time", "google_travel_time"];
+
+/** Every travel time sensor, by its integration in the registry, never by its name. */
+export const travelSensors = (hass) => Object.values(hass.entities || {})
+  .filter((e) => TRAVEL_PLATFORMS.includes(e.platform) && e.entity_id.startsWith("sensor.") && hass.states?.[e.entity_id])
+  .map((e) => e.entity_id).sort();
+
+/** A duration state in minutes: Waze counts minutes, Google seconds (both device_class duration). */
+export function durationMinutes(state, unit) {
+  const v = Number(state);
+  if (state == null || state === "" || !Number.isFinite(v)) return null;
+  const k = { s: 1 / 60, min: 1, h: 60, d: 1440 }[unit || "min"];
+  return k ? v * k : null;
+}
+
+/**
+ * The way home for a person: { id, minutes } while they are away and their picked sensor has a value, else null.
+ * Only a sensor of a travel time integration counts, whatever is stored.
+ */
+export function travelTime(hass, personId, picks) {
+  const id = picks?.[personId];
+  if (!id || !travelSensors(hass).includes(id)) return null;
+  const ps = hass.states?.[personId]?.state;
+  if (!ps || ps === "home" || ps === "unavailable" || ps === "unknown") return null;
+  const st = hass.states[id];
+  const minutes = durationMinutes(st?.state, st?.attributes?.unit_of_measurement);
+  return minutes == null ? null : { id, minutes };
+}
+
+/** "23 min", "1 h 5 min". */
+export function travelText(minutes) {
+  const m = Math.round(minutes);
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`;
+}
+
 export function openPerson(ctx, personId, color = "#f3b37a") {
   let reg = {};
   const name = ctx.hass.states[personId]?.attributes?.friendly_name || personId;
@@ -261,7 +300,8 @@ export function openPerson(ctx, personId, color = "#f3b37a") {
   const sSteps = stat("mdi:shoe-print", t("pe_steps"));
   const sRing = stat("mdi:bell-ring-outline", t("pe_ringer"));
   const sAct = stat("mdi:walk", t("pe_activity"));
-  const stats = h("div", { class: "hp-app-stats hp-pr-stats hp-pe-stats" }, sBatt, sDist, sWifi, sSteps, sRing, sAct);
+  const sWay = stat("mdi:car-clock", t("pe_way_home"));
+  const stats = h("div", { class: "hp-app-stats hp-pr-stats hp-pe-stats" }, sWay, sBatt, sDist, sWifi, sSteps, sRing, sAct);
   const upd = h("div", { class: "hp-pe-upd" });
   const onMap = btn("mdi:map-outline", t("pe_on_map"));
   // With the map behind the card switched on, the big map in HausPanel; otherwise Home Assistant's dialog (#75).
@@ -371,6 +411,10 @@ export function openPerson(ctx, personId, color = "#f3b37a") {
       sAct.set(t(`pe_a_${info.activity}`));
       sAct.querySelector("ha-icon").setAttribute("icon", ACTIVITY_ICON[info.activity]);
     }
+    // How long the way home takes, only while away (#126).
+    const way = travelTime(hs, personId, ctx.settings?.s?.personTravel);
+    sWay.hidden = !way;
+    if (way) sWay.set(travelText(way.minutes));
     stats.hidden = [...stats.children].every((c) => c.hidden);
     upd.replaceChildren(...(info.tracker && info.updated ? [icon("mdi:clock-outline"), h("span", {}, t("pe_data_from", { device: info.deviceName || hs.states[info.tracker]?.attributes?.friendly_name || info.tracker, when: ago(hs, new Date(info.updated)) }))] : []));
     more.hidden = !info.tracker;

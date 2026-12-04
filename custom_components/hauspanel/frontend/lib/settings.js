@@ -1,7 +1,7 @@
 // Settings sheet: changes show live on the dashboard behind it.
 import { h, icon, toggleSwitch, domainOf, entityName } from "./util.js";
 import { openSheet, confirmDialog, addDialog } from "./dialogs.js";
-import { LAYOUTS, CAT_DEFAULTS } from "./layouts.js";
+import { LAYOUTS, CAT_DEFAULTS, ONNOW_MAX } from "./layouts.js";
 import { SIDE_DEFAULTS, AGENDA_MAX, AGENDA_DAYS, sideCameras } from "./sidepanel.js";
 import { CAMS_PER_PAGE } from "./securitypanel.js";
 import { candidateEntities, hideMatcher, labelsOf } from "./model.js";
@@ -17,7 +17,7 @@ import { noticesSection } from "./notices.js";
 import { setPref } from "./userprefs.js";
 import { takeSettings } from "./store.js";
 import { WASTE_MARKS } from "./waste.js";
-import { powerSensors, gridRate, solarName } from "./energy.js";
+import { powerSensors, gridRate, solarName, gridMeters } from "./energy.js";
 import { batteryKey, batteryName, socSensors, deviceSoc } from "./battery.js";
 import { meterSensors, deviceName, houseAppliances } from "./usage.js";
 import { doorbells, bellCameras, openers, bellEnabled, bellCamera, bellOpener, ringNow } from "./doorbell.js";
@@ -37,6 +37,7 @@ import { tempSensors } from "./weather.js";
 import { CAL_COLORS, haCalColor, TODAY_MAX } from "./agenda.js";
 import { RULE_FEATURES, allRules, panelRules, ruleOff, tidyRules, userRules, withUserRules } from "./rules.js";
 import { entityIcon, stateText } from "./domains.js";
+import { travelSensors } from "./person.js";
 
 /** Soft surface of lit cards. */
 export const CARD_COLORS = {
@@ -109,6 +110,9 @@ function foldRows(rows, key) {
 /** How many of a pick list are switched on: "4 of 6 on" (#109). */
 export const pickedText = (on, total) => t("picked_n_of_m", { n: on, m: total });
 
+/** How many of a hiding list hide something: "2 of 40 hidden" (#109). */
+export const hiddenText = (n, total) => t("hidden_n_of_m", { n, m: total });
+
 /**
  * The order of a pick list: what was picked goes on top, and each part keeps its own order. `was` is
  * a yes/no per row, taken when the list is first drawn and then frozen, so a row switched off does
@@ -137,16 +141,19 @@ export function resetFolds() {
  *
  * A row that is not picked carries the class "off" — that is how all of these lists already mark it.
  */
-function fold(list, key, label) {
+function fold(list, key, label, { isOn = (r) => !r.classList.contains("off"), summary = pickedText, reorder = true } = {}) {
   const rows = [...list.children];
-  const on = rows.filter((r) => !r.classList.contains("off"));
-  if (!frozenTop.has(key)) frozenTop.set(key, rows.map((r) => !r.classList.contains("off")));
-  const ordered = pickedFirst(rows, frozenTop.get(key));
-  if (ordered.length === rows.length) list.replaceChildren(...ordered);
+  const on = rows.filter(isOn);
+  // A list that keeps its own order (the hiding lists put what hides something on top already) is left as it is.
+  if (reorder) {
+    if (!frozenTop.has(key)) frozenTop.set(key, rows.map(isOn));
+    const ordered = pickedFirst(rows, frozenTop.get(key));
+    if (ordered.length === rows.length) list.replaceChildren(...ordered);
+  }
   if (rows.length < FOLD_AT || unfolded.has(key)) return list;
   const box = h("div", {});
   const head = h("div", { class: "hp-set-row hp-fold-head", role: "button", tabindex: "0" },
-    h("div", { class: "hp-set-label" }, h("span", {}, label || t("show_all")), h("small", {}, pickedText(on.length, rows.length))),
+    h("div", { class: "hp-set-label" }, h("span", {}, label || t("show_all")), h("small", {}, summary(on.length, rows.length))),
     icon("mdi:chevron-right"));
   const open = () => { unfolded.add(key); box.replaceChildren(list); };
   head.addEventListener("click", open);
@@ -772,6 +779,26 @@ export function openSettings(ctx) {
       }));
       return h("div", { class: "hp-set-sub-block" }, h("p", { class: "hp-muted small" }, t("persons_pick_hint")), fold(list, "persons", t("header_persons")));
     };
+    // Travel time home (#126): a Waze or Google travel time sensor per person, picked by hand.
+    const travelPick = () => {
+      const sensors = travelSensors(ctx.hass);
+      if (!sensors.length) return null;
+      const people = Object.keys(ctx.hass.states).filter((id) => id.startsWith("person.") && !ctx.hass.entities?.[id]?.hidden).sort();
+      if (!people.length) return null;
+      const nameOf = (id) => ctx.hass.states[id]?.attributes.friendly_name || id;
+      return h("div", { class: "hp-set-sub-block" }, h("p", { class: "hp-muted small" }, t("pe_travel_hint")), ...people.map((p) => {
+        const sel = h("select", { class: "hp-select" }, h("option", { value: "" }, t("pe_travel_none")), ...sensors.map((id) => h("option", { value: id }, nameOf(id))));
+        sel.value = s.personTravel?.[p] || "";
+        sel.addEventListener("change", () => S.update((x) => {
+          const m = { ...(x.personTravel || {}) };
+          if (sel.value) m[p] = sel.value; else delete m[p];
+          x.personTravel = Object.keys(m).length ? m : null;
+        }));
+        const r = row(`${t("pe_way_home")} · ${nameOf(p)}`, sel);
+        r.classList.add("stack");
+        return r;
+      }));
+    };
     // Header and Home
     // The iPhone header has no calendar buttons; the security screen has no Home page.
     const headerSection = section(t("header"),
@@ -781,8 +808,16 @@ export function openSettings(ctx) {
       // Which people (#63): all by default; a choice here leaves Home Assistant alone.
       s.header.persons !== false ? personPick() : null,
       ruled(row(t("pe_map"), tog(["personMap"], !!s.personMap), t("pe_map_hint")), "personMap"),
+      travelPick(),
       kind === "main" ? row(t("show_agenda"), tog(["header", "agenda"], s.header.agenda)) : null,
       kind !== "security" ? row(t("today_card"), tog(["todayCard"], s.todayCard), t("today_card_hint")) : null,
+      // How many entries "On now" shows (#129).
+      kind !== "security" ? row(t("on_now_count"), h("div", { class: "hp-seg" }, ONNOW_MAX.map((v) => {
+        const cur = ONNOW_MAX.includes(s.onNowMax) ? s.onNowMax : "auto";
+        const b = h("button", { class: cur === v ? "active" : "" }, v === "auto" ? t("automatic") : v === "all" ? t("today_all") : String(v));
+        b.addEventListener("click", () => { S.update((x) => { x.onNowMax = v === "auto" ? null : v; }); ctx.rerender?.(); draw(); });
+        return b;
+      }))) : null,
       // How many events and to-dos the card lists (#65).
       kind !== "security" && s.todayCard ? row(t("side_agenda_count"), h("div", { class: "hp-seg" }, TODAY_MAX.map((v) => {
         const cur = TODAY_MAX.includes(Number(s.todayMax)) ? Number(s.todayMax) : 3;
@@ -793,14 +828,9 @@ export function openSettings(ctx) {
     if (kind === "security") add("home", headerSection);
     if (kind !== "security") {
       const cats = { ...CAT_DEFAULTS, ...(s.cats || {}) };
-      const chipsSection = section(t("cat_chips"), h("p", { class: "hp-muted small" }, t("cat_chips_hint")),
-        ...[["light", "mdi:lightbulb-outline", t("cat_light")], ["climate", "mdi:thermometer", t("climate")], ["shades", "mdi:blinds-horizontal", t("shades")], ["security", "mdi:shield-outline", t("security")],
-          ["energy", "mdi:lightning-bolt-outline", t("energy")], ["today", "mdi:calendar-blank-outline", t("cat_today")], ["waste", "mdi:delete-variant", t("waste")], ["parcels", "mdi:package-variant-closed", t("parcels")], ...(houseAppliances(ctx.hass).length ? [["appliances", "mdi:washing-machine", t("appliances")]] : []), ["maint", "mdi:wrench-outline", t("maintenance")], ["leave", "mdi:home-export-outline", t("leave_chip")],
-          ...(fuelStations(ctx.hass).length ? [["fuel", "mdi:gas-station", t("fuel")]] : []) ].map(([k, ic, label]) =>
-          ruled(row(h("span", {}, icon(ic), " ", label), toggleSwitch(cats[k], () => {
-            S.update((x) => { x.cats = { ...cats, [k]: !cats[k] }; });
-            draw();
-          })), k)),
+      // Each chip's own options sit right under its switch, indented, while the chip is on (#108).
+      const chipOpts = {
+        waste: () => [
         // Whether the chip waits for a pickup or stays on Home all the time (#108).
         cats.waste ? ruled(row(t("waste_show"), h("div", { class: "hp-seg" }, [false, true].map((v) => {
           const on = (s.wasteAlways === true) === v;
@@ -823,21 +853,14 @@ export function openSettings(ctx) {
           b.addEventListener("click", () => { S.update((x) => { x.wasteMark = v === "off" ? null : v; }); ctx.rerender?.(); draw(); });
           return b;
         })), t("waste_mark_hint")), "wasteMark") : null,
-        // Modes: the chip only shows once switches or helpers are picked, so the picker sits right here.
-        (() => {
-          const picked = modeIds(s);
-          const pick = h("button", { class: "hp-btn ghost" }, icon("mdi:playlist-edit"), t("modes_pick"));
-          pick.addEventListener("click", () => openModesEdit(ctx, draw));
-          return row(h("span", {}, icon("mdi:toggle-switch-variant"), " ", t("modes")),
-            h("div", { class: "hp-notice-ctl" }, pick, toggleSwitch(cats.modes, () => {
-              S.update((x) => { x.cats = { ...cats, modes: !cats.modes }; });
-              draw();
-            })), picked.length ? t("n_devices", { n: picked.length }) : t("modes_empty"));
-        })(),
+        ],
+        parcels: () => [
         // Parcels: "Only mine" is a choice of each person, and only there when a parcel says whom it belongs to.
         cats.parcels && parcelsHaveOwners(ctx.hass) ? h("div", { class: "hp-set-row" }, h("div", { class: "hp-set-label" },
           h("span", {}, icon("mdi:package-variant-closed"), " ", t("parcels_mine"), " ", h("span", { class: "hp-set-own" }, t("only_you"))), h("small", {}, t("parcels_mine_hint"))),
-          toggleSwitch(!!ctx.prefs?.parcelsMine, () => { setPref(ctx, "parcelsMine", !ctx.prefs?.parcelsMine); draw(); ctx.rerender?.(); })) : null,
+          toggleSwitch(!!ctx.prefs?.parcelsMine, () => { setPref(ctx, "parcelsMine", !ctx.prefs?.parcelsMine); draw(); ctx.rerender?.(); })) : null
+        ],
+        fuel: () => [
         // Fuel: which fuel the chip shows, and which stations count (all unless picked).
         cats.fuel && fuelStations(ctx.hass).length ? (() => {
           const fp = fuelPrefs(s);
@@ -868,13 +891,39 @@ export function openSettings(ctx) {
               })));
           }));
           return h("div", {}, row(t("fuel_kind"), kinds), h("div", { class: "hp-set-sub" }, t("fuel_stations")), fold(list, "fuel", t("fuel_stations")));
-        })() : null,
+        })() : null
+        ],
+        energy: () => [
         // What the energy chip shows: the grid, or the whole house (grid, solar and battery together).
         cats.energy ? row(t("energy_chip_shows"), h("div", { class: "hp-seg" }, [["grid", t("grid")], ["house", t("ef_house")]].map(([v, label]) => {
           const b = h("button", { class: (s.energyChip === "house" ? "house" : "grid") === v ? "active" : "" }, label);
           b.addEventListener("click", () => { S.update((x) => { x.energyChip = v; }); draw(); });
           return b;
-        })), t("energy_chip_hint")) : null);
+        })), t("energy_chip_hint")) : null
+        ],
+      };
+      const chipsSection = section(t("cat_chips"), h("p", { class: "hp-muted small" }, t("cat_chips_hint")),
+        ...[["light", "mdi:lightbulb-outline", t("cat_light")], ["climate", "mdi:thermometer", t("climate")], ["shades", "mdi:blinds-horizontal", t("shades")], ["security", "mdi:shield-outline", t("security")],
+          ["energy", "mdi:lightning-bolt-outline", t("energy")], ["today", "mdi:calendar-blank-outline", t("cat_today")], ["waste", "mdi:delete-variant", t("waste")], ["parcels", "mdi:package-variant-closed", t("parcels")], ...(houseAppliances(ctx.hass).length ? [["appliances", "mdi:washing-machine", t("appliances")]] : []), ["maint", "mdi:wrench-outline", t("maintenance")], ["leave", "mdi:home-export-outline", t("leave_chip")],
+          ...(fuelStations(ctx.hass).length ? [["fuel", "mdi:gas-station", t("fuel")]] : []) ].map(([k, ic, label]) =>
+          [ruled(row(h("span", {}, icon(ic), " ", label), toggleSwitch(cats[k], () => {
+            S.update((x) => { x.cats = { ...cats, [k]: !cats[k] }; });
+            draw();
+          })), k), (() => {
+            const o = cats[k] && chipOpts[k] ? chipOpts[k]().filter(Boolean) : [];
+            return o.length ? h("div", { class: "hp-chip-opts" }, ...o) : null;
+          })()]).flat(),
+        // Modes: the chip only shows once switches or helpers are picked, so the picker sits right here.
+        (() => {
+          const picked = modeIds(s);
+          const pick = h("button", { class: "hp-btn ghost" }, icon("mdi:playlist-edit"), t("modes_pick"));
+          pick.addEventListener("click", () => openModesEdit(ctx, draw));
+          return row(h("span", {}, icon("mdi:toggle-switch-variant"), " ", t("modes")),
+            h("div", { class: "hp-notice-ctl" }, pick, toggleSwitch(cats.modes, () => {
+              S.update((x) => { x.cats = { ...cats, modes: !cats.modes }; });
+              draw();
+            })), picked.length ? t("n_devices", { n: picked.length }) : t("modes_empty"));
+        })());
       // Christmas: one switch for the whole house; when on, which devices belong to it and a look at the popup.
       const xmOn = xmasEnabled(s);
       const xmBtns = (list) => h("div", { class: "hp-seg hp-xm-setbtns" }, ...list.map(([k, fn]) => {
@@ -1016,6 +1065,11 @@ export function openSettings(ctx) {
         const stack = (el) => { el.classList.add("stack"); return el; };
         const rows = [];
         if (grid) rows.push(stack(row(t("set_energy_grid"), picker(pick.grid, gridRate(grid), (v) => setPick((p) => { p.grid = v; })))));
+        // Several grid meters, like the three phases of a Shelly 3EM (#135): show them as one on the energy page.
+        if (gridMeters(raw).length > 1) {
+          const merge = !!s.gridMerge;
+          rows.push(row(t("grid_merge"), toggleSwitch(merge, () => { S.update((x) => { x.gridMerge = !merge; }); draw(); }), t("grid_merge_hint")));
+        }
         // One picker per solar source, so a house with two inverters can name both.
         suns.forEach((sun, i) => {
           const label = suns.length > 1
@@ -1136,7 +1190,10 @@ export function openSettings(ctx) {
       const box = h("div", {});
       for (const id of ids) {
         const on = sel.includes(id);
-        box.append(row(ctx.hass.states[id]?.attributes.friendly_name || id, toggleSwitch(on, () => {
+        // A calendar's row and its colours are one entry, so the fold counts and sorts them together (#109).
+        const item = h("div", { class: on ? "" : "off" });
+        box.append(item);
+        item.append(row(ctx.hass.states[id]?.attributes.friendly_name || id, toggleSwitch(on, () => {
           S.update((x) => {
             const cur = new Set(x[key] ?? ids);
             if (cur.has(id)) cur.delete(id);
@@ -1146,10 +1203,10 @@ export function openSettings(ctx) {
           ctx.agenda.refresh();
           draw();
         })));
-        if (key === "calendars" && on) box.append(calColorPick(id));
+        if (key === "calendars" && on) item.append(calColorPick(id));
       }
       if (!ids.length) box.append(h("div", { class: "hp-muted small" }, t("none_found")));
-      return box;
+      return fold(box, key, t(key === "calendars" ? "calendars" : "reminder_lists"));
     };
     const wsel = h("select", { class: "hp-select" },
       h("option", { value: "" }, ctx.model.weather.length ? t("automatic") : t("open_meteo")),
@@ -1557,13 +1614,17 @@ function hidePane(ctx, S, draw, state) {
   const domRows = domains.map((d) => {
     const n = count((id) => id.startsWith(d + "."));
     const name = domainName(hass, d);
-    return row(nameCount[name] > 1 ? `${name} (${d})` : name, toggleSwitch(hide.domains.includes(d), () => change(toggleIn("domains", d))), nEntities(n));
+    const r = row(nameCount[name] > 1 ? `${name} (${d})` : name, toggleSwitch(hide.domains.includes(d), () => change(toggleIn("domains", d))), nEntities(n));
+    if (hide.domains.includes(d)) r.dataset.hid = "1";
+    return r;
   });
   // Kinds and integrations that hide something stay on top, so they are never folded away. Which
   // ones is taken when the settings open: a row switched on stays where it is under the finger.
   state.topDom ||= new Set(hide.domains);
   state.topPlat ||= new Set(hide.platforms);
-  domBox.append(...foldRows(onTop(domRows, domains, state.topDom), "domains"));
+  // Folded like the other long lists, with how many hide something (#109).
+  const hidFold = { isOn: (r) => r.dataset.hid === "1", summary: hiddenText, reorder: false };
+  domBox.append(fold(h("div", {}, ...onTop(domRows, domains, state.topDom)), "hide-domains", t("device_types"), hidFold));
 
   // Integrations
   const plats = {};
@@ -1581,8 +1642,12 @@ function hidePane(ctx, S, draw, state) {
   }
   const platBox = h("div", {});
   const platList = Object.entries(plats).sort((a, b) => platformName(state, a[0]).localeCompare(platformName(state, b[0])));
-  const platRows = platList.map(([p, n]) => row(platformName(state, p), toggleSwitch(hide.platforms.includes(p), () => change(toggleIn("platforms", p))), nEntities(n)));
-  platBox.append(...foldRows(onTop(platRows, platList.map(([p]) => p), state.topPlat), "platforms"));
+  const platRows = platList.map(([p, n]) => {
+    const r = row(platformName(state, p), toggleSwitch(hide.platforms.includes(p), () => change(toggleIn("platforms", p))), nEntities(n));
+    if (hide.platforms.includes(p)) r.dataset.hid = "1";
+    return r;
+  });
+  platBox.append(fold(h("div", {}, ...onTop(platRows, platList.map(([p]) => p), state.topPlat)), "hide-platforms", t("integrations"), hidFold));
 
   // Text rules
   const patBox = h("div", {});
@@ -1670,8 +1735,13 @@ function hidePane(ctx, S, draw, state) {
     }));
     const r = row(h("span", {}, icon(l?.icon || "mdi:label-outline"), " ", l?.name || id), seg, nEntities(n));
     r.classList.add("stack");
+    if (cur !== "off") r.dataset.hid = "1";
     labelBox.append(r);
   }
+  // Labels that hide something on top, frozen while the settings are open like the kinds above.
+  state.topLabel ||= new Set(Object.keys(hide.labels || {}));
+  const labelFolded = fold(h("div", {}, ...onTop([...labelBox.children], labelList.map(([id]) => id), state.topLabel)), "hide-labels", t("labels"), hidFold);
+  labelBox.replaceChildren(labelFolded);
   return [
     h("p", { class: "hp-muted small" }, t("hiding_intro", { n: hiddenCount, m: all.length })),
     section(t("single_entities"), h("p", { class: "hp-muted small" }, t("single_entities_hint")), search, results),

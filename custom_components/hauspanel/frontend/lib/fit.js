@@ -13,8 +13,14 @@ const spanOf = (...vals) => {
   return 1;
 };
 
-/** Rows needed for these items with c columns (grid-auto-flow: dense). */
-function rowsFor(items, c) {
+/**
+ * Rows needed for these items with c columns. Without separators the grid fills gaps (grid-auto-flow: dense);
+ * with one, tiles stay below their separator (#132), so placing only goes forward from the last item.
+ */
+export function rowsFor(items, c) {
+  const sparse = items.some((it) => it.full);
+  let curR = 0;
+  let curC = 0;
   const rows = [];
   const free = (r, col, w, hgt) => {
     for (let y = r; y < r + hgt; y++) for (let x = col; x < col + w; x++) if (rows[y]?.[x]) return false;
@@ -23,14 +29,16 @@ function rowsFor(items, c) {
   for (const it of items) {
     const w = it.full ? c : Math.min(it.w, c);
     let placed = false;
-    for (let r = 0; !placed; r++) {
-      for (let col = 0; col + w <= c; col++) {
+    for (let r = sparse ? curR : 0; !placed; r++) {
+      for (let col = sparse && r === curR ? curC : 0; col + w <= c; col++) {
         if (!free(r, col, w, it.h)) continue;
         for (let y = r; y < r + it.h; y++) {
           rows[y] = rows[y] || [];
           for (let x = col; x < col + w; x++) rows[y][x] = true;
         }
         placed = true;
+        curR = r;
+        curC = col + w;
         break;
       }
     }

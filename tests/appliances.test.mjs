@@ -544,3 +544,52 @@ test("A152: a machine waiting to be emptied is named before one that merely runs
   // A machine waiting for a delayed start is neither: it says nothing yet.
   assert.equal(applianceChip([m("Washer", "later")]).show, false);
 });
+
+// #43, HA 2026.12: homekit_controller splits the strip into one device per outlet (service-id identifiers),
+// the meters stay on the strip (accessory-id). A second accessory behind the same bridge must not be pulled in.
+function splitStripHouse() {
+  const acc = ["homekit_controller:accessory-id", "AA:BB:aid:5"];
+  const out = (n) => ({ id: `out${n}`, area_id: "office", name: `Outlet ${n}`, identifiers: [["homekit_controller:service-id", `AA:BB:aid:5:iid:${10 + n}`]], config_entries: ["hk"] });
+  return fakeHass({
+    devices: {
+      prn: { id: "prn", area_id: "office", name: "P1S", manufacturer: "Bambu Lab", model: "P1S" },
+      strip: { id: "strip", area_id: "office", name: "3D printer power strip", manufacturer: "Eve Systems", model: "Eve Energy Strip", identifiers: [acc], config_entries: ["hk"] },
+      out1: out(1), out2: out(2), out3: out(3),
+      lamp: { id: "lamp", name: "Other accessory", identifiers: [["homekit_controller:service-id", "AA:BB:aid:9:iid:11"]], config_entries: ["hk"] },
+    },
+    entities: {
+      "sensor.p1s_print_status": { device_id: "prn", platform: "bambu_lab" },
+      "switch.out_1": { device_id: "out1", name: "3D printer" },
+      "switch.out_2": { device_id: "out2", name: "Dryer" },
+      "switch.out_3": { device_id: "out3", name: "Free" },
+      "switch.lamp": { device_id: "lamp", name: "3D printer lamp" },
+      "sensor.strip_power": { device_id: "strip" },
+      "sensor.strip_energy": { device_id: "strip" },
+    },
+    states: {
+      "sensor.p1s_print_status": "idle",
+      "switch.out_1": "off", "switch.out_2": "on", "switch.out_3": "off", "switch.lamp": "on",
+      "sensor.strip_power": { state: "12", attributes: { device_class: "power" } },
+      "sensor.strip_energy": { state: "3.2", attributes: { device_class: "energy" } },
+    },
+  });
+}
+
+test("HA 2026.12 split strip: the printer's outlet folds in with the strip's meters, nothing from another accessory", async () => {
+  const { hkOutlets, hkStrip } = await import(LIB + "usage.js");
+  const hass = splitStripHouse();
+  assert.deepEqual(hkOutlets(hass, "strip").sort(), ["out1", "out2", "out3"]);
+  assert.equal(hkStrip(hass, "out2"), "strip");
+  assert.equal(hkStrip(hass, "lamp"), null, "another accessory has no strip here");
+  const folded = linkedPlugEntities(hass);
+  assert.deepEqual([...folded].sort(), ["sensor.strip_energy", "sensor.strip_power", "switch.out_1"]);
+  assert.equal(plugEntityFor(hass, "prn"), "switch.out_1");
+  assert.ok(!folded.has("switch.lamp"));
+});
+
+test("HA 2026.12 split strip, outlet picked by hand: the switch plus the strip's power", () => {
+  const hass = splitStripHouse();
+  const link = plugLinks(hass, { prn: "switch.out_3" }).get("prn");
+  assert.equal(link.switch, "switch.out_3");
+  assert.deepEqual([...link.sensors].sort(), ["sensor.strip_energy", "sensor.strip_power"]);
+});

@@ -119,3 +119,15 @@ test("A162: a column count chosen by hand is kept, and only the row height worke
   // No rooms, no plan.
   assert.equal(planRoomsFit([], 1200, 700, { cols: 3 }), null);
 });
+
+test("separators: tiles stay below theirs, no filling of gaps above; without one the grid fills gaps (#132)", async () => {
+  const { rowsFor } = await import(LIB + "fit.js");
+  const t = (w = 1, h = 1) => ({ w, h });
+  // Two columns: a wide card leaves a gap only when a separator follows.
+  const withSep = [t(1), { w: 1, h: 1, full: true }, t(1), t(1)];
+  assert.equal(rowsFor(withSep, 2), 3, "row 1: tile + gap, row 2: separator, row 3: two tiles");
+  // Without a separator: a 2-wide card after a single tile leaves a gap the next single tile fills (dense).
+  assert.equal(rowsFor([t(1), t(2), t(1)], 2), 2);
+  // With a separator further down, the same start may not be filled from behind it.
+  assert.equal(rowsFor([t(1), t(2), { w: 1, h: 1, full: true }, t(1)], 2), 4);
+});

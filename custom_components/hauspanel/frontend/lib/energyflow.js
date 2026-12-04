@@ -7,7 +7,7 @@ import { t } from "./i18n.js";
 import { svgEl, stat, fmt } from "./popkit.js";
 import { openSolar } from "./solar.js";
 import { wallboxes, openWallbox, wallboxLabel } from "./wallbox.js";
-import { solarSources } from "./energy.js";
+import { solarSources, gridMeters, gridToday } from "./energy.js";
 import { batterySoc, socText } from "./battery.js";
 
 
@@ -34,10 +34,12 @@ export function livePower(hass, prefs, rate) {
   return { grid: g, solar: s, battery: b, house: g == null ? null : Math.max(0, g + s + b) };
 }
 
-export function openEnergyFlow(ctx, rate) {
-  const hass = ctx.hass;
+/**
+ * The live flow picture: solar, grid and battery on the left, the house on the right, lines that run with the
+ * power. Used by the energy popup and on top of the energy page's day view (#100). Returns { stage, update, nSolar }.
+ */
+export function flowGraphic(ctx, rate) {
   const prefs = ctx.energyPrefs || {};
-  const grid = (prefs.energy_sources || []).find((x) => x.type === "grid");
   const suns = solarSources(prefs);
   const hasSun = suns.some((x) => x.rate);
   const battRates = batteryRates(prefs);
@@ -55,10 +57,6 @@ export function openEnergyFlow(ctx, rate) {
     const [x2, y2] = NODES[b];
     return `M${x1 + 26} ${y1} C${(x1 + x2) / 2} ${y1}, ${(x1 + x2) / 2} ${y2}, ${x2 - 30} ${y2}`;
   };
-  // Older settings keep the meter and its price in flow_from.
-  const gridFrom = grid?.stat_energy_from ? grid : grid?.flow_from?.[0];
-  const priceId = gridFrom?.entity_energy_price;
-  const priceNum = gridFrom?.number_energy_price;
 
   const svg = svgEl("svg", { viewBox: `0 0 320 ${H}`, class: "hp-ef-svg" });
   const lines = {};
@@ -90,37 +88,6 @@ export function openEnergyFlow(ctx, rate) {
   const nHome = node("home", "mdi:home-lightning-bolt", t("ef_house"));
   const nBatt = battRates.length ? node("battery", "mdi:home-battery-outline", t("battery")) : null;
   const stage = h("div", { class: "hp-ef-stage", style: { aspectRatio: `320 / ${H}` } }, svg, ...[nSolar, nGrid, nBatt, nHome].filter(Boolean).map((n) => n.ic));
-
-  const sUse = stat("mdi:home-import-outline", t("ef_today_grid"));
-  const sCost = stat("mdi:currency-eur", t("ef_today_cost"));
-  const sSun = hasSun ? stat("mdi:white-balance-sunny", t("ef_today_solar")) : null;
-  const stats = h("div", { class: "hp-app-stats" }, sUse, sCost, ...(sSun ? [sSun] : []));
-
-  const devices = (prefs.device_consumption || []).map((d) => ({
-    name: d.name || deviceName(hass, d.stat_consumption),
-    power: d.stat_rate || meterSensors(hass, d.stat_consumption).power,
-  })).filter((d) => d.power);
-  const list = h("div", { class: "hp-ef-list" });
-
-  const sheet = openSheet(ctx, { title: t("energy"), cls: "appliance energyflow" });
-  const page = h("button", { class: "hp-btn ghost" }, icon("mdi:chart-bar"), h("span", {}, t("open_energy_page")));
-  page.addEventListener("click", () => { sheet.close(); ctx.goTab("energy"); });
-  // The solar node opens the solar popup; wallboxes get a button.
-  if (nSolar) {
-    nSolar.ic.style.pointerEvents = "auto";
-    nSolar.ic.style.cursor = "pointer";
-    nSolar.ic.addEventListener("click", () => openSolar(ctx));
-  }
-  const solB = hasSun ? h("button", { class: "hp-btn ghost" }, icon("mdi:solar-power-variant"), h("span", {}, t("solar"))) : null;
-  solB?.addEventListener("click", () => openSolar(ctx));
-  // With more than one wallbox each gets its own button, named after its device.
-  const wbBtns = wallboxes(hass).map((k) => {
-    const b = h("button", { class: "hp-btn ghost" }, icon("mdi:ev-station"), h("span", {}, wallboxLabel(hass, k)));
-    b.addEventListener("click", () => openWallbox(ctx, k));
-    return b;
-  });
-  sheet.body.append(stage, stats, h("div", { class: "hp-label hp-ef-label" }, t("using_now")), list, h("div", { class: "hp-sheet-actions hp-app-foot" }, ...[solB, ...wbBtns, page].filter(Boolean)));
-
   const speed = (w) => `${Math.max(0.6, Math.min(6, 6 - Math.log10(Math.max(1, Math.abs(w))) * 1.4)).toFixed(2)}s`;
   const update = (hs) => {
     const live = livePower(hs, prefs, rate);
@@ -149,6 +116,50 @@ export function openEnergyFlow(ctx, rate) {
       lines.solar.style.animationDuration = speed(s);
     }
     stage.classList.toggle("exporting", g < -5);
+  };
+  if (nSolar) {
+    nSolar.ic.style.pointerEvents = "auto";
+    nSolar.ic.style.cursor = "pointer";
+  }
+  update(ctx.hass);
+  return { stage, update, nSolar, hasSun };
+}
+
+export function openEnergyFlow(ctx, rate) {
+  const hass = ctx.hass;
+  const prefs = ctx.energyPrefs || {};
+  const suns = solarSources(prefs);
+  const flow = flowGraphic(ctx, rate);
+  const { stage, nSolar, hasSun } = flow;
+
+  const sUse = stat("mdi:home-import-outline", t("ef_today_grid"));
+  const sCost = stat("mdi:currency-eur", t("ef_today_cost"));
+  const sSun = hasSun ? stat("mdi:white-balance-sunny", t("ef_today_solar")) : null;
+  const stats = h("div", { class: "hp-app-stats" }, sUse, sCost, ...(sSun ? [sSun] : []));
+
+  const devices = (prefs.device_consumption || []).map((d) => ({
+    name: d.name || deviceName(hass, d.stat_consumption),
+    power: d.stat_rate || meterSensors(hass, d.stat_consumption).power,
+  })).filter((d) => d.power);
+  const list = h("div", { class: "hp-ef-list" });
+
+  const sheet = openSheet(ctx, { title: t("energy"), cls: "appliance energyflow" });
+  const page = h("button", { class: "hp-btn ghost" }, icon("mdi:chart-bar"), h("span", {}, t("open_energy_page")));
+  page.addEventListener("click", () => { sheet.close(); ctx.goTab("energy"); });
+  // The solar node opens the solar popup; wallboxes get a button.
+  nSolar?.ic.addEventListener("click", () => openSolar(ctx));
+  const solB = hasSun ? h("button", { class: "hp-btn ghost" }, icon("mdi:solar-power-variant"), h("span", {}, t("solar"))) : null;
+  solB?.addEventListener("click", () => openSolar(ctx));
+  // With more than one wallbox each gets its own button, named after its device.
+  const wbBtns = wallboxes(hass).map((k) => {
+    const b = h("button", { class: "hp-btn ghost" }, icon("mdi:ev-station"), h("span", {}, wallboxLabel(hass, k)));
+    b.addEventListener("click", () => openWallbox(ctx, k));
+    return b;
+  });
+  sheet.body.append(stage, stats, h("div", { class: "hp-label hp-ef-label" }, t("using_now")), list, h("div", { class: "hp-sheet-actions hp-app-foot" }, ...[solB, ...wbBtns, page].filter(Boolean)));
+
+  const update = (hs) => {
+    flow.update(hs);
     const now = devices.map((d) => ({ ...d, w: watts(hs, d.power) })).filter((d) => d.w > 1).sort((a, b) => b.w - a.w).slice(0, 8);
     const top = now[0]?.w || 1;
     list.replaceChildren(...now.map((d) => {
@@ -168,10 +179,12 @@ export function openEnergyFlow(ctx, rate) {
       const ok = v.filter((x) => x != null);
       return ok.length ? ok.reduce((a, b) => a + b, 0) : null;
     });
-    const [imp, sun] = await Promise.all([todayChange(hass, gridFrom?.stat_energy_from), sunToday]);
-    const price = priceId ? Number(hass.states[priceId]?.state) : priceNum;
-    sUse.set(imp != null ? `${fmt(hass, imp, 1)} kWh` : "–");
-    sCost.set(imp != null && Number.isFinite(price) ? `${fmt(hass, imp * price, 2)} €` : "–");
+    // Every grid meter counts (#135): a Shelly 3EM brings its three phases as three meters.
+    const gm = gridMeters(prefs);
+    const [changes, sun] = await Promise.all([Promise.all(gm.map((m) => todayChange(hass, m.from))), sunToday]);
+    const today = gridToday(gm, changes, (m) => (m.priceEntity ? Number(hass.states[m.priceEntity]?.state) : m.priceNumber));
+    sUse.set(today.kwh != null ? `${fmt(hass, today.kwh, 1)} kWh` : "–");
+    sCost.set(today.cost != null ? `${fmt(hass, today.cost, 2)} €` : "–");
     sSun?.set(sun != null ? `${fmt(hass, sun, 1)} kWh` : "–");
   })();
 }

@@ -154,3 +154,24 @@ test("A168: the summary says how many are on, and the picked ones come first (#1
   assert.equal(out.length, rows.length);
   assert.deepEqual([...out].sort(), [...rows].sort());
 });
+
+test("On now shows automatic (6 narrow, 8 wide), 6, 10 or all entries (#129)", async () => {
+  const { onNowLimit, ONNOW_MAX } = await import(LIB + "layouts.js");
+  const { HOUSE_KEYS } = await import(LIB + "store.js");
+  assert.equal(onNowLimit(undefined, true), 6);
+  assert.equal(onNowLimit(null, false), 8);
+  assert.equal(onNowLimit(6, false), 6);
+  assert.equal(onNowLimit(10, true), 10);
+  assert.equal(onNowLimit("all", true), Infinity);
+  assert.equal(onNowLimit(7, false), 8, "anything else is automatic");
+  assert.deepEqual(ONNOW_MAX, ["auto", 6, 10, "all"]);
+  assert.ok(HOUSE_KEYS.includes("onNowMax"));
+});
+
+test("hiding lists fold with how many of them hide something (#109)", async () => {
+  const { hiddenText, onTop } = await import(LIB + "settings.js");
+  assert.equal(hiddenText(2, 40), "2 of 40 hidden");
+  assert.equal(hiddenText(0, 7), "0 of 7 hidden");
+  // What hides something stays on top, in its own order, the rest after it.
+  assert.deepEqual(onTop(["a", "b", "c", "d"], ["light", "sensor", "switch", "button"], new Set(["switch", "light"])), ["a", "c", "b", "d"]);
+});

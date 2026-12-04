@@ -439,8 +439,35 @@ const entName = (e) => e?.name || e?.original_name || "";
  * folds in. A plain socket folds in as a whole, like before; on a power strip only the machine's outlet and
  * the strip's meters do, the other outlets stay normal tiles. `sw` is a switch picked by hand.
  */
+/**
+ * HomeKit power strips since HA 2026.12 (#43): homekit_controller gives each outlet its own device, identified by
+ * ("homekit_controller:service-id", "<pairing>:aid:<n>:iid:<m>"), while power and energy stay on the strip
+ * ("homekit_controller:accessory-id", "<pairing>:aid:<n>"). Same accessory = same "<pairing>:aid:<n>"; another
+ * device behind the same bridge has another aid and is never pulled in.
+ */
+const HK_ACC = "homekit_controller:accessory-id";
+const HK_SVC = "homekit_controller:service-id";
+const hkIds = (d, kind) => (d?.identifiers || []).filter((i) => Array.isArray(i) && i[0] === kind).map((i) => String(i[1]));
+/** The outlet devices of a HomeKit strip device. */
+export function hkOutlets(hass, stripDev) {
+  const acc = hkIds(hass.devices?.[stripDev], HK_ACC);
+  if (!acc.length) return [];
+  return Object.values(hass.devices || {}).filter((d) => d.id !== stripDev && hkIds(d, HK_SVC).some((v) => acc.some((a) => v.startsWith(`${a}:iid:`)))).map((d) => d.id);
+}
+/** The strip device an outlet device belongs to, or null. */
+export function hkStrip(hass, outletDev) {
+  const svc = hkIds(hass.devices?.[outletDev], HK_SVC);
+  if (!svc.length) return null;
+  const acc = svc.map((v) => v.replace(/:iid:[^:]+$/, ""));
+  return Object.values(hass.devices || {}).find((d) => hkIds(d, HK_ACC).some((a) => acc.includes(a)))?.id || null;
+}
+
 function plugLink(hass, plugDev, sw, isMachine, idx) {
-  const ents = devEntities(hass, plugDev, idx);
+  // An outlet of a split HomeKit strip: the meters are on the strip.
+  const strip = plugDev && hkStrip(hass, plugDev);
+  if (strip) plugDev = strip;
+  const outlets = plugDev ? hkOutlets(hass, plugDev) : [];
+  const ents = [...devEntities(hass, plugDev, idx), ...outlets.flatMap((o) => devEntities(hass, o, idx))];
   const switches = ents.filter((e) => e.entity_id.startsWith("switch.") && !e.entity_category);
   const sensors = ents.filter((e) => e.entity_id.startsWith("sensor.") && !e.entity_category
     && ["power", "energy"].includes(hass.states[e.entity_id]?.attributes.device_class)).map((e) => e.entity_id);

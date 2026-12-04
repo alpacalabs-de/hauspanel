@@ -14,6 +14,7 @@ import { heatPumps, openHeatPump } from "./heatpump.js";
 import { loadVisits } from "./visitors.js";
 import { openLeave } from "./leave.js";
 import { t } from "./i18n.js";
+import { windowState, windowIcon, windowText } from "./windows.js";
 import { svgEl, btn, twoTap, fmt, ring, stat, ago, since, hint } from "./popkit.js";
 import { openVisitors, recentMotions, frigateCams } from "./visitors.js";
 
@@ -103,6 +104,13 @@ export function secWatchAll(ctx) {
   const pos = (id) => { const i = order.indexOf(id); return i < 0 ? 1e6 : i; };
   return [...new Set([...s.doors, ...s.gates, ...s.locks])].filter((id) => !hiddenRule(id))
     .map((id, i) => [id, i]).sort((a, b) => pos(a[0]) - pos(b[0]) || a[1] - b[1]).map(([id]) => id);
+}
+
+/** "2 open", "1 open, 1 tilted" or "2 tilted": tilted windows counted apart (#95). */
+export function openCountText(total, tilted) {
+  if (!tilted) return t("n_open", { n: total });
+  if (tilted >= total) return t("n_tilted", { n: tilted });
+  return t("n_open_tilted", { n: total - tilted, k: tilted });
 }
 
 export function openSecurityOverview(ctx, openClassic) {
@@ -214,21 +222,24 @@ export function openSecurityOverview(ctx, openClassic) {
     const closed = watch.filter((id) => !isAlert(hs, id));
     openBox.replaceChildren(...open.map((id) => {
       const d = domainOf(id);
-      const r = row({ ic: secIcon(hs, id, true), onClick: () => ctx.openDetails(id) });
+      // A tilted window says so, in a calmer colour, like in the room popup (#95).
+      const tilted = windowState(hs, id) === "tilted";
+      const r = row({ ic: tilted ? windowIcon("tilted") : secIcon(hs, id, true), onClick: () => ctx.openDetails(id) });
       r.classList.add("bad");
+      r.classList.toggle("tilt", tilted);
       // Room on top, name and how long it has been open under it (like the detectors).
       const lbl = secLabel(hs, ctx.model, id);
       r.name.textContent = lbl.room || lbl.name;
-      r.sub.textContent = [lbl.room ? lbl.name : null, t("ov_open_for", { when: since(hs.states[id].last_changed) }),
+      r.sub.textContent = [lbl.room ? lbl.name : null, t(tilted ? "ov_tilted_for" : "ov_open_for", { when: since(hs.states[id].last_changed) }),
         blocking.has(id) ? t("ov_blocks_short") : null].filter(Boolean).join(" · ");
-      r.right.replaceChildren(h("span", { class: "hp-ov-tag bad" }, d === "lock" ? t("ov_unlocked") : t("ov_open_short")));
+      r.right.replaceChildren(h("span", { class: `hp-ov-tag ${tilted ? "tilt" : "bad"}` }, d === "lock" ? t("ov_unlocked") : tilted ? windowText("tilted") : t("ov_open_short")));
       return r;
     }));
     const smokeOn = s.smoke.filter((id) => hs.states[id]?.state === "on");
     const bad = open.length + smokeOn.length;
     banner.classList.toggle("alert", bad > 0);
     banIc.icon = smokeOn.length ? hazardInfo(hs, s.smoke).alarmIcon : bad ? "mdi:shield-alert-outline" : "mdi:shield-check-outline";
-    banBig.textContent = smokeOn.length ? hazardInfo(hs, s.smoke).alarm : bad ? t("n_open", { n: bad }) : t("sec_all_closed");
+    banBig.textContent = smokeOn.length ? hazardInfo(hs, s.smoke).alarm : bad ? openCountText(bad, open.filter((id) => windowState(hs, id) === "tilted").length) : t("sec_all_closed");
     banSub.textContent = bad ? [...smokeOn, ...open].map((id) => nameOf(hs, id)).join(" · ") : t("sec_all_closed_sub");
     closedHead.replaceChildren(h("span", {}, open.length ? t("ov_rest_closed") : t("ov_watched_label")), h("span", { class: "avg" }, `${closed.length}/${watch.length}`));
     closedBox.replaceChildren(...closed.map((id) => {
@@ -700,7 +711,12 @@ export function openShadesOverview(ctx, { title, ids: all }, openClassic) {
       const moving = g.some((id) => ["opening", "closing"].includes(hs.states[id]?.state));
       el.classList.toggle("moving", moving);
       const n = g.length > 1 ? ` · ${g.length}` : "";
-      lab.textContent = (moving ? t("shades_moving") : p <= 0 ? t("ov_closed_short") : p >= 100 ? t("ov_open_short") : t("open_pct", { n: p })) + n;
+      // Fully open or closed: Home Assistant's own word, as in the single shade popup (#118).
+      const haWord = (state) => {
+        const st = g.map((id) => hs.states[id]).find((x) => x?.state === state);
+        return st && hs.formatEntityState ? hs.formatEntityState(st) : null;
+      };
+      lab.textContent = (moving ? t("shades_moving") : p <= 0 ? haWord("closed") || t("ov_closed_short") : p >= 100 ? haWord("open") || t("ov_open_short") : t("open_pct", { n: p })) + n;
     };
     return el;
   });

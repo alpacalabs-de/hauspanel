@@ -5,7 +5,7 @@ import { t } from "./i18n.js";
 import { waterSources, waterPricePerLitre, toLitres, litresText, openWater } from "./water.js";
 import { meterReadings, readingText, readingLabel, openMeters } from "./meters.js";
 import { batteryKey, batterySoc, socText } from "./battery.js";
-import { livePower } from "./energyflow.js";
+import { livePower, flowGraphic } from "./energyflow.js";
 
 const RANGES = ["day", "week", "month", "year"];
 const REFRESH_MS = 5 * 60 * 1000;
@@ -82,16 +82,106 @@ export const powerSensors = (hass) => Object.keys(hass.states)
 
 export const hasEnergy = (ctx) => !!ctx.energyPrefs?.energy_sources?.length;
 
+/**
+ * Every grid meter in the energy settings (#135): all grid sources, and every flow_from of each (older
+ * settings keep the meter on the source itself). { from, priceEntity, priceNumber, source, flow, index }.
+ */
+export function gridMeters(prefs) {
+  const out = [];
+  for (const s of (prefs?.energy_sources || []).filter((x) => x.type === "grid")) {
+    const flows = s.flow_from?.length ? s.flow_from : [s];
+    flows.forEach((f, i) => {
+      if (f.stat_energy_from) out.push({ from: f.stat_energy_from, priceEntity: f.entity_energy_price, priceNumber: f.number_energy_price, source: s, flow: f, index: i });
+    });
+  }
+  return out;
+}
+
+/**
+ * A grid meter's name: the source's own name, else, when there are several, its sensor's name (a Shelly 3EM
+ * puts each phase in as a meter of its own), else "Grid". "Meter n" only when there is nothing else.
+ */
+export function meterName(hass, m, n, several) {
+  if (m.source?.name) return m.source.name;
+  if (!several) return t("grid");
+  return hass?.states?.[m.from]?.attributes?.friendly_name || t("meter_n", { n: n + 1 });
+}
+
+/** Today's grid energy and its cost over all meters; null when none has a value. Cost only from priced meters. */
+export function gridToday(meters, changes, priceOf) {
+  let kwh = null;
+  let cost = null;
+  meters.forEach((m, i) => {
+    const v = changes[i];
+    if (v == null) return;
+    kwh = (kwh || 0) + v;
+    const p = priceOf(m);
+    if (p != null && Number.isFinite(p)) cost = (cost || 0) + v * p;
+  });
+  return { kwh, cost };
+}
+
+/**
+ * Several grid meters as one (gridMerge, #135): their series added up and their money added up, each meter's
+ * own cost statistic first, else its price times its kWh. One meter or none stays as it is.
+ */
+export function mergeGrid(meters, imp, costs, prices) {
+  if (meters.length < 2) return null;
+  const len = Math.max(0, ...imp.map((x) => x.length));
+  const series = Array.from({ length: len }, (_, i) => imp.reduce((a, m) => a + (m[i] || 0), 0));
+  const parts = meters.map((m, i) => meterCost(costs[i], imp[i].reduce((a, b) => a + b, 0), prices[i]));
+  const cost = parts.some((c) => c != null) ? parts.reduce((a, c) => a + (c ?? 0), 0) : null;
+  return { meter: { ...meters[0], name: t("grid"), to: meters.find((m) => m.to)?.to || null, merged: meters.length }, imp: series, cost };
+}
+
+/**
+ * The solar forecast on the chart's time slots (#100): Home Assistant's answer to energy/solar_forecast is
+ * { <config entry>: { wh_hours: { <ISO time>: Wh } } }. Every entry adds up, each hour lands in the slot it
+ * starts in, the result is kWh per slot; null when nothing falls into any slot.
+ */
+export function forecastBuckets(forecasts, buckets, ids = null) {
+  if (!forecasts || !buckets?.length) return null;
+  const out = buckets.map(() => 0);
+  const starts = buckets.map((d) => d.getTime());
+  const end = starts[starts.length - 1] + (starts.length > 1 ? starts[1] - starts[0] : 3600000);
+  let any = false;
+  for (const [id, f] of Object.entries(forecasts)) {
+    if (ids && !ids.includes(id)) continue;
+    for (const [iso, wh] of Object.entries(f?.wh_hours || {})) {
+      const ts = Date.parse(iso);
+      const v = Number(wh);
+      if (!Number.isFinite(ts) || !Number.isFinite(v) || ts < starts[0] || ts >= end) continue;
+      let i = starts.length - 1;
+      while (i > 0 && starts[i] > ts) i--;
+      out[i] += v / 1000;
+      any = true;
+    }
+  }
+  return any ? out : null;
+}
+
+const svgNode = (tag, attrs = {}) => {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+};
+
+/** The config entries of the solar forecasts named in the energy settings. */
+export const forecastEntries = (prefs) => [...new Set((prefs?.energy_sources || [])
+  .filter((x) => x.type === "solar").flatMap((x) => x.config_entry_solar_forecast || []))];
+
 /** Grid meters, solar and devices from the energy settings (old and new format). */
 function sources(ctx) {
   const prefs = ctx.energyPrefs;
+  const all = gridMeters(prefs);
   const meters = [];
-  for (const s of prefs.energy_sources.filter((x) => x.type === "grid")) {
-    const flows = s.flow_from?.length ? s.flow_from : [s];
-    flows.forEach((f, i) => {
-      if (!f.stat_energy_from) return;
+  for (const g of all) {
+    const s = g.source;
+    const f = g.flow;
+    const i = g.index;
+    {
       meters.push({
-        name: s.name || (meters.length ? t("meter_n", { n: meters.length + 1 }) : t("grid")),
+        name: meterName(ctx.hass, g, meters.length, all.length > 1),
         from: f.stat_energy_from,
         to: i === 0 ? (s.stat_energy_to || s.flow_to?.[0]?.stat_energy_to || null) : null,
         priceEntity: f.entity_energy_price,
@@ -101,7 +191,7 @@ function sources(ctx) {
         costStat: f.stat_cost || `${f.stat_energy_from}_cost`,
         rate: gridRate(s),
       });
-    });
+    }
   }
   const solar = prefs.energy_sources.filter((x) => x.type === "solar" && x.stat_energy_from);
   const gas = prefs.energy_sources.filter((x) => x.type === "gas" && x.stat_energy_from).map((s) => ({
@@ -252,6 +342,11 @@ async function loadData(ctx, range, offset) {
     fetchChanges(ctx, costIds, sp.start, sp.end, sp.period, false).catch(() => ({})),
   ]);
   const costOf = (id) => (costRaw[id]?.length ? sum(series(costRaw, id, sp.buckets)) : null);
+  // The solar forecast for the day view, when the energy settings name one (no admin needed).
+  const fIds = range === "day" ? forecastEntries(ctx.energyPrefs) : [];
+  const forecast = fIds.length
+    ? await ctx.hass.callWS({ type: "energy/solar_forecast" }).then((r) => forecastBuckets(r, sp.buckets, fIds), () => null)
+    : null;
   const waterOf = (r, buckets) => {
     const native = water.map((w) => series(r, w.from, buckets));
     return {
@@ -289,7 +384,16 @@ async function loadData(ctx, range, offset) {
     kwh: sum(series(raw, d.stat_consumption, sp.buckets)),
   })).filter((d) => d.kwh > 0.005).sort((a, b) => b.kwh - a.kwh);
   const costs = { meters: src.meters.map((m) => costOf(m.costStat)), gas: src.gas.map((g) => costOf(g.costStat)) };
-  return { src, sp, cur, before, devices, water, waterCur, waterBefore, costs };
+  // Several grid meters as one, when asked for (#135): the page then shows a single grid meter.
+  const merged = ctx.settings?.s?.gridMerge ? mergeGrid(src.meters, cur.imp, costs.meters, src.meters.map((m) => price(ctx, m))) : null;
+  if (merged) {
+    const prevMerged = mergeGrid(src.meters, before.imp, [], src.meters.map(() => null));
+    cur.imp = [merged.imp];
+    before.imp = [prevMerged.imp];
+    costs.meters = [merged.cost];
+    return { src: { ...src, meters: [merged.meter] }, sp, cur, before, devices, water, waterCur, waterBefore, costs, forecast };
+  }
+  return { src, sp, cur, before, devices, water, waterCur, waterBefore, costs, forecast };
 }
 
 // ---------------------------------------------------------------- drawing
@@ -366,7 +470,8 @@ function chart(ctx, data, range) {
   const gridUse = (k, i) => (k === 0 ? Math.max(0, cur.imp[k][i] - cur.gridToBatt[i]) : cur.imp[k][i]);
   const battOn = src.battery.length > 0;
   const stacks = sp.buckets.map((_, i) => [...cur.imp.map((_s, k) => gridUse(k, i)), ...(battOn ? [cur.fromBatt[i]] : []), cur.self[i]]);
-  const max = Math.max(0.001, ...stacks.map(sum));
+  const fc = range === "day" ? data.forecast : null;
+  const max = Math.max(0.001, ...stacks.map(sum), ...(fc || []));
   const info = h("div", { class: "hp-en-info" });
   const label = (d) => (range === "day" ? `${String(d.getHours()).padStart(2, "0")}:00`
     : range === "year" ? formatDate(ctx.hass, d, { month: "short" })
@@ -378,7 +483,8 @@ function chart(ctx, data, range) {
     cols.forEach((c, k) => c.classList.toggle("active", k === i));
     const parts = [...src.meters.map((m, k) => [m.name, gridUse(k, i)]), ...(battOn ? [[t("battery"), cur.fromBatt[i]]] : []), [t("solar"), cur.self[i]]].filter(([, v]) => v > 0.005);
     info.replaceChildren(h("b", {}, label(sp.buckets[i])), h("span", {}, kwh(ctx, sum(stacks[i]))),
-      ...parts.map(([nm, v]) => h("small", {}, `${nm} ${formatNumber(ctx.hass, v, 2)}`)));
+      ...parts.map(([nm, v]) => h("small", {}, `${nm} ${formatNumber(ctx.hass, v, 2)}`)),
+      ...(fc && fc[i] > 0.005 ? [h("small", {}, `${t("solar_forecast")} ${formatNumber(ctx.hass, fc[i], 2)}`)] : []));
   };
   stacks.forEach((st, i) => {
     const stack = h("div", { class: "hp-en-stack", style: { height: `${(sum(st) / max) * 100}%` } });
@@ -393,6 +499,14 @@ function chart(ctx, data, range) {
     cols.push(col);
     bars.append(col);
   });
+  // The solar forecast as a dashed line over the bars, through the middle of each hour (#100).
+  if (fc) {
+    const n = fc.length;
+    const pts = fc.map((v, i) => `${i + 0.5},${100 - (v / max) * 100}`).join(" ");
+    const line = svgNode("svg", { class: "hp-en-forecast", viewBox: `0 0 ${n} 100`, preserveAspectRatio: "none", "aria-hidden": "true" });
+    line.append(svgNode("polyline", { points: pts }));
+    bars.append(line);
+  }
   // A few labels along the bottom.
   const every = range === "day" ? 3 : range === "month" ? 5 : 1;
   const axis = h("div", { class: "hp-en-axis" }, sp.buckets.map((d, i) => h("span", {}, i % every ? "" :
@@ -400,7 +514,8 @@ function chart(ctx, data, range) {
   const legend = h("div", { class: "hp-en-legend" },
     ...src.meters.map((m, k) => h("span", {}, h("i", { style: { background: COLORS[k % COLORS.length] } }), m.name)),
     battOn ? h("span", {}, h("i", { style: { background: BATTERY } }), t("battery")) : null,
-    src.solar.length ? h("span", {}, h("i", { style: { background: SOLAR } }), t("solar_self")) : null);
+    src.solar.length ? h("span", {}, h("i", { style: { background: SOLAR } }), t("solar_self")) : null,
+    fc ? h("span", { class: "forecast" }, h("i", {}), t("solar_forecast")) : null);
   const last = [...stacks.keys()].reverse().find((i) => sum(stacks[i]) > 0);
   if (last != null) showInfo(last);
   // Gas as its own row of bars, a little taller than water's and on its own scale: a gas meter counts
@@ -550,6 +665,15 @@ export function energyView(ctx) {
   nextB.addEventListener("click", () => { if (st.offset < 0) { st.offset++; draw(); } });
   const src = sources(ctx);
   const liveSec = liveRow(ctx, src);
+  // The live flow from the energy popup on top of today's day view (#100); it keeps running in the background.
+  const flowRate = gridRate((ctx.energyPrefs?.energy_sources || []).find((x) => x.type === "grid"));
+  let flowCard = null;
+  if (flowRate) {
+    const flow = flowGraphic(ctx, flowRate);
+    flowCard = h("div", { class: "hp-card hp-en-flow" }, flow.stage);
+    flowCard.update = (hs) => { if (flowCard.isConnected) flow.update(hs); };
+    ctx.live.push(flowCard);
+  }
   root.append(...[liveSec, h("div", { class: `hp-en-bar-top ${liveSec ? "after-live" : ""}` }, seg, h("div", { class: "hp-en-nav" }, prevB, title, nextB)), body].filter(Boolean));
 
   let seq = 0;
@@ -637,7 +761,7 @@ export function energyView(ctx) {
       rcard.addEventListener("click", () => openMeters(ctx, readings));
       cards.push(rcard);
     }
-    body.replaceChildren(h("div", { class: "hp-en-cards" }, cards), chart(ctx, data, st.range), consumers(ctx, data, avg));
+    body.replaceChildren(...[st.range === "day" && st.offset === 0 ? flowCard : null, h("div", { class: "hp-en-cards" }, cards), chart(ctx, data, st.range), consumers(ctx, data, avg)].filter(Boolean));
     requestAnimationFrame(() => shrinkToFit(body.querySelectorAll(".hp-en-card .hp-en-big")));
   }
   draw();

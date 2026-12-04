@@ -136,6 +136,7 @@ ha-icon.hp-ic { --mdc-icon-size: 20px; display: inline-flex; flex: none; }
 .hp-room-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--hp-sub); padding: 3px 10px; border-radius: 999px; background: var(--hp-glass); font-variant-numeric: tabular-nums; }
 .hp-room-chip ha-icon { --mdc-icon-size: 14px; }
 /* Bad air in the room: the chip in a warning colour, like the window chip in the popup (#104). */
+.hp-room-chip.tilt { color: #f0a33c; background: color-mix(in srgb, #f0a33c 16%, transparent); }
 .hp-room-chip.warn { color: var(--hp-red); background: color-mix(in srgb, var(--hp-red) 16%, transparent); }
 .hp-groups { display: flex; flex-direction: column; gap: 26px; }
 .hp-group-head { display: flex; align-items: center; gap: 10px; margin: 6px 2px 12px; }
@@ -161,6 +162,7 @@ ha-icon.hp-ic { --mdc-icon-size: 20px; display: inline-flex; flex: none; }
 
 /* ---------- grids ---------- */
 .hp-items.grid, .hp-items.focus, .hp-overview { display: grid; gap: var(--hp-gap); grid-template-columns: repeat(auto-fill, minmax(var(--hp-tile-min), 1fr)); grid-auto-rows: var(--hp-tile-h); grid-auto-flow: dense; }
+.hp-items.has-sep, .hp-overview.has-sep { grid-auto-flow: row; }
 .hp-overview { --hp-tile-min: 168px; --hp-tile-h: 128px; }
 .hp-items.focus { --hp-tile-min: 200px; --hp-tile-h: 140px; }
 .hp-items.list { display: flex; flex-direction: column; }
@@ -338,6 +340,13 @@ ha-icon.hp-ic { --mdc-icon-size: 20px; display: inline-flex; flex: none; }
 .hp-sheet.camera { width: min(1000px, 96vw); max-width: none; }
 .hp-cam-view { position: relative; aspect-ratio: 16 / 9; width: 100%; border-radius: 18px; overflow: hidden; background: #000; display: grid; place-items: center; }
 .hp-cam-stage { position: relative; }
+/* Camera zoom (#134): the layer that scales; the frame around it clips. */
+.hp-zoom-in { position: absolute; inset: 0; display: grid; place-items: center; will-change: transform; }
+.hp-zoom-in > * { grid-area: 1 / 1; max-width: 100%; max-height: 100%; }
+.hp-camfull-stage .hp-zoom-in { position: relative; overflow: visible; }
+.hp-camfull-stage .hp-zoom-in > * { width: 100%; height: 100%; }
+.hp-camfull-stage { overflow: hidden; }
+.zoomed { cursor: grab; }
 /* Pan and tilt over the picture, bottom right; floodlight and siren as chips under it. */
 .hp-rc-pad.hp-cam-pad { position: absolute; right: 12px; bottom: 12px; z-index: 2; grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(3, 40px); background: rgba(0,0,0,.38); border-color: rgba(255,255,255,.18); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: #fff; }
 .hp-cam-pad .hp-round.ghost { width: 38px; height: 38px; background: transparent; border: 0; color: #fff; }
@@ -608,7 +617,6 @@ ha-icon.hp-ic { --mdc-icon-size: 20px; display: inline-flex; flex: none; }
   border: 1px solid var(--hp-border); color: var(--hp-text); z-index: 4; flex: none; }
 .hp-side-handle ha-icon { --mdc-icon-size: 18px; }
 .hp-side-panel .hp-side-handle { position: absolute; top: 50%; right: -12px; margin-top: -18px; }
-.hp-side-mini .hp-side-handle { margin-left: auto; }
 .hp-side-mini .hp-clock { font-size: 28px; font-weight: 600; }
 .hp-side-tabs { margin: 10px 0 0; flex: none; }
 .hp-dock[hidden] { display: none !important; }
@@ -794,6 +802,8 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-layer { position: absolute; inset: 0; z-index: 20; pointer-events: none; }
 .hp-backdrop { position: absolute; inset: 0; background: var(--hp-veil, rgba(20,10,18,.5)); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 20px; opacity: 0; transition: opacity .2s; pointer-events: auto; }
 .hp-backdrop.open { opacity: 1; }
+/* Each popup its own stack, also in Lite mode where backdrop-filter is off (#118): nothing from below shows through. */
+.hp-backdrop, .hp-camfull { isolation: isolate; }
 .hp-sheet { width: min(520px, 100%); max-height: calc(100% - 20px); display: flex; flex-direction: column; background: var(--hp-sheet); color: #f7efe9; border: 1px solid rgba(255,255,255,.08);
   border-radius: 24px; box-shadow: 0 30px 80px rgba(10,4,8,.55); transform: translateY(14px) scale(.985); transition: transform .22s ease; overflow: hidden; }
 .hp-backdrop.open .hp-sheet { transform: none; }
@@ -848,6 +858,9 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-set-section { border-radius: 22px; background: var(--hp-glass); border: 1px solid var(--hp-border); padding: 18px 20px; margin-bottom: 14px; }
 .hp-set-section > .hp-group-label:first-child { margin-top: 0; }
 .hp-set-row { display: flex; align-items: center; gap: 12px; min-height: 46px; justify-content: space-between; }
+/* A status chip's own options, right under its switch (#108). */
+.hp-chip-opts { margin: 0 0 6px 18px; padding-left: 12px; border-left: 2px solid var(--hp-border); }
+.hp-chip-opts .hp-set-sub { padding-left: 0; }
 .hp-set-label { display: flex; flex-direction: column; min-width: 0; }
 .hp-set-label > span { font-weight: 500; display: flex; align-items: center; gap: 6px; }
 .hp-set-label small { color: var(--hp-sub); font-size: 12.5px; }
@@ -937,7 +950,8 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
   .hp-layout-home { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 28px; align-content: start; }
   .hp-layout-home > * { grid-column: 1 / -1; min-width: 0; }
   .hp-layout-home > .hp-status { grid-column: 1; margin: 2px 0 12px; }
-  .hp-layout-home > .hp-scenes-block { grid-column: 2; align-self: end; margin-bottom: 12px; }
+  /* Next to the status only when there is one; without it the scenes take the full width (#125). */
+  .hp-layout-home > .hp-status ~ .hp-scenes-block { grid-column: 2; align-self: end; margin-bottom: 12px; }
   .hp-layout-home > .hp-scenes-block .hp-label { margin-bottom: 6px; }
   .hp-status-big { font-size: 23px; margin-top: 2px; }
   .hp-room-head { margin: 0 0 10px; }
@@ -1512,6 +1526,13 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-en-info { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; font-size: 13px; font-variant-numeric: tabular-nums; }
 .hp-en-info small { color: var(--hp-sub); font-size: 12px; }
 .hp-en-bars { display: flex; align-items: flex-end; gap: 3px; height: 190px; padding-top: 6px; }
+/* Solar forecast over the day's bars (#100), and the live flow on top of today's page. */
+.hp-en-bars { position: relative; }
+.hp-en-forecast { position: absolute; left: 0; right: 0; bottom: 0; top: 6px; width: 100%; height: calc(100% - 6px); pointer-events: none; overflow: visible; }
+.hp-en-forecast polyline { fill: none; stroke: #ffd166; stroke-width: 2; stroke-dasharray: 5 4; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.hp-en-legend .forecast i { width: 14px; height: 0; border-radius: 0; border-top: 2px dashed #ffd166; }
+.hp-en-flow { display: flex; justify-content: center; padding: 12px; }
+.hp-en-flow .hp-ef-stage { width: min(100%, 440px); }
 .hp-en-col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; cursor: pointer; }
 .hp-en-stack { width: 72%; max-width: 34px; display: flex; flex-direction: column-reverse; gap: 2px; min-height: 0; transition: opacity .2s; }
 .hp-en-stack i { display: block; min-height: 2px; border-radius: 4px; }
@@ -1950,6 +1971,13 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-energy.fit .hp-en-big { font-size: 17px; overflow: hidden; text-overflow: ellipsis; }
 .hp-energy.fit .hp-en-card .hp-sub { font-size: 11.5px; }
 .hp-energy.fit .hp-en-chart { display: flex; flex-direction: column; min-height: 0; }
+/* Today's flow (#100) on a fitted tablet: in the right column above the consumers, the chart takes the left. */
+.hp-energy.fit .hp-en-body:has(> .hp-en-flow) { grid-template-rows: auto auto minmax(0, 1fr); }
+.hp-energy.fit .hp-en-body:has(> .hp-en-flow) > .hp-en-cards { grid-row: 1; }
+.hp-energy.fit .hp-en-body:has(> .hp-en-flow) > .hp-en-flow { grid-column: 2; grid-row: 2; padding: 6px; }
+.hp-energy.fit .hp-en-body:has(> .hp-en-flow) > .hp-en-chart { grid-column: 1; grid-row: 2 / 4; }
+.hp-energy.fit .hp-en-body:has(> .hp-en-flow) > :last-child { grid-column: 2; grid-row: 3; }
+.hp-energy.fit .hp-en-flow .hp-ef-stage { width: auto; max-width: 100%; height: min(200px, 26vh); }
 .hp-energy.fit .hp-en-bars { flex: 1; height: auto; min-height: 60px; }
 .hp-energy.fit .hp-en-list { min-height: 0; overflow-y: auto; scrollbar-width: none; gap: 8px; }
 .hp-energy.fit .hp-en-now-item { padding: 6px 14px 6px 10px; }
@@ -2636,6 +2664,7 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-ov-alarm-card[data-tone="on"] ~ .hp-ov-modes .hp-ov-mode.active { background: var(--hp-green); color: #10251a; }
 .hp-ov-tag { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
 .hp-ov-tag.bad { background: color-mix(in srgb, var(--hp-red) 22%, transparent); color: var(--hp-red); }
+.hp-ov-tag.tilt { background: color-mix(in srgb, #f0a33c 22%, transparent); color: #f0a33c; }
 .hp-ov-tag.warn { background: color-mix(in srgb, #f6c945 22%, transparent); color: #f6c945; }
 .hp-ov-tag:not(.ok):not(.bad):not(.warn) { background: var(--hp-glass-2); color: var(--hp-sub); }
 .hp-ov-banner { margin-bottom: 12px; }

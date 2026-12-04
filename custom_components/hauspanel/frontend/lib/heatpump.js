@@ -101,6 +101,16 @@ export function hpSlots(hass, dev) {
 }
 
 /** Heat pumps: a water heater whose device also reports flow temperature. Returns { dev, wh, climate }. */
+/**
+ * A device with a burner is a gas or oil boiler, not a heat pump (#130). ViCare names its burner entities
+ * "burner…" (burner active, modulation, starts, hours); a heat pump has a compressor there instead.
+ */
+const BURNER = /burner|brenner/i;
+export function hasBurner(hass, dev) {
+  if (!dev) return false;
+  return Object.values(hass.entities || {}).some((x) => x.device_id === dev && (BURNER.test(x.translation_key || "") || BURNER.test(x.entity_id)));
+}
+
 export function heatPumps(hass) {
   const out = [];
   const seen = new Set();
@@ -108,6 +118,7 @@ export function heatPumps(hass) {
     if (!e.entity_id.startsWith("water_heater.") || !e.device_id) continue;
     const s = hpSlots(hass, e.device_id);
     if (!s.flow && !s.tank && !s.hcFlow) continue;
+    if (hasBurner(hass, e.device_id)) continue;
     // The heating zone of the same integration (its own device).
     const climate = Object.values(hass.entities).find((x) => x.entity_id.startsWith("climate.") && x.platform === e.platform)?.entity_id || null;
     seen.add(e.device_id);

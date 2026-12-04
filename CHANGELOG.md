@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.35.0
+
+- **Popups**: in Lite mode, parts of a popup underneath, like the window bars of the shades overview, no longer show through the popup on top or take its taps. The shades overview says open and closed with the same words as the single shade.
+- **Printer socket**: with Home Assistant 2026.12, which splits a power strip like the Eve Energy Strip into one device per outlet, the printer popup finds its outlet again and takes the power from the strip.
+- **Panel layout**: the button that brings a folded sidebar back sits on the left now, so the edit and settings buttons no longer cover it on a tablet in landscape.
+- **MobilePanel address**: if the old /iphonepanel address is your default dashboard, opening it switches the default to /mobilepanel, so the empty entry in Home Assistant's sidebar goes away.
+- **Separators**: tiles stay below their separator; the grid no longer fills a gap above it with tiles from the next section.
+- **Tilted windows**: the security popup shows a tilted window as tilted and counts it apart from open ones, and the room page shows open and tilted windows in its header.
+- **Scenes on Home**: no longer indented in a window or on a tablet in landscape.
+- **On now** (*Settings → Home*): pick how many entries it shows, 6, 10 or all.
+- **Air heads-up** (*Settings → Home → Notices*): set your own limits for CO2, humidity and PM2.5; the room header's warning colours follow them.
+- **Heat pump popup**: a gas boiler, like a Viessmann Vitodens, is no longer taken for a heat pump.
+- **Camera zoom** (*camera popup and full screen*): pinch to zoom into the picture, drag to move around and double-tap to go back; on a computer the mouse wheel zooms.
+- **Several grid meters** (*Settings → Rooms & devices → Energy*): meters without a name in Home Assistant's energy settings take their sensor's name, and they can be added up into one, like the three phases of a Shelly 3EM. The energy popup counts today's grid use from all of them.
+- **Travel time** (*Settings → Home → Header*): pick a Waze or Google travel time sensor for a person, and while they are away the person popup shows how long the way home takes.
+- **Status chips** (*Settings → Home → Status chips*): each chip's options sit right below its switch and show while it is on.
+- **Settings**: calendars, reminder lists and the lists under *Hiding* fold in like the other long lists, with a summary and the picked ones on top.
+- **Energy page**: the day view shows the live energy flow from the popup at the top, and the solar forecast as a dashed line when Home Assistant's energy settings have one.
+
 ## 1.34.0
 
 - **MobilePanel address**: the MobilePanel now lives at /mobilepanel. The old /iphonepanel address keeps working and forwards there, and all settings stay as they are.

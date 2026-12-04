@@ -4,6 +4,7 @@ import { isLinkKey, linkOf, linkTile, linkList, linkSub, createLink } from "./li
 import { fuelStations, fuelPrefs, fuelChipText, openFuel } from "./fuel.js";
 import { ruleOff } from "./rules.js";
 import { h, icon, formatNumber, formatTime, formatDate, bindTapHold, domainOf, entityName, isUnavailable, memo } from "./util.js";
+import { windowsOf, windowState, windowAjar, windowIcon } from "./windows.js";
 import { isOn, roomPresence, roomHasContent, dedupeGroups, countedLights, trackedOf, roomClimateTemp, cardPicture, shownAreas, homeRoomKeys, roomHidden } from "./model.js";
 import { createTile, createSeparator, createScenePill } from "./tile.js";
 import { MEDIA, entityIcon, stateText, isShade } from "./domains.js";
@@ -34,7 +35,7 @@ import { doorbells } from "./doorbell.js";
 import { snapshotUrl } from "./camera.js";
 import { ago, since } from "./popkit.js";
 import { wasteSources, loadPickups, openWaste, whenText, chipPickups, wasteMarkKind, WASTE_MARKS, nextPickups } from "./waste.js";
-import { noticesBlock, CO2_HIGH, PM25_HIGH } from "./notices.js";
+import { noticesBlock, airLimits } from "./notices.js";
 import { xmasPrefs, xmasDevices, xmasChipShown, xmasEnabled, openChristmas, xmasOnNowFilter } from "./christmas.js";
 import { hasParcels, incomingParcels, deliveredParcels, parcelChipText, openParcels, shownParcels } from "./parcels.js";
 import { switchLights } from "./switching.js";
@@ -687,7 +688,8 @@ export function overview(ctx, { container = "home", own = false, onAdd = null } 
     return k.startsWith("sep:") || !!ctx.hass.states[k];
   };
   const { items, hidden } = ctx.settings.arrange(container, auto, valid);
-  const grid = h("div", { class: "hp-overview", dataset: { container } });
+  // With a separator, tiles stay below it: no filling of gaps above (#132).
+  const grid = h("div", { class: `hp-overview ${items.some((k) => k.startsWith("sep:")) ? "has-sep" : ""}`, dataset: { container } });
   for (const key of items) {
     let el = null;
     if (key.startsWith("room:")) {
@@ -1213,11 +1215,19 @@ export function onNowIds(ctx) {
 }
 
 /** Lights and sockets that are on right now, and appliances that run, as small pills. */
+/** How many entries "On now" shows (house setting onNowMax, #129): automatic (6 narrow, 8 wide), 6, 10 or all. */
+export const ONNOW_MAX = ["auto", 6, 10, "all"];
+export function onNowLimit(setting, narrow) {
+  if (setting === "all") return Infinity;
+  if (setting === 6 || setting === 10) return setting;
+  return narrow ? 6 : 8;
+}
+
 export function onNowBlock(ctx) {
   const ids = () => onNowIds(ctx);
   const count = h("span", { class: "hp-count" });
   const box = h("div", { class: "hp-onnow" });
-  const LIMIT = ctx._forceLayout === "phone" || ctx.narrow ? 6 : 8;
+  const LIMIT = onNowLimit(ctx.settings.s.onNowMax, ctx._forceLayout === "phone" || ctx.narrow);
   let all = false;
   const more = h("button", { class: "hp-chip hp-onnow-more" });
   more.addEventListener("click", () => { all = !all; sig = null; el.update(ctx.hass); });
@@ -1309,7 +1319,7 @@ export function itemsBox(ctx, g, variant) {
   }
   const expand = (keys) => keys.flatMap((k) => (k === gkey ? grouped : [k]));
   const custom = !!g.sort && !!(ctx.settings.cont(g.container).order || []).length;
-  const box = h("div", { class: `hp-items ${variant}`, dataset: { container: g.container } });
+  const box = h("div", { class: `hp-items ${variant} ${items.some((k) => k.startsWith("sep:")) ? "has-sep" : ""}`, dataset: { container: g.container } });
   for (const key of items) {
     let el;
     if (key.startsWith("sep:")) el = createSeparator(ctx, g.container, key, ctx.settings.sepTitle(g.container, key));
@@ -1391,8 +1401,12 @@ export function roomView(ctx, area, variant = "grid", { big = false, hideName = 
       if (!id || !hass.states[id] || !Number.isFinite(v)) return;
       parts.push([ic, `${formatNumber(hass, v, 0)} ${unit}`, v >= high ? "warn" : ""]);
     };
-    air(area.co2, "mdi:molecule-co2", "ppm", CO2_HIGH);
-    air(area.pm25, "mdi:air-filter", "µg/m³", PM25_HIGH);
+    const lim = airLimits(ctx.settings.s);
+    air(area.co2, "mdi:molecule-co2", "ppm", lim.co2);
+    air(area.pm25, "mdi:air-filter", "µg/m³", lim.pm25);
+    // Windows, only while one is open or tilted, with the words of the room popup (#95).
+    const win = roomWindowChip(hass, roomWindowIds(ctx, area));
+    if (win) parts.push(win);
     const sig = parts.map((p) => p.join()).join("|");
     if (chips.dataset.sig !== sig) {
       chips.dataset.sig = sig;
@@ -1405,6 +1419,21 @@ export function roomView(ctx, area, variant = "grid", { big = false, hideName = 
     ? h("div", { class: "hp-list-card" }, itemsBox(ctx, g, "list"))
     : itemsBox(ctx, g, big ? "focus" : "grid");
   return h("div", { class: "hp-room-view" }, head, scenesBlock(ctx, `scenes:${area.id}`, area.scenes, area.name), content);
+}
+
+/** The windows of a room: its own entities, as the room popup finds them. */
+const roomWindowIds = (ctx, area) => memo(ctx, `win:${area.id}`, () => {
+  const inRoom = new Set(area.all || []);
+  return windowsOf(ctx.hass, (id) => inRoom.has(id) || ctx.model.areaOf?.[id] === area.id).map((w) => w.id);
+});
+
+/** The window chip of a room page: [icon, text, class], or null while every window is closed. */
+export function roomWindowChip(hass, ids) {
+  const ajar = ids.map((id) => windowState(hass, id)).filter(windowAjar);
+  if (!ajar.length) return null;
+  const tilted = ajar.filter((w) => w === "tilted").length;
+  const text = tilted === ajar.length ? t("n_tilted", { n: tilted }) : tilted ? t("n_open_tilted", { n: ajar.length - tilted, k: tilted }) : t("th_n_open", { n: ajar.length });
+  return [windowIcon(tilted === ajar.length ? "tilted" : "open"), text, tilted === ajar.length ? "tilt" : "warn"];
 }
 
 /** Rooms grouped by floor, in Home Assistant's floor order; inside a floor the rooms keep their own order. */
@@ -1595,8 +1624,10 @@ function sideLayout(ctx, selected, main, opts) {
   ctx.clocks.push(clock);
   // The slim row of A86: menu and clock. Where the sidebar was folded away by hand, the handle sits
   // in it and brings it back; on a tab that has no sidebar at all there is nothing to unfold.
-  main.prepend(h("div", { class: "hp-side-mini" }, ctx.menuButton?.("hp-side-menu"), clock,
-    sideShownOn(side, ctx.tab) ? handle(false) : null));
+  // The handle sits first, on the left where the sidebar comes back: on a tablet in landscape the floating
+  // header (people, edit, settings) covers the right end of this row (#131).
+  main.prepend(h("div", { class: "hp-side-mini" }, sideShownOn(side, ctx.tab) ? handle(false) : null,
+    ctx.menuButton?.("hp-side-menu"), clock));
   return h("div", { class: "hp-layout hp-layout-sidebar no-side" }, main);
 }
 

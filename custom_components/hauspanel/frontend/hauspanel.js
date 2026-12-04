@@ -1,4 +1,5 @@
 // HausPanel: a dashboard for Home Assistant that builds itself.
+import { moveDefaultPanel } from "./lib/defaultpanel.js";
 import { isLight, litVars, LIGHT_BACKGROUNDS, backgroundOf } from "./lib/look.js";
 import { weatherLayer, fxKind, fxOn } from "./lib/weatherfx.js";
 import { isLinkKey, linkOf, linkList, openLink } from "./lib/links.js";
@@ -100,6 +101,7 @@ class HausPanelElement extends HTMLElement {
     const first = !this._hass;
     this._rawHass = hass;
     this._hass = this._ruled(hass);
+    if (first && this._moveDefault) this._fixDefaultPanel();
     if (first) return this._start();
     if (!this._ready || this._hassSoon) return;
     const run = () => {
@@ -137,6 +139,9 @@ class HausPanelElement extends HTMLElement {
     // Opened under the old address: forward to the new one, keeping the rest of the path and the query.
     const movedTo = p?.config?.moved_to;
     if (movedTo && p?.url_path) {
+      // The old address as the default dashboard: move the default too, once HA is there (#113).
+      this._moveDefault = { from: p.url_path, to: movedTo };
+      if (this._hass) this._fixDefaultPanel();
       const next = movedPath(`${location.pathname}${location.search}${location.hash}`, p.url_path, movedTo);
       if (next) {
         history.replaceState(null, "", next);
@@ -145,6 +150,13 @@ class HausPanelElement extends HTMLElement {
     }
     // The MobilePanel and SecurityPanel entries in the sidebar always show their own layout.
     this._forceLayout = p?.config?.layout || (p?.config?.phone ? "phone" : null);
+  }
+
+  _fixDefaultPanel() {
+    const m = this._moveDefault;
+    if (!m || this._movedDefault) return;
+    this._movedDefault = true;
+    moveDefaultPanel(this._hass, m.from, m.to);
   }
 
   /** The layout drawn now: the panel's or the device's choice, or the iPhone layout on phones. */

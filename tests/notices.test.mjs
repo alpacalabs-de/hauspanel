@@ -70,3 +70,20 @@ test("the names in a group's line lose the beginning they share", () => {
   assert.deepEqual(shortNames(["Pollen"]), ["Pollen"]);
   assert.deepEqual(shortNames([]), []);
 });
+
+test("own limits for the air heads-up; without a setting the defaults, nonsense falls back (#111)", async () => {
+  const { airLimits, airRooms, CO2_HIGH, HUMID_HIGH, PM25_HIGH } = await import(LIB + "notices.js");
+  const { HOUSE_KEYS } = await import(LIB + "store.js");
+  const { fakeHass } = await import("./fake.mjs");
+  assert.deepEqual(airLimits({}), { co2: CO2_HIGH, humidity: HUMID_HIGH, pm25: PM25_HIGH });
+  assert.deepEqual(airLimits({ airLimits: { co2: 1000, humidity: 60, pm25: 15 } }), { co2: 1000, humidity: 60, pm25: 15 });
+  assert.deepEqual(airLimits({ airLimits: { co2: 50, humidity: "x", pm25: 9999 } }), { co2: CO2_HIGH, humidity: HUMID_HIGH, pm25: PM25_HIGH });
+  const hass = fakeHass({
+    areas: { kitchen: { area_id: "kitchen", name: "Kitchen" } },
+    states: { "sensor.kitchen_co2": { state: "1100", attributes: { device_class: "carbon_dioxide" } } },
+    entities: { "sensor.kitchen_co2": { area_id: "kitchen" } },
+  });
+  assert.deepEqual(airRooms(hass).map((r) => r.area), [], "1100 ppm is fine by default");
+  assert.deepEqual(airRooms(hass, airLimits({ airLimits: { co2: 1000 } })).map((r) => r.area), ["kitchen"]);
+  assert.ok(HOUSE_KEYS.includes("airLimits"));
+});

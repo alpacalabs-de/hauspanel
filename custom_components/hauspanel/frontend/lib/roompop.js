@@ -7,7 +7,7 @@ import { openSheet } from "./dialogs.js";
 import { sortable } from "./drag.js";
 import { openThermostat } from "./climate.js";
 import { t } from "./i18n.js";
-import { CO2_HIGH, PM25_HIGH } from "./notices.js";
+import { airLimits } from "./notices.js";
 import { num, fmt, svgEl, since } from "./popkit.js";
 import { openGate, isGate } from "./gate.js";
 import { deviceKeyTile, deviceKeyInfo, roomItems, machineParts } from "./layouts.js";
@@ -590,11 +590,11 @@ export function openRoomPopup(ctx, areaId) {
     const cv = num(hs, area.co2);
     co2.textContent = cv != null ? `${Math.round(cv)} ppm` : "";
     co2Box.hidden = cv == null;
-    co2Box.classList.toggle("warn", cv != null && cv >= CO2_HIGH);
+    co2Box.classList.toggle("warn", cv != null && cv >= airLimits(ctx.settings?.s).co2);
     const pv = num(hs, area.pm25);
     pm25.textContent = pv != null ? `${Math.round(pv)} µg/m³` : "";
     pm25Box.hidden = pv == null;
-    pm25Box.classList.toggle("warn", pv != null && pv >= PM25_HIGH);
+    pm25Box.classList.toggle("warn", pv != null && pv >= airLimits(ctx.settings?.s).pm25);
     if (powerBox) {
       const p = roomPowerText(hs, powerIds, roomTodayKwh(hs, powerEnergy, () => update(ctx.hass)));
       if (pw.textContent !== p.value) pw.textContent = p.value;

@@ -247,3 +247,48 @@ test("the big map: tile ↔ position, the middle of the box, zones as circles (#
   assert.deepEqual(zs.map((z) => z.id), ["zone.home"]);
   assert.ok(Math.abs(zs[0].r - 100 / metersPerPixel(52.52, 15)) < 1e-6);
 });
+
+// Travel time home (#126): a Waze or Google travel time sensor picked for a person.
+{
+  const { travelSensors, travelTime, durationMinutes, travelText } = await import(LIB + "person.js");
+  const mk = (personState, wazeState = "23", extra = {}) => ({
+    states: {
+      "person.anna": { state: personState, attributes: { friendly_name: "Anna" } },
+      "sensor.anna_waze": { state: wazeState, attributes: { unit_of_measurement: "min", device_class: "duration" } },
+      "sensor.anna_google": { state: "1500", attributes: { unit_of_measurement: "s", device_class: "duration" } },
+      "sensor.other_duration": { state: "12", attributes: { unit_of_measurement: "min", device_class: "duration" } },
+    },
+    entities: {
+      "sensor.anna_waze": { entity_id: "sensor.anna_waze", platform: "waze_travel_time" },
+      "sensor.anna_google": { entity_id: "sensor.anna_google", platform: "google_travel_time" },
+      "sensor.other_duration": { entity_id: "sensor.other_duration", platform: "template" },
+      ...extra,
+    },
+  });
+
+  test("only Waze and Google travel time sensors can be picked", () => {
+    assert.deepEqual(travelSensors(mk("not_home")), ["sensor.anna_google", "sensor.anna_waze"]);
+  });
+
+  test("the way home shows while away, not at home", () => {
+    assert.deepEqual(travelTime(mk("not_home"), "person.anna", { "person.anna": "sensor.anna_waze" }), { id: "sensor.anna_waze", minutes: 23 });
+    assert.deepEqual(travelTime(mk("Work"), "person.anna", { "person.anna": "sensor.anna_google" }), { id: "sensor.anna_google", minutes: 25 });
+    assert.equal(travelTime(mk("home"), "person.anna", { "person.anna": "sensor.anna_waze" }), null);
+    assert.equal(travelTime(mk("not_home"), "person.anna", {}), null);
+    assert.equal(travelTime(mk("not_home"), "person.anna", null), null);
+  });
+
+  test("unavailable and a foreign sensor show nothing", () => {
+    assert.equal(travelTime(mk("not_home", "unavailable"), "person.anna", { "person.anna": "sensor.anna_waze" }), null);
+    assert.equal(travelTime(mk("not_home"), "person.anna", { "person.anna": "sensor.other_duration" }), null);
+  });
+
+  test("minutes from any duration unit, and as text", () => {
+    assert.equal(durationMinutes("90", "s"), 1.5);
+    assert.equal(durationMinutes("1.5", "h"), 90);
+    assert.equal(durationMinutes("x", "min"), null);
+    assert.equal(travelText(23.4), "23 min");
+    assert.equal(travelText(65), "1 h 5 min");
+    assert.equal(travelText(120), "2 h");
+  });
+}
