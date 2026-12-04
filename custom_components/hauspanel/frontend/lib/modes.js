@@ -3,7 +3,7 @@
 // in the popup) and kept as a panel setting, in the order they were sorted into.
 import { h, icon, domainOf, entityName, toggleSwitch } from "./util.js";
 import { isOn } from "./model.js";
-import { entityIcon, stateText } from "./domains.js";
+import { entityIcon, stateText, confirmFirst } from "./domains.js";
 import { openSheet, addDialog } from "./dialogs.js";
 import { sortable } from "./drag.js";
 import { btn } from "./popkit.js";
@@ -59,7 +59,7 @@ export function openModes(ctx) {
       if (isDropdown(id)) return dropdownRow(hass, id);
       const ic = icon(entityIcon(hass, hass.states[id]));
       const state = h("small", {});
-      const sw = toggleSwitch(isOn(hass.states[id]), () => ctx.hass.callService(domainOf(id), "toggle", { entity_id: id }));
+      const sw = toggleSwitch(isOn(hass.states[id]), () => { if (confirmFirst(ctx, id)) ctx.hass.callService(domainOf(id), "toggle", { entity_id: id }); });
       const el = h("div", { class: "hp-qrow", role: "button", tabindex: "0" },
         h("span", { class: "hp-qrow-ic" }, ic),
         h("div", { class: "hp-qrow-text" }, h("b", {}, entityName(hass, id)), state), sw);

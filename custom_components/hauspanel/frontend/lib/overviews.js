@@ -6,7 +6,7 @@ import { h, icon, domainOf, slider, toggleSwitch, entityName, formatTime } from 
 import { isOn, hideMatcher, roomClimate, shownAreas } from "./model.js";
 import { openClimateSheet } from "./catsheets.js";
 import { openSheet } from "./dialogs.js";
-import { hazardInfo, entityIcon } from "./domains.js";
+import { hazardInfo, entityIcon, confirmFirst } from "./domains.js";
 import { snapshotUrl } from "./camera.js";
 import { statusItems, isAlert, isAllowedOpen, allowRule, pillName, secLabel, secLine, cameraList, HOME_SEC_CONTAINER, secIcon, secShown } from "./securityview.js";
 import { openThermostat } from "./climate.js";
@@ -238,6 +238,8 @@ export function openSecurityOverview(ctx, openClassic) {
     const smokeOn = s.smoke.filter((id) => hs.states[id]?.state === "on");
     const bad = open.length + smokeOn.length;
     banner.classList.toggle("alert", bad > 0);
+    // Only tilted windows open: the banner is yellow, not red (#95).
+    banner.classList.toggle("tilt", bad > 0 && !smokeOn.length && open.every((id) => windowState(hs, id) === "tilted"));
     banIc.icon = smokeOn.length ? hazardInfo(hs, s.smoke).alarmIcon : bad ? "mdi:shield-alert-outline" : "mdi:shield-check-outline";
     banBig.textContent = smokeOn.length ? hazardInfo(hs, s.smoke).alarm : bad ? openCountText(bad, open.filter((id) => windowState(hs, id) === "tilted").length) : t("sec_all_closed");
     banSub.textContent = bad ? [...smokeOn, ...open].map((id) => nameOf(hs, id)).join(" · ") : t("sec_all_closed_sub");
@@ -541,7 +543,7 @@ function openRoomLights(ctx, r) {
   const sheet = openSheet(ctx, { title: r.a.name, subtitle: t("cat_light"), cls: "qsheet ov-room-lights" });
   const list = h("div", { class: "hp-qlist" });
   const rows = r.ids.map((id) => {
-    const sw = toggleSwitch(isOn(ctx.hass.states[id]), () => ctx.hass.callService("light", "toggle", { entity_id: id }));
+    const sw = toggleSwitch(isOn(ctx.hass.states[id]), () => { if (confirmFirst(ctx, id)) ctx.hass.callService("light", "toggle", { entity_id: id }); });
     const sub = h("small");
     const el = h("div", { class: "hp-qrow", role: "button", tabindex: "0" }, h("span", { class: "hp-qrow-ic" }, icon("mdi:lightbulb-outline")),
       h("div", { class: "hp-qrow-text" }, h("b", {}, entityName(ctx.hass, id, r.a.name)), sub), sw);

@@ -1,7 +1,7 @@
 // A device tile (grid, focus) or row (list). Each one updates itself when its state changes.
 import { h, icon, domainOf, bindTapHold, toggleSwitch, lightColor, isUnavailable, entityName, slider } from "./util.js";
 import { isOn } from "./model.js";
-import { entityIcon, stateText, tapAction, buildControls, hasControls, isShade, askBeforeSwitch, canAskBeforeSwitch } from "./domains.js";
+import { entityIcon, stateText, tapAction, buildControls, hasControls, isShade, askBeforeSwitch, canAskBeforeSwitch, confirmFirst } from "./domains.js";
 import { meterOf, watts, formatWatts, deviceName, applianceFor, applianceText } from "./usage.js";
 import { isPowerSensor, powerDeviceOf, powerDeviceState, powerDeviceIcon } from "./powerdevice.js";
 
@@ -214,7 +214,11 @@ export function createTile(ctx, entityId, { size = 1, areaName, variant = "tile"
       // A slim brightness bar, like a dimmer.
       const bri = (st) => (st?.state === "on" ? Math.round(((st.attributes.brightness ?? 255) / 255) * 100) : 0);
       const mini = slider({ value: bri(st0), min: 0, max: 100, cls: "mini", label: t("brightness"),
-        onChange: (v) => ctx.hass.callService("light", v ? "turn_on" : "turn_off", v ? { entity_id: entityId, brightness_pct: v } : { entity_id: entityId }) });
+        onChange: (v) => {
+          // Pulled to 0 it switches off, so a lamp set to ask first asks here as well (#115).
+          if (!v && ctx.hass.states[entityId]?.state === "on" && !confirmFirst(ctx, entityId)) return mini.update(bri(ctx.hass.states[entityId]));
+          ctx.hass.callService("light", v ? "turn_on" : "turn_off", v ? { entity_id: entityId, brightness_pct: v } : { entity_id: entityId });
+        } });
       mini.addEventListener("pointerdown", (e) => { if (ctx.editing) e.preventDefault(); });
       el.append(mini);
       controls = { update: (st) => mini.update(bri(st)) };

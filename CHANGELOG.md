@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.35.1
+
+- **Ask before switching**: also asks in the device popup and in the room popup, not only on the tile's icon.
+- **Tilted windows**: in the security popup a tilted window shows in yellow, like in the room popup, instead of red.
+- **Room pictures**: no thin strip of the picture's other edge shows along the card's border any more.
+- **Panel layout**: with the tabs in the sidebar, the sidebar and the page reach down to the bottom of the screen instead of leaving room for the tab bar that is no longer there.
+- **Separators**: take no more room than a heading, so the space around them matches the scenes heading.
+- **Cars without a drive battery**: the car popup's ring shows the fuel level instead of an empty battery.
+- **Air heads-up**: sensors hidden under *Settings → Hiding*, like one outside, no longer trigger it.
+
 ## 1.35.0
 
 - **Popups**: in Lite mode, parts of a popup underneath, like the window bars of the shades overview, no longer show through the popup on top or take its taps. The shades overview says open and closed with the same words as the single shade.

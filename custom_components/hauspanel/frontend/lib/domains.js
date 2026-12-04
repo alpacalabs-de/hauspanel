@@ -189,20 +189,28 @@ export function armConfirm(entityId, now = Date.now()) {
   armedAt = entityId ? now : 0;
 }
 
+/**
+ * May this device be switched right now? Set to ask first (#115), the first tap only says so and arms it, the
+ * second one within four seconds switches. Later it is forgotten again, so a tap in passing never switches a PC
+ * off. Every place that switches a single device calls this first: the tile, the device popup's power button,
+ * the room popup's switches and the light lists (#115, A191).
+ */
+export function confirmFirst(ctx, entityId) {
+  if (!askBeforeSwitch(ctx, entityId)) return true;
+  if (!confirmArmed(entityId)) {
+    armConfirm(entityId);
+    ctx.toast?.(t("pk_tap_again"));
+    return false;
+  }
+  armConfirm(null);
+  return true;
+}
+
 export function tapAction(ctx, entityId) {
   const { hass } = ctx;
   const st = hass.states[entityId];
   if (isUnavailable(st)) return false;
-  // Set to ask first (#115): the first tap only says so, the second one switches. Four seconds later
-  // it is forgotten again, so a tap in passing never switches a PC off.
-  if (askBeforeSwitch(ctx, entityId)) {
-    if (!confirmArmed(entityId)) {
-      armConfirm(entityId);
-      ctx.toast?.(t("pk_tap_again"));
-      return true;
-    }
-    armConfirm(null);
-  }
+  if (!confirmFirst(ctx, entityId)) return true;
   const d = domainOf(entityId);
   const call = (dom, svc, data = {}) => hass.callService(dom, svc, { entity_id: entityId, ...data });
   switch (d) {
@@ -365,7 +373,7 @@ export function buildControls(ctx, entityId, mode = "card") {
   if (mode === "sheet" && SHEET_POWER.has(d)) {
     const label = h("span", {});
     const pw = h("button", { class: "hp-power-big", role: "switch" }, icon("mdi:power"), label);
-    pw.addEventListener("click", () => call(d, "toggle"));
+    pw.addEventListener("click", () => { if (confirmFirst(ctx, entityId)) call(d, "toggle"); });
     const readings = h("div", { class: "hp-readings" });
     // Sockets show their watts in the usage block below; dimmers keep the readings here.
     const siblings = d === "switch" ? [] : deviceReadings(ctx.hass, entityId);

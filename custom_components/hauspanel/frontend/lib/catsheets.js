@@ -1,7 +1,7 @@
 // Popups behind the status chips on Home: lights that are on, thermostats, security and power.
 import { h, icon, entityName, formatNumber, toggleSwitch } from "./util.js";
 import { isOn, hideMatcher } from "./model.js";
-import { entityIcon } from "./domains.js";
+import { entityIcon, confirmFirst } from "./domains.js";
 import { openSheet } from "./dialogs.js";
 import { meterSensors, watts, formatWatts, deviceName } from "./usage.js";
 import { t } from "./i18n.js";
@@ -53,7 +53,7 @@ export function openLightSheet(ctx, lights) {
     sheet.el.querySelector(".hp-sheet-sub")?.replaceChildren(on ? t("n_on", { n: on }) : t("all_off"));
     list.replaceChildren(...ids.map((id) => {
       const st = hass.states[id];
-      const sw = toggleSwitch(isOn(st), () => hass.callService("light", "toggle", { entity_id: id }));
+      const sw = toggleSwitch(isOn(st), () => { if (confirmFirst(ctx, id)) hass.callService("light", "toggle", { entity_id: id }); });
       const row = listRow(ctx, id, sw);
       const b = st?.attributes.brightness;
       row.sub.textContent = [roomOf(ctx, id), isOn(st) ? (b ? `${Math.round((b / 255) * 100)} %` : t("on")) : t("off")].filter(Boolean).join(" · ");

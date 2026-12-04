@@ -87,3 +87,25 @@ test("own limits for the air heads-up; without a setting the defaults, nonsense 
   assert.deepEqual(airRooms(hass, airLimits({ airLimits: { co2: 1000 } })).map((r) => r.area), ["kitchen"]);
   assert.ok(HOUSE_KEYS.includes("airLimits"));
 });
+
+test("A197: a humidity sensor hidden under Settings → Hiding sets off no air heads-up, another one in the room still does (#138)", async () => {
+  const { airRooms } = await import(LIB + "notices.js");
+  const { fakeHass } = await import("./fake.mjs");
+  const hum = (v) => ({ state: String(v), attributes: { device_class: "humidity" } });
+  const hass = fakeHass({
+    areas: { terrace: { area_id: "terrace", name: "Wintergarten" }, bath: { area_id: "bath", name: "Bath" } },
+    states: { "sensor.terrace_humidity": hum(85), "sensor.bath_humidity": hum(50), "sensor.bath_humidity_2": hum(50) },
+    entities: { "sensor.terrace_humidity": { area_id: "terrace" }, "sensor.bath_humidity": { area_id: "bath" }, "sensor.bath_humidity_2": { area_id: "bath" } },
+  });
+  // Without a rule: as before.
+  assert.deepEqual(airRooms(hass).map((r) => r.area), ["terrace"]);
+  assert.deepEqual(airRooms(hass, undefined, {}).map((r) => r.area), ["terrace"]);
+  // Hidden by entity or by pattern: nothing.
+  assert.deepEqual(airRooms(hass, undefined, { entities: ["sensor.terrace_humidity"] }), []);
+  assert.deepEqual(airRooms(hass, undefined, { patterns: ["*terrace*"] }), []);
+  // Two in the bath, the hidden one high: the other one still counts.
+  hass.states["sensor.bath_humidity"].state = "90";
+  hass.states["sensor.bath_humidity_2"].state = "75";
+  const r = airRooms(hass, undefined, { entities: ["sensor.terrace_humidity", "sensor.bath_humidity"] });
+  assert.deepEqual(r.map((x) => [x.area, x.humidity]), [["bath", 75]]);
+});

@@ -210,3 +210,33 @@ test("A170: group buttons leave a device that asks first alone (#115)", async ()
   assert.deepEqual(calls, [["light.a"]]);
   assert.equal(hass.states["light.pc"].state, "off");
 });
+
+test("A191: confirmFirst says no on the first call, yes on the second, then no again; without the setting always yes (#115)", async () => {
+  const { confirmFirst, armConfirm, CONFIRM_MS } = await import(LIB + "domains.js");
+  const hass = fakeHass({ states: { "switch.pc": "on", "light.lamp": "on" } });
+  const said = [];
+  const ctx = { hass, settings: { s: { confirmSwitch: { "switch.pc": true } } }, toast: (m) => said.push(m) };
+  armConfirm(null);
+  assert.equal(confirmFirst(ctx, "switch.pc"), false);
+  assert.equal(said.length, 1, "it says to tap again");
+  assert.equal(confirmFirst(ctx, "switch.pc"), true);
+  assert.equal(confirmFirst(ctx, "switch.pc"), false, "the next tap asks again");
+  // Too late for the second tap: it asks again.
+  armConfirm("switch.pc", Date.now() - CONFIRM_MS - 1);
+  assert.equal(confirmFirst(ctx, "switch.pc"), false);
+  armConfirm(null);
+  // Not set: always yes, and nothing is said.
+  said.length = 0;
+  assert.equal(confirmFirst(ctx, "light.lamp"), true);
+  assert.equal(confirmFirst(ctx, "light.lamp"), true);
+  assert.equal(confirmFirst({ hass }, "switch.pc"), true);
+  assert.equal(said.length, 0);
+});
+
+test("A191: the device popup's power button and the room popup's switches go through confirmFirst (#115)", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const dom = await readFile(new URL(LIB + "domains.js"), "utf8");
+  assert.match(dom, /pw\.addEventListener\("click", \(\) => \{ if \(confirmFirst\(ctx, entityId\)\) call\(d, "toggle"\)/);
+  const rp = await readFile(new URL(LIB + "roompop.js"), "utf8");
+  assert.equal((rp.match(/confirmFirst\(ctx, id\)/g) || []).length, 3, "lamp switch, lamp slider at 0, other switches");
+});

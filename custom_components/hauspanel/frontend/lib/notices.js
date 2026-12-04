@@ -1,7 +1,7 @@
 // Notices: entities you pick yourself ("Mail is here", "Washing done") that show on Home only while they say so.
 import { h, icon, domainOf, bindTapHold, entityName, toggleSwitch, formatNumber, devEntities, devIdx } from "./util.js";
 import { entityIcon, stateText, HAZARD, hazardInfo } from "./domains.js";
-import { candidateEntities, isOutdoorRoom, OUTSIDE } from "./model.js";
+import { candidateEntities, isOutdoorRoom, OUTSIDE, hideMatcher } from "./model.js";
 import { warningInfo, warningLine, openWarnings } from "./warnings.js";
 import { haNotes, haNotesOn, notesLine, openHaNotes } from "./hanotes.js";
 import { openSheet } from "./dialogs.js";
@@ -163,11 +163,13 @@ const DEFAULT_LIMITS = airLimits({});
  * Rooms that should be aired: [{ area, co2, co2Id, humidity, humidityId }] with CO2 or humidity at or above the limit.
  * Outdoor rooms and outdoor sensors don't count, nor rooms with a window already open.
  */
-export function airRooms(hass, lim = DEFAULT_LIMITS) {
+export function airRooms(hass, lim = DEFAULT_LIMITS, hide = null) {
+  // What is hidden under Settings → Hiding counts as little as what is hidden in HA (#138).
+  const hidden = hide ? hideMatcher(hass, hide) : () => false;
   const rooms = new Map();
   const of = (area) => rooms.get(area) || rooms.set(area, { area, co2: null, co2Id: null, humidity: null, humidityId: null, open: false }).get(area);
   for (const [id, st] of Object.entries(hass.states)) {
-    if (hass.entities?.[id]?.hidden) continue;
+    if (hass.entities?.[id]?.hidden || hidden(id)) continue;
     const area = areaIdOf(hass, id);
     if (!area) continue;
     const dc = st.attributes?.device_class;
@@ -456,7 +458,7 @@ export function noticesBlock(ctx) {
     // Notices of the same group that show at the same time become one pill.
     const groups = groupNotices(ctx.settings.s.notices, now);
     const wh = windowHeatOn(ctx) ? windowHeatRooms(hass) : [];
-    const air = airOn(ctx) ? airRooms(hass, airLimits(ctx.settings.s)) : [];
+    const air = airOn(ctx) ? airRooms(hass, airLimits(ctx.settings.s), ctx.settings.s.hide) : [];
     const secIds = ctx.securityItems?.() || null;
     const hz = hazardOn(ctx) ? hazardAlarms(hass, secIds) : [];
     const hzb = hazardOn(ctx) ? hazardBatteries(hass, ctx.settings.s.maintIgnore || [], secIds, devIdx(ctx)) : [];

@@ -963,6 +963,8 @@ class HausPanelElement extends HTMLElement {
     const inSide = side.tabs && this.layout === "sidebar" && !this.narrow && !this.editing
       && sideShownOn(side, this.tab) && !sideFolded(this.settings.device);
     dock.hidden = !!inSide;
+    // No bar at the bottom: the sidebar and the page reach down to the bottom edge (#137).
+    this._rootEl?.classList.toggle("no-dock", !!inSide);
     if (inSide) return;
     const box = h("div", { class: "hp-dock-tabs", dataset: { container: "dock" } });
     for (const key of tabs.items) {

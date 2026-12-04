@@ -2,7 +2,7 @@
 // the room's own devices, scenes, and closed sections with every lamp, shade, switch and player.
 import { h, icon, domainOf, slider, toggleSwitch, lightColor, entityName } from "./util.js";
 import { isOn, roomPresence, dedupeGroups, countedLights, trackedOf, tooHot } from "./model.js";
-import { entityIcon, tapAction, isShade, canAskBeforeSwitch } from "./domains.js";
+import { entityIcon, tapAction, isShade, canAskBeforeSwitch, confirmFirst } from "./domains.js";
 import { openSheet } from "./dialogs.js";
 import { sortable } from "./drag.js";
 import { openThermostat } from "./climate.js";
@@ -251,8 +251,12 @@ export function openRoomPopup(ctx, areaId) {
       const ic = icon("mdi:lightbulb");
       const icBox = h("span", { class: "ic" }, ic);
       const pct = h("small");
-      const sw = toggleSwitch(false, () => ctx.hass.callService("light", "toggle", { entity_id: id }));
-      const bar = dimmable(hass.states[id]) ? slider({ value: 0, cls: "hp-ov-bri", label: t("brightness"), onChange: (v) => ctx.hass.callService("light", v <= 0 ? "turn_off" : "turn_on", { entity_id: id, ...(v > 0 ? { brightness_pct: v } : {}) }) }) : null;
+      const sw = toggleSwitch(false, () => { if (confirmFirst(ctx, id)) ctx.hass.callService("light", "toggle", { entity_id: id }); });
+      const bar = dimmable(hass.states[id]) ? slider({ value: 0, cls: "hp-ov-bri", label: t("brightness"), onChange: (v) => {
+        // Pulled to 0 it switches off, so a lamp set to ask first asks here as well.
+        if (v <= 0 && isOn(ctx.hass.states[id]) && !confirmFirst(ctx, id)) return bar.update(pctOf(ctx.hass.states[id]));
+        ctx.hass.callService("light", v <= 0 ? "turn_off" : "turn_on", { entity_id: id, ...(v > 0 ? { brightness_pct: v } : {}) });
+      } }) : null;
       const row = h("div", { class: "hp-rp-row" }, icBox, h("button", { class: "txt" }, h("b", {}, name(id)), pct), sw, ...(bar ? [bar] : []));
       row.querySelector(".txt").addEventListener("click", () => ctx.openDetails(id));
       list.append(row);
@@ -353,7 +357,7 @@ export function openRoomPopup(ctx, areaId) {
       const d = domainOf(id);
       const ic = icon(entityIcon(hass, hass.states[id]));
       const sub = h("small");
-      const right = d === "cover" ? h("button", { class: "hp-chip" }, t("rp_open_close")) : toggleSwitch(false, () => ctx.hass.callService(d === "input_boolean" ? "input_boolean" : d, "toggle", { entity_id: id }));
+      const right = d === "cover" ? h("button", { class: "hp-chip" }, t("rp_open_close")) : toggleSwitch(false, () => { if (confirmFirst(ctx, id)) ctx.hass.callService(d === "input_boolean" ? "input_boolean" : d, "toggle", { entity_id: id }); });
       if (d === "cover") right.addEventListener("click", () => ctx.openDetails(id));
       const row = h("div", { class: "hp-rp-row" }, h("span", { class: "ic" }, ic), h("button", { class: "txt" }, h("b", {}, name(id)), sub), right);
       row.querySelector(".txt").addEventListener("click", () => ctx.openDetails(id));

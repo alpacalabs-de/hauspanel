@@ -7,7 +7,8 @@ import { h, icon, formatNumber, formatTime, formatDate, bindTapHold, domainOf, e
 import { windowsOf, windowState, windowAjar, windowIcon } from "./windows.js";
 import { isOn, roomPresence, roomHasContent, dedupeGroups, countedLights, trackedOf, roomClimateTemp, cardPicture, shownAreas, homeRoomKeys, roomHidden } from "./model.js";
 import { createTile, createSeparator, createScenePill } from "./tile.js";
-import { MEDIA, entityIcon, stateText, isShade } from "./domains.js";
+import { MEDIA, entityIcon, stateText, isShade, confirmFirst } from "./domains.js";
+import { watchSepRows } from "./fit.js";
 import { sortable } from "./drag.js";
 import { t, currentLang } from "./i18n.js";
 import { sideWidgets, sideShownOn, sideFolded, SIDE_DEFAULTS } from "./sidepanel.js";
@@ -690,6 +691,7 @@ export function overview(ctx, { container = "home", own = false, onAdd = null } 
   const { items, hidden } = ctx.settings.arrange(container, auto, valid);
   // With a separator, tiles stay below it: no filling of gaps above (#132).
   const grid = h("div", { class: `hp-overview ${items.some((k) => k.startsWith("sep:")) ? "has-sep" : ""}`, dataset: { container } });
+  watchSepRows(grid);
   for (const key of items) {
     let el = null;
     if (key.startsWith("room:")) {
@@ -848,7 +850,7 @@ function onPill(ctx, id) {
   sw.addEventListener("pointerdown", (e) => e.stopPropagation());
   sw.addEventListener("click", (e) => {
     e.stopPropagation();
-    if (!ctx.editing) ctx.hass.callService(domainOf(id), "toggle", { entity_id: id });
+    if (!ctx.editing && confirmFirst(ctx, id)) ctx.hass.callService(domainOf(id), "toggle", { entity_id: id });
   });
   // A printer's chamber light opens the printer.
   const open = () => {
@@ -1320,6 +1322,7 @@ export function itemsBox(ctx, g, variant) {
   const expand = (keys) => keys.flatMap((k) => (k === gkey ? grouped : [k]));
   const custom = !!g.sort && !!(ctx.settings.cont(g.container).order || []).length;
   const box = h("div", { class: `hp-items ${variant} ${items.some((k) => k.startsWith("sep:")) ? "has-sep" : ""}`, dataset: { container: g.container } });
+  watchSepRows(box);
   for (const key of items) {
     let el;
     if (key.startsWith("sep:")) el = createSeparator(ctx, g.container, key, ctx.settings.sepTitle(g.container, key));

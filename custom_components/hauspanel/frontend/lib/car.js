@@ -243,9 +243,15 @@ export function carName(hass, dev) {
   return d?.name_by_user || d?.name || "";
 }
 /** Short line for a tile: "82 % · 294 km" or "Lädt · 82 %". */
+/**
+ * What the car popup's ring shows (#128, A196): the drive battery, or the tank for a car that has none
+ * (a petrol or diesel car). Hybrids and electric cars keep the battery.
+ */
+export const ringSlot = (s) => (!s?.battery && s?.fuel ? "fuel" : "battery");
+
 export function carText(hass, dev) {
   const s = carSlots(hass, dev);
-  const b = num(hass, s.battery);
+  const b = num(hass, s[ringSlot(s)]);
   const r = num(hass, s.range) ?? num(hass, s.erange) ?? num(hass, s.frange);
   const charging = carCharging(hass, s);
   return [charging ? t("car_charging") : null, b != null ? `${Math.round(b)} %` : null, r != null ? `${Math.round(r)} km` : null].filter(Boolean).join(" · ");
@@ -262,13 +268,15 @@ export function openCar(ctx, dev) {
   const picBox = h("div", { class: "hp-car-stage" }, h("i", { class: "hp-car-floor" }), pic, h("span", { class: "hp-car-where" }));
   const rg = ring("hp-app-ring hp-car-ring");
   const bBig = h("b");
-  const battDial = h("div", { class: "hp-car-dial" }, rg.svg, h("div", { class: "hp-app-center" }, h("span", { class: "hp-car-bolt" }, icon("mdi:lightning-bolt")), bBig, h("small", {}, t("car_battery"))));
+  // No drive battery but a tank: the ring shows the tank, and the tank bar on the right goes (#128).
+  const onFuel = ringSlot(s) === "fuel";
+  const battDial = h("div", { class: "hp-car-dial" }, rg.svg, h("div", { class: "hp-app-center" }, h("span", { class: "hp-car-bolt" }, icon(onFuel ? "mdi:gas-station" : "mdi:lightning-bolt")), bBig, h("small", {}, t(onFuel ? "car_fuel" : "car_battery"))));
   const fuelFill = h("i");
   const fuelVal = h("b");
   const fuel = h("div", { class: "hp-car-fuel" }, h("div", { class: "head" }, h("span", {}, icon("mdi:gas-station"), t("car_fuel")), fuelVal), h("div", { class: "bar" }, fuelFill));
   const range = h("div", { class: "hp-car-range" });
   const charge = h("div", { class: "hp-car-charge" });
-  const hero = h("div", { class: "hp-car-hero" }, battDial, h("div", { class: "hp-car-side" }, range, s.fuel ? fuel : "", charge));
+  const hero = h("div", { class: "hp-car-hero" }, battDial, h("div", { class: "hp-car-side" }, range, s.fuel && !onFuel ? fuel : "", charge));
 
   const sLock = stat("mdi:car-key", t("car_locked"));
   const sOpen = stat("mdi:car-door", t("car_doors"));
@@ -305,12 +313,12 @@ export function openCar(ctx, dev) {
     const tr = hs.states[s.tracker];
     const where = tr ? (tr.state === "home" ? t("car_home") : tr.state === "not_home" ? t("car_away") : hs.formatEntityState?.(tr) || tr.state) : "";
     picBox.querySelector(".hp-car-where").replaceChildren(icon(tr?.state === "home" ? "mdi:home-outline" : "mdi:map-marker-outline"), h("span", {}, where));
-    const b = num(hs, s.battery);
+    const b = num(hs, onFuel ? s.fuel : s.battery);
     rg.set(b ?? 0);
     bBig.textContent = b != null ? `${Math.round(b)}%` : "–";
     const charging = carCharging(hs, s);
     hero.classList.toggle("charging", charging);
-    hero.dataset.tone = b != null && b < 20 ? "low" : "";
+    hero.dataset.tone = b != null && b < (onFuel ? 15 : 20) ? "low" : "";
     const f = num(hs, s.fuel);
     fuelFill.style.width = `${f ?? 0}%`;
     fuelVal.textContent = f != null ? `${Math.round(f)} %` : "–";

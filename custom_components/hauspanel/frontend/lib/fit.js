@@ -18,10 +18,29 @@ const spanOf = (...vals) => {
  * with one, tiles stay below their separator (#132), so placing only goes forward from the last item.
  */
 export function rowsFor(items, c) {
+  return placeRows(items, c).rows;
+}
+
+/**
+ * The rows a separator sits on (#132, A194), counted from 0. A separator takes no more room than a heading,
+ * so its row is low; everything else keeps the tile height.
+ */
+export function sepRows(items, c) {
+  return placeRows(items, c).seps;
+}
+
+/** The row template for these items: the tile height, and "auto" (as low as the separator) on separator rows. */
+export function rowTemplate(items, c, tile = "var(--hp-tile-h)") {
+  const { rows, seps } = placeRows(items, c);
+  return Array.from({ length: rows }, (_, r) => (seps.includes(r) ? "auto" : tile)).join(" ");
+}
+
+function placeRows(items, c) {
   const sparse = items.some((it) => it.full);
   let curR = 0;
   let curC = 0;
   const rows = [];
+  const seps = [];
   const free = (r, col, w, hgt) => {
     for (let y = r; y < r + hgt; y++) for (let x = col; x < col + w; x++) if (rows[y]?.[x]) return false;
     return true;
@@ -37,13 +56,41 @@ export function rowsFor(items, c) {
           for (let x = col; x < col + w; x++) rows[y][x] = true;
         }
         placed = true;
+        if (it.full) seps.push(r);
         curR = r;
         curC = col + w;
         break;
       }
     }
   }
-  return rows.length;
+  return { rows: rows.length, seps };
+}
+
+const gridItems = (grid) => [...grid.children]
+  .filter((el) => getComputedStyle(el).display !== "none")
+  .map((el) => {
+    const s = getComputedStyle(el);
+    return { w: spanOf(s.gridColumnStart, s.gridColumnEnd, el.style.gridColumn), h: spanOf(s.gridRowStart, s.gridRowEnd), full: el.classList.contains("hp-sep") };
+  });
+
+/**
+ * A grid with separators gets low rows for them (#132, A194): without this every separator took a whole row of
+ * tile height. Runs whenever the grid changes size, on phones as well.
+ */
+export function applySepRows(grid) {
+  if (!grid?.classList.contains("has-sep") || !grid.isConnected) return;
+  const cs = getComputedStyle(grid);
+  if (cs.display !== "grid") return;
+  const c = cs.gridTemplateColumns.split(" ").filter(Boolean).length;
+  if (!c) return;
+  const tpl = rowTemplate(gridItems(grid), c);
+  if (grid.style.gridTemplateRows !== tpl) grid.style.gridTemplateRows = tpl;
+}
+
+/** Keeps the separator rows low while the grid lives. */
+export function watchSepRows(grid) {
+  if (typeof ResizeObserver === "undefined" || !grid?.classList.contains("has-sep")) return;
+  new ResizeObserver(() => applySepRows(grid)).observe(grid);
 }
 
 /** Height left for el inside the scroller, after what sits above and below it. */
@@ -187,15 +234,17 @@ export const HEIGHTS = { normal: 1, low: 0.92, lower: 0.85 };
  * (only the height is worked out); otherwise the count that gives the most balanced cards. `scroll`: even the
  * lowest cards do not fit, so the page scrolls a little.
  */
-export function planTiles(items, W, H, { gap = 12, cols = 0 } = {}) {
+export function planTiles(items, W, H, { gap = 12, cols = 0, sepH = 0 } = {}) {
   if (!items.length || W <= 0 || H < MIN_H) return null;
   const cFrom = cols || Math.max(1, Math.floor((W + gap) / (MAX_W + gap)));
   const cTo = cols || Math.max(cFrom, Math.floor((W + gap) / (MIN_W + gap)));
   let best = null;
   for (let c = cFrom; c <= cTo; c++) {
     const w = (W - gap * (c - 1)) / c;
-    const rows = rowsFor(items, c);
-    const h = Math.min(MAX_H, (H - gap * (rows - 1)) / rows);
+    const { rows, seps } = placeRows(items, c);
+    // Separator rows are only as high as a heading (sepH, measured), the rest share what is left.
+    const low = sepH > 0 ? seps.length : 0;
+    const h = Math.min(MAX_H, (H - gap * (rows - 1) - low * sepH) / Math.max(1, rows - low));
     if (h < MIN_H) continue;
     const score = Math.min(w * 0.85, h); // balanced cards beat flat or skinny ones
     if (!best || score > best.score) best = { c, w, h, score };
@@ -262,22 +311,20 @@ export function fitToScreen(main, { editing = false, size = "auto", height = "no
   // A fixed number of columns, also while editing and with a fixed size (then the height stays as chosen).
   const n = fixedCols(grid.closest(".hp-room-view") ? colsRoom : cols);
   if (n) grid.style.gridTemplateColumns = `repeat(${n}, minmax(0, 1fr))`;
+  applySepRows(grid);
   // A fixed size is kept as chosen, even if that means scrolling; only "fill screen" fits everything.
   if (editing || !auto) return;
 
   const gap = parseFloat(cs.rowGap) || 12;
   const W = grid.clientWidth;
   const H = spaceFor(scroller, grid);
-  const items = [...grid.children]
-    .filter((el) => getComputedStyle(el).display !== "none")
-    .map((el) => {
-      const s = getComputedStyle(el);
-      return { w: spanOf(s.gridColumnStart, s.gridColumnEnd, el.style.gridColumn), h: spanOf(s.gridRowStart, s.gridRowEnd), full: el.classList.contains("hp-sep") };
-    });
-  const best = planTiles(items, W, H, { gap, cols: n });
+  const items = gridItems(grid);
+  const sep = grid.querySelector(":scope > .hp-sep");
+  const best = planTiles(items, W, H, { gap, cols: n, sepH: sep ? sep.getBoundingClientRect().height : 0 });
   if (!best) return;
 
   grid.style.gridTemplateColumns = `repeat(${best.c}, minmax(0, 1fr))`;
+  applySepRows(grid);
   grid.style.setProperty("--hp-tile-h", `${Math.floor(best.h)}px`);
   grid.classList.add("hp-fit");
   grid.classList.toggle("tight", best.h < 112 || best.w < 150);

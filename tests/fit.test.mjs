@@ -131,3 +131,20 @@ test("separators: tiles stay below theirs, no filling of gaps above; without one
   // With a separator further down, the same start may not be filled from behind it.
   assert.equal(rowsFor([t(1), t(2), { w: 1, h: 1, full: true }, t(1)], 2), 4);
 });
+
+test("A194: separator rows are low, so a separator takes no more room than a heading (#132)", async () => {
+  const { sepRows, rowTemplate, planTiles } = await import(LIB + "fit.js");
+  const t = (w = 1, h = 1) => ({ w, h });
+  const sep = { w: 1, h: 1, full: true };
+  const items = [t(1), t(1), sep, t(1), t(1, 2), sep, t(1)];
+  assert.deepEqual(sepRows(items, 2), [1, 4], "a separator after the first row, one after the tall tile");
+  assert.equal(rowTemplate(items, 2, "100px"), "100px auto 100px 100px auto 100px");
+  // Without a separator: no low rows at all.
+  assert.deepEqual(sepRows([t(1), t(2)], 2), []);
+  assert.equal(rowTemplate([t(1), t(1), t(1)], 2, "h"), "h h");
+  // Fitting counts a separator row as its own height, so the tiles get the rest: taller than before.
+  const plain = planTiles(items, 900, 700, { gap: 12, cols: 2 });
+  const low = planTiles(items, 900, 700, { gap: 12, cols: 2, sepH: 24 });
+  assert.ok(low.h > plain.h, `${low.h} > ${plain.h}`);
+  assert.ok(Math.abs(low.h * 4 + 24 * 2 + 12 * 5 - 700) < 1 || low.h === 260, "four tile rows and two separator rows fill the height");
+});

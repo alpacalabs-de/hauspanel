@@ -336,3 +336,23 @@ test("without its EV battery a kia_uvo car never takes the 12 V battery; another
   const other = kiaHouse("some_car");
   assert.equal(carSlots(other, "ev3").cable, undefined, "no translation keys read for an unknown platform");
 });
+
+test("A196: a car without a drive battery shows its tank in the ring and in its line; hybrids keep the battery (#128)", async () => {
+  const { ringSlot } = await import(LIB + "car.js");
+  assert.equal(ringSlot({ fuel: "sensor.f" }), "fuel");
+  assert.equal(ringSlot({ battery: "sensor.b", fuel: "sensor.f" }), "battery", "a hybrid keeps the battery");
+  assert.equal(ringSlot({ battery: "sensor.b" }), "battery");
+  assert.equal(ringSlot({}), "battery");
+  // A Kia Ceed from kia_uvo: no EV battery, a tank and a range.
+  const hass = kiaHouse();
+  delete hass.states["sensor.ev3_ev_battery_level"];
+  delete hass.entities["sensor.ev3_ev_battery_level"];
+  hass.states["sensor.ev3_fuel_level"] = { entity_id: "sensor.ev3_fuel_level", state: "47", attributes: { unit_of_measurement: "%" } };
+  hass.entities["sensor.ev3_fuel_level"] = { entity_id: "sensor.ev3_fuel_level", device_id: "ev3", platform: "kia_uvo", translation_key: "fuel_level" };
+  const s = carSlots(hass, "ev3");
+  assert.equal(s.fuel, "sensor.ev3_fuel_level");
+  assert.equal(ringSlot(s), "fuel");
+  assert.equal(carText(hass, "ev3"), "47 % · 402 km");
+  // The electric one is unchanged.
+  assert.equal(carText(kiaHouse(), "ev3"), "71 % · 402 km");
+});

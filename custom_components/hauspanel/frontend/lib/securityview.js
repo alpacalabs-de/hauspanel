@@ -392,6 +392,8 @@ export function openSecuritySheet(ctx) {
     hero.classList.toggle("alert", openIds.length > 0);
     heroIc.icon = openIds.length ? "mdi:shield-alert-outline" : "mdi:shield-check-outline";
     const tiltedIds = openIds.filter((k) => windowState(hs, k) === "tilted");
+    // Only tilted windows open: yellow, not red (#95).
+    hero.classList.toggle("tilt", openIds.length > 0 && tiltedIds.length === openIds.length);
     heroBig.textContent = openIds.length ? openText({ open: openIds, tilted: tiltedIds }) : t("sec_all_closed");
     heroSub.textContent = openIds.length ? openIds.map((k) => secLine(hs, ctx.model, k)).join(" · ") : t("sec_all_closed_sub");
   };
