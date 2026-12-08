@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { LIB } from "./fake.mjs";
 
-const { mediaAspect, mediaHasAudio } = await import(LIB + "camera.js");
+const { mediaAspect, mediaHasAudio, stallWait, STALL_MS } = await import(LIB + "camera.js");
 
 test("a video reports its own shape, a picture its natural size", () => {
   assert.equal(mediaAspect({ videoWidth: 1920, videoHeight: 1080 }), 1.7778);
@@ -212,4 +212,70 @@ test("camera controls from another device: a Reolink camera shown through Frigat
   // A picked device that is gone falls back to the camera's own.
   assert.equal(controlDevice(hass, "camera.frigate_drive", { "camera.frigate_drive": "gone" }), "frig");
   assert.deepEqual(controlDevices(hass), [{ id: "reo", name: "Drive PTZ" }]);
+});
+
+// --- a picture that froze: when the stream is started over --------------------------------------
+test("a frozen picture is given a few seconds, then the wait doubles up to five minutes", () => {
+  // Home Assistant lets a stream die without telling the page: the last frame simply stands there.
+  // The first try comes quickly, so a camera that is only hiccuping is back within a quarter minute.
+  assert.equal(stallWait(0), STALL_MS);
+  assert.equal(STALL_MS, 12000);
+  // Each try that did not help waits twice as long, so a camera that is really gone is not hammered.
+  assert.equal(stallWait(1), 24000);
+  assert.equal(stallWait(2), 48000);
+  assert.equal(stallWait(3), 96000);
+  // And it stops growing at five minutes, so a camera that comes back at night is picked up again.
+  assert.equal(stallWait(5), 300000);
+  assert.equal(stallWait(50), 300000);
+  // Nonsense counts as the first try rather than as no wait at all.
+  assert.equal(stallWait(-3), STALL_MS);
+  assert.equal(stallWait(undefined), STALL_MS);
+  assert.equal(stallWait(null), STALL_MS);
+  // Every wait is long enough that a slow stream is not cut off while it is still starting:
+  // the watchdog gives HLS up to three rounds of 6 s before it falls back to MJPEG.
+  for (const n of [0, 1, 2, 3]) assert.ok(stallWait(n) >= 12000, String(n));
+});
+
+// --- the slow path is a note with a date on it ---------------------------------------------------
+const { prefersMjpeg, noteMjpeg, forgetMjpeg, MJPEG_NOTE_MS, streamRounds } = await import(LIB + "camera.js");
+
+test("a camera that gave no picture goes straight to MJPEG, but not for ever", () => {
+  forgetMjpeg();
+  const t0 = 1000000;
+  // Nothing noted: the fast path (WebRTC or HLS) is tried first.
+  assert.equal(prefersMjpeg("camera.einfahrt", t0), false);
+  // After the normal player showed nothing, the next try skips it.
+  noteMjpeg("camera.einfahrt", t0);
+  assert.equal(prefersMjpeg("camera.einfahrt", t0), true);
+  assert.equal(prefersMjpeg("camera.einfahrt", t0 + MJPEG_NOTE_MS - 1), true, "kurz davor noch");
+  // Ten minutes on, the fast path is given another chance: the reason was usually a passing one
+  // (Home Assistant starting, go2rtc not ready yet), and on a wall tablet nobody reloads the page.
+  assert.equal(prefersMjpeg("camera.einfahrt", t0 + MJPEG_NOTE_MS), false);
+  assert.equal(MJPEG_NOTE_MS, 600000);
+  // And the expired note is gone, so the very next look does not have to wait again.
+  assert.equal(prefersMjpeg("camera.einfahrt", t0 + MJPEG_NOTE_MS + 1), false);
+});
+
+test("the note belongs to one camera, and a later failure starts the clock again", () => {
+  forgetMjpeg();
+  const t0 = 2000000;
+  noteMjpeg("camera.einfahrt", t0);
+  // One bad camera does not drag the others onto the slow path.
+  assert.equal(prefersMjpeg("camera.strasse", t0), false);
+  assert.equal(prefersMjpeg("camera.einfahrt", t0), true);
+  // It failed again later: the ten minutes run from then, not from the first time.
+  noteMjpeg("camera.einfahrt", t0 + MJPEG_NOTE_MS);
+  assert.equal(prefersMjpeg("camera.einfahrt", t0 + MJPEG_NOTE_MS + 1), true);
+  // Forgetting everything clears the slate, whatever was noted.
+  forgetMjpeg();
+  assert.equal(prefersMjpeg("camera.einfahrt", t0 + MJPEG_NOTE_MS + 1), false);
+});
+
+test("every stream type gets more than one round to show its first picture", () => {
+  // HLS is often 4K and slow to start, so it keeps its three rounds.
+  assert.equal(streamRounds(true), 3);
+  // WebRTC normally connects at once, but not while Home Assistant or go2rtc is still coming up.
+  // One round of six seconds was too short, and the camera then stayed on MJPEG.
+  assert.equal(streamRounds(false), 2);
+  assert.ok(streamRounds(false) > 1, "eine Runde reicht nicht");
 });

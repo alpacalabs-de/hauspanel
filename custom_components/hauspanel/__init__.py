@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import copy
+import gzip
 import hashlib
 import inspect
 import json
 import os
 import re
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -172,13 +174,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Once per start: the build id stays in the path until the next restart, and reloading the entry adds no second route.
     build = hass.data.get(f"{DOMAIN}_static")
     if not build:
+        await hass.async_add_executor_job(_pack_bundle)
         build = await hass.async_add_executor_job(_build_id)
         await hass.http.async_register_static_paths(
             [StaticPathConfig(f"{STATIC_URL}/{build}", str(FRONTEND_DIR), cache_headers=not DEV)]
         )
         hass.data[f"{DOMAIN}_static"] = build
 
-    module_url = f"{STATIC_URL}/{build}/hauspanel.js"
+    module_url = f"{STATIC_URL}/{build}/{_entry_file()}"
     # Options: panels that only administrators see (Settings → Devices & services → HausPanel → Configure).
     admin = {panel: bool(entry.options.get(key, False)) for panel, key in ADMIN_ONLY.items()}
     entry.async_on_unload(entry.add_update_listener(_options_changed))
@@ -249,6 +252,42 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.pop(DOMAIN, None)
     timers.stop(hass)
     return True
+
+
+def _pack_bundle() -> None:
+    """Keep bundle.js.gz in step with bundle.js, every start.
+
+    Home Assistant hands a ready-made .gz to anyone who accepts gzip, without looking inside, and
+    that saves about three quarters of the bytes on a link that compresses nothing itself - a VPN,
+    say. The danger is a .gz left over from an older bundle: it would serve yesterday's code to
+    everyone, and whoever changed the bundle would not see it, because their own browser has the
+    fresh one. So it is nobody's job to remember - the file is written here whenever it is older
+    than the bundle beside it. A read-only install simply serves the unpacked file.
+    """
+    js = FRONTEND_DIR / "bundle.js"
+    if not js.is_file():
+        return
+    gz = FRONTEND_DIR / "bundle.js.gz"
+    try:
+        if gz.is_file() and gz.stat().st_mtime_ns >= js.stat().st_mtime_ns:
+            return
+        tmp = FRONTEND_DIR / "bundle.js.gz.new"
+        with open(js, "rb") as src, gzip.open(tmp, "wb", compresslevel=9) as out:
+            shutil.copyfileobj(src, out)
+        os.replace(tmp, gz)
+    except OSError:
+        pass
+
+
+def _entry_file() -> str:
+    """The file the browser asks for: one bundle where a release built one, the sources otherwise.
+
+    Unbundled the browser fetches 87 files and waits for each one; over a slow link that is most of
+    the time it takes the panel to show. The bundle is the same code in one file, built at release
+    (scripts/bundle.sh). A checkout without one serves the sources, so editing a file and reloading
+    still works as it always did.
+    """
+    return "bundle.js" if (FRONTEND_DIR / "bundle.js").is_file() else "hauspanel.js"
 
 
 def _build_id() -> str:

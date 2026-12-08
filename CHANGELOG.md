@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.37.0
+
+- **Settings** are a list of areas now, the way a phone's own settings are: tap an area and its page opens, with a way back at the top. On anything wider the list stays at the side. Every page starts folded, so a long one is a handful of headings instead of a wall of switches.
+- **Search in the settings**: the field at the top of the list looks through every setting there is, its name and its explanation, and says on which page each hit sits. A tap opens that page, unfolds the block the setting lives in and lights the row for a moment.
+- **The areas are grouped** by what you are trying to change: this screen, this dashboard, content and devices (calendars, weather, and what HausPanel should leave alone), and the system. Calendars and hiding used to sit with the pages and in a drawer called "hiding and system", where nobody looked for them.
+- **On now** (*Settings → Home*) can be switched off now, not only counted. Off, the favourites move up into its place.
+- **Cameras**: a picture that froze is started over by itself instead of standing still until someone reloads the page - on a wall tablet, where nobody does, that was most of the time. One bad moment no longer keeps a camera on the slow fallback for good, and a stream is given a second try before the panel falls back at all. In the night view the last still stands behind the live picture while a stream starts, and a camera whose token has not arrived yet is no longer a black rectangle.
+- **iPhone Duo**: the band the side status bar reserves is used instead of standing empty. The security state, the energy screen's day-week-month buttons and the rooms' view switcher move up into it, so what follows starts a row higher; the name of a screen sits in the top bar; and cameras show two per row. The gate's door, the shades' sun and the security ring sit next to the status bar at a size that fits them.
+- **Popups** cannot be pulled sideways any more. Nothing in them is ever wider than the screen, so that pull never meant anything - it was the browser's rubber band, and a stray thumb found it easily.
+- **Loading is a lot quicker**: the panel arrives as one file instead of 87, and Home Assistant hands it out ready-compressed. Reached through a proxy that compresses anyway this changes little; reached directly - over a VPN, say - it is about 400 KB instead of 1.8 MB.
+
 ## 1.36.0
 
 - **iPhone Duo**: when the status bar sits on the side, the header buttons move next to it and the page starts below it, so nothing hides under it. Popups keep clear of the notch and the home bar on every iPhone.

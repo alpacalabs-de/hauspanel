@@ -1242,6 +1242,9 @@ export function onNowIds(ctx) {
 }
 
 /** Lights and sockets that are on right now, and appliances that run, as small pills. */
+/** Whether the Home screen shows "On now" at all (house setting onNow). On by default. */
+export const onNowShown = (s) => s?.onNow !== false;
+
 /** How many entries "On now" shows (house setting onNowMax, #129): automatic (6 narrow, 8 wide), 6, 10 or all. */
 export const ONNOW_MAX = ["auto", 6, 10, "all"];
 export function onNowLimit(setting, narrow) {
@@ -1304,7 +1307,8 @@ export function onNowBlock(ctx) {
 function homeBody(ctx, layout) {
   if (ctx.settings.s.homeStyle !== "favorites") return layout === "list" ? listOverview(ctx) : overview(ctx);
   const container = "home:favs";
-  return h("div", { class: "hp-home-fav" }, onNowBlock(ctx),
+  // Switched off, the favourites move up into its place.
+  return h("div", { class: "hp-home-fav" }, onNowShown(ctx.settings.s) ? onNowBlock(ctx) : null,
     h("div", { class: "hp-label hp-home-label" }, t("fav_title")),
     overview(ctx, { container, own: true, onAdd: () => openFavPicker(ctx, container) }));
 }
