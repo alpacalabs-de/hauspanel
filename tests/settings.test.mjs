@@ -270,3 +270,41 @@ test("the language files are found whether the panel is bundled or not", async (
   // The panel says where they are, from its own address: that holds either way.
   assert.match(panelSrc, /setLangBase\(new URL\("\.\/lib\/lang\/", import\.meta\.url\)\.href\);/);
 });
+
+
+test("A204: the settings do not repeat what edit mode already does", () => {
+  const fe = new URL("../custom_components/hauspanel/frontend/", import.meta.url);
+  const setSrc = readFileSync(new URL("lib/settings.js", fe), "utf8");
+  // Home cards and the tabs at the bottom are hidden by pointing at them, with a minus.
+  assert.doesNotMatch(setSrc, /visible_tabs/);
+  assert.doesNotMatch(setSrc, /home_cards/);
+  // That is only allowed to be true while edit mode can bring them back - otherwise hiding one
+  // would be a one-way door, and the settings were the only way through it.
+  const layouts = readFileSync(new URL("lib/layouts.js", fe), "utf8");
+  assert.match(layouts, /openHidden\(container, hidden, t\("tab_home"\)\)/);
+  const panel = readFileSync(new URL("../custom_components/hauspanel/frontend/hauspanel.js", import.meta.url), "utf8");
+  assert.match(panel, /openHidden\("dock", tabs\.hidden, t\("navigation"\)\)/);
+  // And the keys nobody says any more are gone from every language, not just from English.
+  for (const f of ["lib/i18n.js", "lib/lang/fr.js", "lib/lang/ru.js", "lib/lang/tr.js"]) {
+    const s = readFileSync(new URL(f, fe), "utf8");
+    assert.doesNotMatch(s, /visible_tabs:|home_cards:/);
+  }
+});
+
+
+test("A205: no switch in the settings for what you can point at, no signpost to the next room", () => {
+  const setSrc = readFileSync(new URL("../custom_components/hauspanel/frontend/lib/settings.js", import.meta.url), "utf8");
+  // A status chip is taken off Home where it sits, in edit mode, and comes back the same way.
+  assert.doesNotMatch(setSrc, /toggleSwitch\(cats\[k\]/);
+  // What a chip can be asked beyond being there stays - and says which chip it belongs to.
+  assert.match(setSrc, /hp-chip-opts-head/);
+  // "Who may change anything" stands with the rest of the access rules, not on System.
+  assert.match(setSrc, /add\("access", section\(t\("lock_label"\)/);
+  assert.doesNotMatch(setSrc, /add\("system", section\(t\("lock_label"\)/);
+  // No row whose only job is to open a page that is already in the list.
+  assert.doesNotMatch(setSrc, /set_tab_access"\), row\(t\("rules_title"\)/);
+  // Suggestions are not settings: they sit at the end of System instead of on top of Home.
+  assert.match(setSrc, /\(groups\.system \|\|= \[\]\)\.push\(section\(t\("hints_title"\)/);
+  assert.match(setSrc, /\(groups\.system \|\|= \[\]\)\.push\(section\(t\("intg_title"\)/);
+  assert.doesNotMatch(setSrc, /groups\.home \|\|= \[\]/);
+});

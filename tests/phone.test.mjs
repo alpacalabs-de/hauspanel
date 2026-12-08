@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { LIB } from "./fake.mjs";
 
-const { phoneRoomsView } = await import(LIB + "phone.js");
+const { phoneRoomsView, bandMode, floorAt } = await import(LIB + "phone.js");
 
 test("A202: the tablet's room views map to the phone's own", () => {
   assert.equal(phoneRoomsView({ roomsView: "cards" }), "grid");
@@ -129,10 +129,43 @@ test("the band the status bar reserves holds the security state instead of stand
 test("the other screens give their own slim row to the band as well", () => {
   const panelSrc = readFileSync(new URL("../custom_components/hauspanel/frontend/hauspanel.js", import.meta.url), "utf8");
   // Measured on the Duo: 164 px of head on every screen but Home, holding a bar of 40.
-  assert.match(panelSrc, /const BAND_ROW = \{ energy: "\.hp-en-bar-top", rooms: "\.hp-rooms-views" \};/);
+  assert.match(panelSrc, /const BAND_ROW = \{ energy: "\.hp-en-bar-top", rooms: "\.hp-ph-views" \};/);
   // Only next to the side status bar, and never twice in one head.
   assert.match(panelSrc, /layout === "phone" && this\.railSide && !this\.editing && !this\._header\.querySelector\(".hp-ph-band"\)/);
   // The row keeps its shape up there: at narrow widths the energy row turns into a column, which
   // would make it three times as tall in a band that has no room for that.
   assert.match(STYLES, /\.hp-ph-band > \.hp-en-bar-top \{ flex-direction: row;/);
+});
+
+test("A203: the band on Rooms shows the floors unless the screen says otherwise", () => {
+  assert.equal(bandMode({}), "floors");
+  assert.equal(bandMode({ band: "views" }), "views");
+  assert.equal(bandMode({ band: "off" }), "off");
+  // A value from a newer version, or a typo in a backup, must not empty the band.
+  assert.equal(bandMode({ band: "nonsense" }), "floors");
+  assert.equal(bandMode(), "floors");
+});
+
+test("A203: the chip marks the floor you are looking at", () => {
+  // The numbers are each heading's distance to the top edge of the list.
+  assert.equal(floorAt([0, 400, 900]), 0);
+  assert.equal(floorAt([-120, 300, 800]), 0);
+  assert.equal(floorAt([-500, -20, 600]), 1);
+  assert.equal(floorAt([-900, -500, -4]), 2);
+  // A heading that is still below the edge does not count yet.
+  assert.equal(floorAt([-900, 40]), 0);
+  assert.equal(floorAt([]), 0);
+});
+
+test("A203: Rooms fills the band itself, and the switcher is visible once it is up there", () => {
+  const panelSrc = readFileSync(new URL("../custom_components/hauspanel/frontend/hauspanel.js", import.meta.url), "utf8");
+  assert.match(panelSrc, /this\.tab === "rooms" && roomsBand\(this, view\)/);
+  // The phone's own switcher is hidden outside edit mode; in the band that rule has to give way.
+  assert.match(STYLES, /\.hp-ph-band > \.hp-ph-views \{ display: flex;/);
+  const phoneSrc = readFileSync(new URL("../custom_components/hauspanel/frontend/lib/phone.js", import.meta.url), "utf8");
+  // An empty band would be worse than none: it only appears with floors to jump to or a light on.
+  assert.match(phoneSrc, /return bar\.children\.length > 1 \|\| !lit\.hidden \? bar : null;/);
+  const setSrc = readFileSync(new URL("../custom_components/hauspanel/frontend/lib/settings.js", import.meta.url), "utf8");
+  // Only a screen that reserves such a strip is asked about it.
+  assert.match(setSrc, /const bandRow = \(\) => \(ctx\.railSide \? row\(t\("set_band"\)/);
 });

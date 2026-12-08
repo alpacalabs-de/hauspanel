@@ -60,6 +60,7 @@ export const DEFAULT_DEVICE = {
   hideSidebar: false,
   camsPerPage: 6, // Security layout
   popupCols: "auto", // two-column popups: auto = only with the status bar on the side (iPhone Duo), on, off
+  band: "floors", // the band beside the side status bar on Rooms: floors, views (the view switcher), off
 };
 
 const DEVICE_KEY = "hauspanel.device";

@@ -40,7 +40,7 @@ import { startUpdateCheck, codeVersion } from "./lib/update.js";
 import { screensaver } from "./lib/screensaver.js";
 import { nightView } from "./lib/nightview.js";
 import { TimerClient } from "./lib/timers.js";
-import { renderPhone, isPhoneScreen, bindEdgeSwipe } from "./lib/phone.js";
+import { renderPhone, isPhoneScreen, bindEdgeSwipe, roomsBand } from "./lib/phone.js";
 import { renderSecurityPanel, securityBar, securityStatePill, securityPages, bindPageSwipe } from "./lib/securitypanel.js";
 import { openSettings, CARD_COLORS, ACCENTS, BACKGROUNDS } from "./lib/settings.js";
 import { guarded, showChangeButtons } from "./lib/editlock.js";
@@ -68,7 +68,7 @@ setLangBase(new URL("./lib/lang/", import.meta.url).href);
 
 // The row each screen can give up to the band the side status bar reserves (iPhone Duo).
 // Security is not in here: its state is built in the head itself, because the page leaves it out.
-const BAND_ROW = { energy: ".hp-en-bar-top", rooms: ".hp-rooms-views" };
+const BAND_ROW = { energy: ".hp-en-bar-top", rooms: ".hp-ph-views" };
 
 class HausPanelElement extends HTMLElement {
   constructor() {
@@ -426,8 +426,8 @@ class HausPanelElement extends HTMLElement {
     addDialog(this, { container, autoItems, domains, onPick: (id) => this.settings.add(container, id, autoItems) });
   }
 
-  openHidden(container, hidden, label) {
-    hiddenDialog(this, container, hidden, label);
+  openHidden(container, hidden, label, after) {
+    hiddenDialog(this, container, hidden, label, after);
   }
 
   prompt(title, value) {
@@ -822,7 +822,10 @@ class HausPanelElement extends HTMLElement {
     // A screen with a slim row of its own gives it up to the band, and its content starts that much
     // higher. The security screen does the same with its state, built in the head itself.
     if (layout === "phone" && this.railSide && !this.editing && !this._header.querySelector(".hp-ph-band")) {
-      const row = BAND_ROW[this.tab] && view.querySelector(BAND_ROW[this.tab]);
+      // Rooms builds its own (floors and what is lit); the setting "views" falls through to the
+      // switcher the page already has, which is hidden outside edit mode until the band shows it.
+      const row = (this.tab === "rooms" && roomsBand(this, view))
+        || (BAND_ROW[this.tab] && view.querySelector(BAND_ROW[this.tab]));
       if (row) this._header.append(h("div", { class: "hp-ph-band" }, row));
     }
     if (layout === "security" && !this.editing) { this._dock.hidden = false; this._dock.replaceChildren(securityBar(this, (i) => this.goSecurityPage(i))); }

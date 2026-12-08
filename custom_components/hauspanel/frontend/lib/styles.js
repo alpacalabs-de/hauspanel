@@ -2811,6 +2811,21 @@ a.hp-parcel-row { color: inherit; text-decoration: none; }
 /* Someone in the room (presence) on room cards and rows */
 .hp-presence { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: rgba(92,200,121,.22); color: #8fe0b4; flex: none; --mdc-icon-size: 14px; }
 .hp-presence[hidden] { display: none; }
+
+/* The room's cameras in its popup: a row of small live pictures, scrolled sideways when there are
+   more than fit. Each keeps 16:9, so a row of them stays a straight line (A208). */
+.hp-rp-cams { display: flex; gap: 8px; margin: 10px 0 2px; overflow-x: auto; scrollbar-width: none; align-items: center; }
+.hp-rp-cams::-webkit-scrollbar { display: none; }
+.hp-rp-cams[hidden] { display: none; }
+.hp-rp-cam { position: relative; flex: none; width: 150px; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden;
+  background: rgba(0,0,0,.35); cursor: pointer; }
+.hp-rp-cam .hp-live-wrap, .hp-rp-cam .hp-cam-live, .hp-rp-cam video, .hp-rp-cam img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hp-rp-cam-name { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 8px 4px; font-size: 11px; color: #fff;
+  background: linear-gradient(transparent, rgba(0,0,0,.55)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hp-rp-cam .hp-edit-minus { top: 4px; right: 4px; }
+/* What a camera saw, when it was not a person: not the green that means someone is here (A207). */
+.hp-presence.seen-car, .hp-presence.seen-animal { background: rgba(240,180,41,.22); color: #f0c35c; }
+.hp-card.lit .hp-presence.seen-car, .hp-card.lit .hp-presence.seen-animal { background: rgba(176,122,16,.16); color: #a4780f; }
 .hp-card.lit .hp-presence { background: rgba(46,140,118,.16); color: #2e8c76; }
 .hp-ph-room > .hp-presence, .hp-ph-room-top > .hp-presence { margin-left: auto; }
 .hp-ph-room-top > .hp-presence + .hp-power { margin-left: 6px; }
@@ -3708,7 +3723,17 @@ a.hp-parcel-row { color: inherit; text-decoration: none; }
 
 /* The band the side status bar reserves is 164 px tall whatever stands in it. On the security
    screen the state fills it instead of standing below it, and keeps clear of the bar sideways. */
+/* The name of the chip above its options: a heading, not something to switch. */
+.hp-chip-opts-head { padding-bottom: 2px; }
+.hp-chip-opts-head .hp-set-label { color: var(--hp-sub); font-size: 13px; }
+
 .hp-ph-band { margin-top: 10px; }
+/* The head keeps 164 px free beside the side status bar; what little the band uses would otherwise
+   leave the rest as a hole above the list. The band takes the space and sits in the middle of it. */
+:host(.rail-right) .hp-root.layout-phone .hp-header,
+:host(.rail-left) .hp-root.layout-phone .hp-header { display: flex; flex-direction: column; }
+:host(.rail-right) .hp-root.layout-phone .hp-ph-band,
+:host(.rail-left) .hp-root.layout-phone .hp-ph-band { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; }
 .hp-ph-band > * { margin: 0; }
 :host(.rail-right) .hp-root.layout-phone .hp-ph-band { padding-right: var(--hp-sa-r); }
 :host(.rail-left) .hp-root.layout-phone .hp-ph-band { padding-left: var(--hp-sa-l); }
@@ -3717,6 +3742,19 @@ a.hp-parcel-row { color: inherit; text-decoration: none; }
    around it would have done with it. */
 .hp-ph-band > .hp-en-bar-top { flex-direction: row; align-items: center; margin-top: 0; padding-top: 0; border-top: 0; }
 .hp-ph-band > .hp-rooms-views { justify-content: flex-start; }
+/* The phone's own view switcher is hidden outside edit mode; in the band it is the point. */
+.hp-ph-band > .hp-ph-views { display: flex; justify-content: flex-start; margin: 0; }
+
+/* Rooms: a chip per floor, and what is lit. The strip scrolls sideways when a house has many floors. */
+.hp-ph-floorbar { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.hp-ph-floorbar::-webkit-scrollbar { display: none; }
+.hp-ph-fchip { height: 32px; padding: 0 13px; border: 0; border-radius: 999px; background: var(--hp-glass-2); color: var(--hp-sub);
+  font-family: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.hp-ph-fchip.active { background: var(--hp-active); color: var(--hp-active-text); }
+.hp-ph-lit { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 12px; margin-left: auto; border: 0; border-radius: 999px;
+  background: var(--hp-glass-2); color: var(--hp-text); font-family: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.hp-ph-lit[hidden] { display: none; }
+.hp-ph-lit ha-icon { --mdc-icon-size: 18px; color: var(--hp-warm, #f0b429); }
 
 `;
 

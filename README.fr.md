@@ -88,6 +88,8 @@ L'installation de l'intégration ajoute trois entrées dans la barre latérale d
 - **Sonnette** : quand elle sonne, les tablettes murales affichent la caméra de la porte en plein écran, avec un bouton pour ouvrir la porte (deux appuis).
 - **Babyphone** : une caméra en plein écran sans limite de durée, assombrie pour la nuit, avec le climat de la pièce et les mouvements des dernières heures.
 - Les caméras s'ouvrent en plein écran d'un appui ; glissez pour passer à la suivante.
+- **Qui est là, ou quoi** : tant que quelqu'un est dans une pièce, sa carte porte une petite pastille. Une caméra qui distingue une personne d'une voiture ou d'un animal dit laquelle, si bien qu'une voiture dans l'allée ne passe plus pour quelqu'un à la maison. Les détecteurs qu'une pièce écoute, c'est vous qui les choisissez, dans la fenêtre de la pièce.
+- **Les caméras de la pièce** : une pièce qui a des caméras les montre dans sa fenêtre, en petit et en direct, et un appui en ouvre une en plein écran. Le flux tourne tant que la fenêtre est ouverte et s'arrête à sa fermeture. Quelles caméras une pièce montre se règle au même endroit.
 - **Vue de nuit** : la nuit, une tablette murale devient un écran de sécurité - caméras en direct, serrures et alarme. Du coucher au lever du soleil, aux heures que vous fixez, ou tant qu'un interrupteur à vous est allumé. Un appui ramène l'accueil pour deux minutes.
 
 **Énergie et appareils**
@@ -149,16 +151,18 @@ L'engrenage en haut à droite ouvre les réglages : une liste de domaines, regro
 
 **Recherche** : le champ en haut de la liste parcourt tous les réglages existants, leur nom et leur explication, et indique sur quelle page se trouve chaque résultat. Un appui ouvre cette page, déplie le bloc où vit le réglage et met la ligne en évidence un instant.
 
+Ce qui ne concerne que la présence à l'écran - une pastille d'état, une carte de l'accueil, un onglet en bas - ne s'y trouve pas : on l'enlève là où il est, avec le crayon, et l'œil à côté le ramène. Les réglages gardent ce que l'on ne peut pas désigner du doigt.
+
 | Domaine | Ce que vous y réglez |
 |---|---|
-| **Accueil** | Style de l'accueil, pastilles d'état affichées (y compris Déchets), cartes de l'accueil, date, météo et calendrier dans l'en-tête |
+| **Accueil** | Style de l'accueil, ce que l'on peut demander aux pastilles d'état au-delà de leur présence (Déchets, Énergie), Noël, avis, date, météo et calendrier dans l'en-tête |
 | **Pièces et appareils** | Ce qu'ouvre un appui sur une pièce (aperçu de la pièce ou page complète), mouvements dans la fenêtre de la pièce (pour vous seul), confirmation des scènes, une seule tuile pour tous les volets d'une pièce |
 | **Sécurité** | Portes, portails et serrures surveillés et leur ordre, plages d'ouverture autorisée de chacun, caméras (page Sécurité pour tout le monde, derniers mouvements pour vous seul), parties de la fenêtre Sécurité, vérification de bonne nuit, sonnette, babyphone |
 | **Apparence** | Couleur des cartes, couleur d'accent, arrière-plan (il peut suivre la couleur des lumières allumées), coins, effet verre, fenêtres classiques |
 | **Disposition et tuiles** | Disposition, taille des tuiles, panneau latéral, caméras par page |
 | **Écran et effets** | Masquer la barre latérale de Home Assistant, effets (mode allégé pour les tablettes anciennes), fenêtres sur deux colonnes |
 | **Vue de nuit** | Quand l'écran devient un écran de sécurité la nuit, quelles caméras s'affichent en grand, et l'économiseur d'écran |
-| **Navigation** | Onglets affichés dans la barre du bas, vos propres pages |
+| **Navigation** | Vos propres pages et les liens qui s'y trouvent |
 | **Calendrier et météo** | Calendriers et listes utilisés, source météo (Open-Meteo si vous n'en avez pas) |
 | **Masquage** | Entités une par une, règles de texte, types d'appareils, intégrations |
 | **Système** | Vos propres réglages pour ce panneau, sauvegarde et restauration dans un fichier, reprise des réglages d'un autre panneau (réglages de la maison ou tout), ouvrir HausPanel en premier au démarrage de Home Assistant, informations pour un rapport de bug, réafficher la fenêtre de bienvenue |

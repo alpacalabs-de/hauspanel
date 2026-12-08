@@ -394,6 +394,12 @@ export function openSettings(ctx) {
       b.addEventListener("click", () => { S.setDevice("popupCols", v); draw(); });
       return b;
     })), t("popup_cols_hint"));
+    // The band beside the side status bar (folding phones): what the Rooms tab puts in it.
+    const bandRow = () => (ctx.railSide ? row(t("set_band"), h("div", { class: "hp-seg" }, [["floors", "band_floors"], ["views", "band_views"], ["off", "off"]].map(([v, l]) => {
+      const b = h("button", { class: (dev.band || "floors") === v ? "active" : "" }, t(l));
+      b.addEventListener("click", () => { S.setDevice("band", v); draw(); });
+      return b;
+    })), t("set_band_hint")) : null);
     // Screensaver (wall layouts only): after how long, darker at night, and a button to see it.
     const saverRows = () => {
       if (!saverLayout(ctx.layout)) return [];
@@ -727,10 +733,10 @@ export function openSettings(ctx) {
         rows.push(hr);
         add("device", section(t("side_panel"), h("p", { class: "hp-muted small" }, t("side_panel_hint")), ...rows));
       }
-      add("screen", section(t("set_screen"), sidebarRow(), liteRow(), colsRow(), dev.layout === "security" ? camsRow() : null, ...saverRows()));
+      add("screen", section(t("set_screen"), sidebarRow(), liteRow(), colsRow(), bandRow(), dev.layout === "security" ? camsRow() : null, ...saverRows()));
       if (saverLayout(ctx.layout)) add("saver", section(t("nv_title"), ...nightRows()));
     } else if (kind === "security") {
-      add("screen", section(t("set_screen"), camsRow(), sidebarRow(), liteRow(), colsRow()));
+      add("screen", section(t("set_screen"), camsRow(), sidebarRow(), liteRow(), colsRow(), bandRow()));
     }
 
     // Look
@@ -1019,14 +1025,14 @@ export function openSettings(ctx) {
       const chipsSection = section(t("cat_chips"), h("p", { class: "hp-muted small" }, t("cat_chips_hint")),
         ...[["light", "mdi:lightbulb-outline", t("cat_light")], ["climate", "mdi:thermometer", t("climate")], ["shades", "mdi:blinds-horizontal", t("shades")], ["security", "mdi:shield-outline", t("security")],
           ["energy", "mdi:lightning-bolt-outline", t("energy")], ["today", "mdi:calendar-blank-outline", t("cat_today")], ["waste", "mdi:delete-variant", t("waste")], ["parcels", "mdi:package-variant-closed", t("parcels")], ...(houseAppliances(ctx.hass).length ? [["appliances", "mdi:washing-machine", t("appliances")]] : []), ["maint", "mdi:wrench-outline", t("maintenance")], ["leave", "mdi:home-export-outline", t("leave_chip")],
-          ...(fuelStations(ctx.hass).length ? [["fuel", "mdi:gas-station", t("fuel")]] : []) ].map(([k, ic, label]) =>
-          [ruled(row(h("span", {}, icon(ic), " ", label), toggleSwitch(cats[k], () => {
-            S.update((x) => { x.cats = { ...cats, [k]: !cats[k] }; });
-            draw();
-          })), k), (() => {
+          ...(fuelStations(ctx.hass).length ? [["fuel", "mdi:gas-station", t("fuel")]] : []) ].map(([k, ic, label]) => {
+            // Whether a chip is there at all is decided on the screen, with the − and + in edit
+            // mode; what is left here is what a chip can be asked beyond that. The name stays as a
+            // heading - "Show the chip" says nothing without it.
             const o = cats[k] && chipOpts[k] ? chipOpts[k]().filter(Boolean) : [];
-            return o.length ? h("div", { class: "hp-chip-opts" }, ...o) : null;
-          })()]).flat(),
+            return o.length ? ruled(h("div", { class: "hp-chip-opts" },
+              h("div", { class: "hp-set-row hp-chip-opts-head" }, h("div", { class: "hp-set-label" }, h("span", {}, icon(ic), " ", label))), ...o), k) : null;
+          }),
         // Modes: the chip only shows once switches or helpers are picked, so the picker sits right here.
         (() => {
           const picked = modeIds(s);
@@ -1406,35 +1412,9 @@ export function openSettings(ctx) {
         draw();
       }
     } }, icon("mdi:plus"), t("new_page")));
-    // Which tabs show at the bottom, and which summary cards show on Home
-    const dockTabs = ctx._tabs();
-    const tabBox = h("div", {});
-    const fixedOrder = ["rooms", "media", "security"];
-    const tabKeys = [...dockTabs.items, ...dockTabs.hidden].filter((k) => k !== "home")
-      .sort((a, b) => (fixedOrder.indexOf(a) + 1 || 99) - (fixedOrder.indexOf(b) + 1 || 99));
-    for (const key of tabKeys) {
-      const shown = !dockTabs.hidden.includes(key);
-      tabBox.append(row(h("span", {}, icon(ctx.tabIcon(key)), " ", ctx.tabLabel(key)), toggleSwitch(shown, () => {
-        if (shown) S.hide("dock", key);
-        else S.unhide("dock", key);
-        draw();
-      })));
-    }
-    const homeHidden = new Set(S.cont("home").hidden || []);
-    const cardBox = h("div", {});
-    for (const [key, label, ic] of [["card:today", t("card_today"), "mdi:calendar-today"], ["card:security", t("security"), "mdi:shield-outline"], ["card:climate", t("climate"), "mdi:thermometer"], ["card:media", t("tab_media"), "mdi:music"]]) {
-      const shown = !homeHidden.has(key);
-      cardBox.append(row(h("span", {}, icon(ic), " ", label), toggleSwitch(shown, () => {
-        if (shown) S.hide("home", key);
-        else S.unhide("home", key);
-        draw();
-      })));
-    }
     if (kind !== "security") {
-      if (kind === "main") add("home", section(t("home_cards"), h("p", { class: "hp-muted small" }, t("home_cards_hint")), cardBox));
       add("home", headerSection);
     }
-    add("navigation", section(t("visible_tabs"), h("p", { class: "hp-muted small" }, t("visible_tabs_hint")), tabBox));
     add("navigation", section(t("pages"), h("p", { class: "hp-muted small" }, t("pages_hint")), pages,
       h("p", { class: "hp-muted small" }, t("dock_hint"))));
     // Links (#69): a name, an icon and where it goes; as a tile through Add devices, or as a tab here.
@@ -1521,16 +1501,14 @@ export function openSettings(ctx) {
       }));
       const change = mode === "pin" ? h("button", { class: "hp-chip" }, icon("mdi:form-textbox-password"), t("lock_change_pin")) : null;
       change?.addEventListener("click", () => choosePin(ctx, (hash) => { setLock("pin", hash); ctx.toast(t("lock_set")); draw(); }));
-      add("system", section(t("lock_label"), row(t("lock_who"), seg, t("lock_hint")), change ? row(t("lock_pin"), change) : null));
+      // On the Access page, not on System: it is the same question as the rules below it, and it is
+      // the one everybody asks first. Non-admins see it too, with the "admins only" button disabled.
+      add("access", section(t("lock_label"), row(t("lock_who"), seg, t("lock_hint")), change ? row(t("lock_pin"), change) : null));
     }
     // Rules for everyone (own tab "Access", admins only): devices and features kept from people who are not admins.
     // Who: the default for everyone (`adminRulesAll`, all dashboards, or `adminRules`, only this one) or one person
     // with own rules for all dashboards (`adminRulesUsers`), which replace the default for them.
     if (isAdmin) {
-      add("system", section(t("set_tab_access"), row(t("rules_title"),
-        h("button", { class: "hp-chip", onclick: () => { tab = "access"; draw(); sheet.body.querySelector(".hp-set-pane").scrollTop = 0; } },
-          icon("mdi:account-lock-outline"), t("set_tab_access"), icon("mdi:chevron-right")),
-        t("set_intro_access"))));
       add("access", ...accessPane(s));
     }
     // Back up and restore: the settings of this panel (yours or the shared ones, whichever you see) as a file.
@@ -1761,7 +1739,7 @@ export function openSettings(ctx) {
       const list = h("div", { class: "hp-qlist" }, ...hints.map((x) => h("a", { class: "hp-qrow hp-hint", href: guideUrl(x.guide), target: "_blank", rel: "noopener" },
         h("span", { class: "hp-qrow-ic" }, icon(x.icon)), h("div", { class: "hp-qrow-text" }, h("b", {}, t(`hint_${x.key}`, { n: x.n })), h("small", {}, t(`hint_${x.key}_fix`))),
         icon("mdi:open-in-new", "hp-hint-go"))));
-      (groups.home ||= []).unshift(section(t("hints_title"), h("p", { class: "hp-muted small" }, t("hints_hint")), list));
+      (groups.system ||= []).push(section(t("hints_title"), h("p", { class: "hp-muted small" }, t("hints_hint")), list));
     }
     // Integrations worth adding (#78): the ones HausPanel reads that are not set up here, by area; each can be put aside.
     const missing = kind === "security" ? [] : missingIntegrations(ctx.hass.config?.components, ctx.prefs?.intgHidden);
@@ -1810,7 +1788,7 @@ export function openSettings(ctx) {
         rows.push(fold("aside", t("intg_aside"), aside.length, asideOpen, () => { asideOpen = !asideOpen; draw(); }));
         if (asideOpen) for (const it of aside) rows.push(intgRow(it, true));
       }
-      (groups.home ||= []).splice(hints.length ? 1 : 0, 0, section(t("intg_title"), h("p", { class: "hp-muted small" }, t(isAdmin ? "intg_hint" : "intg_hint_user")), h("div", { class: "hp-qlist" }, ...rows)));
+      (groups.system ||= []).push(section(t("intg_title"), h("p", { class: "hp-muted small" }, t(isAdmin ? "intg_hint" : "intg_hint_user")), h("div", { class: "hp-qlist" }, ...rows)));
     }
     // Who a tab's settings are for: this screen only, just you, or everyone on this dashboard.
     const scope = tab === "device" ? ["mdi:tablet", t("scope_device")]

@@ -279,3 +279,23 @@ test("every stream type gets more than one round to show its first picture", () 
   assert.equal(streamRounds(false), 2);
   assert.ok(streamRounds(false) > 1, "eine Runde reicht nicht");
 });
+
+
+test("A208: the room's cameras are live only while the window is open, and kept per room", () => {
+  const fe = new URL("../custom_components/hauspanel/frontend/", import.meta.url);
+  const pop = readFileSync(new URL("lib/roompop.js", fe), "utf8");
+  // Live pictures, not stills - and the second streams of one device stay out, as on the Security page.
+  assert.match(pop, /import \{ liveVideo \} from "\.\/camera\.js";/);
+  assert.match(pop, /const extra = extraCameras\(ctx\.hass, all\);/);
+  // Closing the window stops them. Without this an MJPEG picture keeps loading in the background.
+  assert.match(pop, /const stopCams = \(\) => \{ for \(const c of live\.splice\(0\)\) c\.stop\(\); \};/);
+  assert.match(pop, /onClose: stopCams/);
+  // Every room keeps its own choice, and the minus and the eye chip work on that list.
+  assert.match(pop, /const camC = `room:\$\{area\.id\}:cams`;/);
+  assert.match(pop, /ctx\.hideItem\(camC, id\)/);
+  assert.match(pop, /ctx\.openHidden\(camC, hidden, area\.name, drawCams\)/);
+  // The dialog runs what it was given, so the picture is back on the tap, not a few seconds later.
+  const dlg = readFileSync(new URL("lib/dialogs.js", fe), "utf8");
+  assert.match(dlg, /export function hiddenDialog\(ctx, container, hidden, label, after\)/);
+  assert.match(dlg, /ctx\.settings\.unhide\(container, id\);\n\s+after\?\.\(\);/);
+});

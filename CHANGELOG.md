@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.38.0
+
+- **Who is there, or what**: the badge on a room card always showed a person. A camera that tells a person from a car from an animal now says which - a car in the driveway shows a car, in a quieter colour, and the room popup says so too. Only a camera can tell; an ordinary presence sensor still means a person.
+- **Which sensors speak for a room**: in the room's own *Customise* window, one row per camera. Switch one off and the room stops listening to it. Where three cameras watch the same gate, one of them can speak for the room and the other two keep to themselves.
+- **The room's cameras in its window**: a room with cameras shows them under the ring, small and live, and a tap opens one full screen. The stream runs while the window is open and stops when it closes. Which cameras show is picked in the same place.
+- **The settings lost what you can point at**: the switches for the cards on Home and for the tabs at the bottom are gone, and so are the twelve switches for the status chips. All of that is taken off where it sits, with the pencil, and the eye beside it brings it back - which is what the status chips always did. The settings keep what a chip can be asked beyond being there at all.
+- **Fewer rows, better placed**: *Who may change things here* moved to *Access*, where the other rules about that already were; the two lists of suggestions moved off the Home page to the end of *System*. All together the settings are a sixth shorter and ten switches lighter.
+- **iPhone Duo**: the Rooms screen uses the band beside the side status bar - a chip per floor that jumps to it and marks the one you are looking at, and, whenever something is lit, how many rooms and a tap to switch them off. What the band shows can be changed in *Settings -> Screen & effects*.
+- A hidden summary card was listed as `card:security` in the window that brings hidden things back; it now says what it is called. Bringing something back shows at once instead of at the next update.
+
 ## 1.37.0
 
 - **Settings** are a list of areas now, the way a phone's own settings are: tap an area and its page opens, with a way back at the top. On anything wider the list stays at the side. Every page starts folded, so a long one is a handful of headings instead of a wall of switches.
