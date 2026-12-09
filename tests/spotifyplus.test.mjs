@@ -178,7 +178,34 @@ test('UI searches only on submit, plays only on album click with verified target
   assert.deepEqual(plays[0],['spotifyplus','player_media_play_context',{entity_id:sp,context_uri:'spotify:album:abc',device_id:'sonos-id'}]);
   assert.ok(api.spotifySearch(context(hs),'media_player.echo'));
 });
-test('Echo target requires Amazon brand, exact name and explicit ID; no Sonos grouping', () => {
+test('Echo prefers the registered API ID over local reactivation, even with unknown brand', () => {
+  const hs=fixture();
+  const local={Name:'Echo',Id:'local-id',IsInDeviceList:false,IsActiveDevice:true,DeviceInfo:{BrandDisplayName:'Amazon'}};
+  const apiPlayer={Name:'Echo',Id:'api-id',IsInDeviceList:true,IsActiveDevice:false,DeviceInfo:{BrandDisplayName:'unknown'}};
+  for(const Items of [[local,apiPlayer],[apiPlayer,local]]) {
+    assert.equal(api.playbackTarget(hs,'media_player.echo',{Items}).deviceId,'api-id');
+  }
+});
+test('Echo refuses ambiguous registered players instead of falling back locally', () => {
+  const hs=fixture();
+  const Items=[
+    {Name:'Echo',Id:'local',IsInDeviceList:false,DeviceInfo:{BrandDisplayName:'Amazon'}},
+    {Name:'Echo',Id:'api-one',IsInDeviceList:true},
+    {Name:'Echo',Id:'api-two',IsInDeviceList:true}
+  ];
+  assert.throws(()=>api.playbackTarget(hs,'media_player.echo',{Items}));
+});
+test('registered entry cannot redirect Echo to another brand, Chromecast or Sonos', () => {
+  const hs=fixture();
+  const local={Name:'Echo',Id:'local',DeviceInfo:{BrandDisplayName:'Amazon'}};
+  const Items=[local,
+    {Name:'Echo',Id:'cast',IsInDeviceList:true,IsChromeCast:true},
+    {Name:'Echo',Id:'sonos',IsInDeviceList:true,IsSonos:true},
+    {Name:'Echo',Id:'other',IsInDeviceList:true,DeviceInfo:{BrandDisplayName:'Other'}},
+    {Name:'Different Echo',Id:'different',IsInDeviceList:true}];
+  assert.equal(api.playbackTarget(hs,'media_player.echo',{Items}).deviceId,'local');
+});
+test('Echo local fallback requires Amazon brand, exact name and explicit ID; no Sonos grouping', () => {
   const hs=fixture();
   hs.states['media_player.echo'].attributes.group_members=['media_player.essen'];
   const devices={result:{Items:[{Name:'Echo',Id:'amazon-id',DeviceInfo:{BrandDisplayName:'Amazon'}},{Name:'Echo',Id:'wrong-sonos',IsSonos:true}]}};

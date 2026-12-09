@@ -78,9 +78,21 @@ export function playbackTarget(hass, selected, response, mappings = {}) {
   if (mappings[lead.id]?.account && mappings[lead.id].account !== mappings[selected]?.account)
     throw new Error(t("sp_group_account"));
   const connectName = mappings[lead.id]?.device?.trim() || lead.name;
-  const matches = items.filter((d) => d.Name === connectName && (lead.kind === "sonos"
-    ? (d.IsSonos || d.DeviceInfo?.IsBrandSonos)
-    : !d.IsSonos && !d.DeviceInfo?.IsBrandSonos && /^amazon$/i.test(d.DeviceInfo?.BrandDisplayName || "")));
+  const named = items.filter(d => d && d.Name === connectName);
+  let matches;
+  if (lead.kind === "sonos") {
+    matches = named.filter(d => d.IsSonos || d.DeviceInfo?.IsBrandSonos);
+  } else {
+    // Echoes can have two different IDs: a Web API player and a local Zeroconf
+    // advertisement. The API entry often has brand "unknown", but is already
+    // registered to this account. Choosing the local entry forces addUser again.
+    const echoes = named.filter(d => !d.IsSonos && !d.DeviceInfo?.IsBrandSonos && !d.IsChromeCast
+      && /^(amazon|unknown)?$/i.test(d.DeviceInfo?.BrandDisplayName || ""));
+    const registered = echoes.filter(d => d.IsInDeviceList === true);
+    // Never hide ambiguous API entries by falling back to the local device.
+    matches = registered.length ? registered
+      : echoes.filter(d => /^amazon$/i.test(d.DeviceInfo?.BrandDisplayName || ""));
+  }
   if (matches.length !== 1) throw new Error(t("sp_no_device", { name: lead.name }));
   const deviceId = matches[0].Id || matches[0].DeviceInfo?.DeviceId;
   if (!deviceId) throw new Error(t("sp_no_id"));
