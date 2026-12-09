@@ -7,6 +7,7 @@ import { SIDE_DEFAULTS, AGENDA_MAX, AGENDA_DAYS, sideCameras } from "./sidepanel
 import { CAMS_PER_PAGE } from "./securitypanel.js";
 import { candidateEntities, hideMatcher, labelsOf } from "./model.js";
 import { t } from "./i18n.js";
+import { spotifyPlayers } from "./spotifyplus.js";
 import { babyCamera, babyAreaOf, openBaby } from "./baby.js";
 import { securityEditor } from "./overviews.js";
 import { cameraList, CAM_CONTAINER } from "./securityview.js";
@@ -1163,6 +1164,36 @@ export function openSettings(ctx) {
               h("div", { class: "hp-qrow-text" }, h("b", {}, st?.attributes.friendly_name || id), h("small", {}, [where(id), ctx.hass.entities?.[id]?.platform === "music_assistant" ? "Music Assistant" : ""].filter(Boolean).join(" · "))), sw);
           }));
           add("rooms", section(t("players"), h("p", { class: "hp-muted small" }, t("set_players_hint")), fold(list, "players", t("players"))));
+        }
+      }
+      // Optional, explicit per-speaker accounts: never guess which family member owns an Echo.
+      {
+        const accounts = Object.keys(ctx.hass.entities || {}).filter(id => id.startsWith("media_player.")
+          && ctx.hass.entities[id].platform === "spotifyplus" && ctx.hass.states[id]);
+        if (accounts.length || Object.keys(s.spotifyPlusPlayers || {}).length) {
+          const list = h("div", { class: "hp-sp-settings" });
+          for (const p of spotifyPlayers(ctx.hass)) {
+            const own = s.spotifyPlusPlayers?.[p.id] || {};
+            const account = h("select", { class: "hp-select", "aria-label": `${p.name}: ${t("sp_account")}` },
+              h("option", { value: "" }, t("off")),
+              ...accounts.map(id => h("option", { value: id }, entityName(ctx.hass, id))));
+            if (own.account && !accounts.includes(own.account)) account.append(h("option", { value: own.account }, `${own.account} · ${t("unavailable")}`));
+            account.value = own.account || "";
+            const device = h("input", { class: "hp-input", type: "text", value: own.device || "", placeholder: p.name,
+              "aria-label": `${p.name}: ${t("sp_device")}` });
+            device.disabled = !own.account;
+            const save = () => S.update(x => {
+              const mappings = { ...(x.spotifyPlusPlayers || {}) };
+              if (account.value) mappings[p.id] = { account: account.value, device: device.value.trim() };
+              else delete mappings[p.id];
+              x.spotifyPlusPlayers = mappings;
+            });
+            account.addEventListener("change", () => { save(); draw(); });
+            device.addEventListener("change", save);
+            list.append(h("div", { class: "hp-sp-setting" }, h("b", {}, p.name), h("small", { class: "hp-muted" }, p.id),
+              row(t("sp_account"), account), row(t("sp_device"), device, t("sp_device_hint"))));
+          }
+          add("rooms", section("SpotifyPlus", h("p", { class: "hp-muted small" }, t("sp_settings_hint")), fold(list, "spotifyplus", "SpotifyPlus")));
         }
       }
       // Pools (A217): pick sensors, pump, heater and light by hand; the automatic choice stays as the default.

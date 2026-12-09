@@ -3756,6 +3756,24 @@ a.hp-parcel-row { color: inherit; text-decoration: none; }
 .hp-ph-lit[hidden] { display: none; }
 .hp-ph-lit ha-icon { --mdc-icon-size: 18px; color: var(--hp-warm, #f0b429); }
 
+
+    .hp-spplus { margin-top:16px; }
+    .hp-spplus .hp-spplus-categories { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
+    .hp-spplus .hp-spplus-categories [aria-pressed="true"] { background:var(--hp-active); color:var(--hp-active-text); }
+    .hp-spplus .hp-spplus-back { margin:8px 0; }
+    .hp-spplus .hp-spplus-controls { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:center; }
+    .hp-spplus input { width:100%; min-width:0; box-sizing:border-box; }
+    .hp-spplus .hp-spplus-status { margin:8px 0; min-height:20px; font-size:13px; }
+    .hp-spplus .hp-spplus-results { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; max-height:420px; overflow:auto; }
+    .hp-spplus .hp-pl { min-width:0; text-align:left; cursor:pointer; }
+    .hp-spplus .hp-spplus-cover { width:48px; height:48px; object-fit:cover; border-radius:8px; flex-shrink:0; }
+    .hp-spplus .hp-pl-text { min-width:0; }
+    .hp-spplus .hp-pl-name,.hp-spplus .hp-pl-sub { display:block; overflow:hidden; text-overflow:ellipsis; }
+    .hp-spplus .hp-spplus-more { margin-top:10px; }
+    .hp-spplus button:disabled { opacity:.5; cursor:default; }
+    @media(max-width:520px) { .hp-spplus .hp-spplus-results { grid-template-columns:1fr; } }
+
+.hp-sp-setting { padding:12px 0; border-top:1px solid var(--hp-border); }
 `;
 
 /** The font has to be declared on the page itself; shadow roots ignore @font-face. */

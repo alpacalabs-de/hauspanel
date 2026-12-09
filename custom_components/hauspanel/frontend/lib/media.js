@@ -5,6 +5,7 @@ import { MEDIA, roundBtn } from "./domains.js";
 import { openSheet } from "./dialogs.js";
 import { remoteFor, remoteView } from "./remote.js";
 import { t } from "./i18n.js";
+import { spotifyMapping, spotifyPlayerFor, spotifySearch } from "./spotifyplus.js";
 
 const fmt = (s) => {
   if (s == null || Number.isNaN(s)) return "–:––";
@@ -113,7 +114,7 @@ export function playerView(ctx, entityId, { compact = false } = {}) {
   }, 1000);
 
   // Speakers with a Music Assistant twin get its playlists instead (HA's media browser shows cameras and pictures there).
-  if (!compact && supports(ctx.hass.states[entityId], MEDIA.BROWSE) && !maPlayerFor(ctx.hass, entityId)) loadBrowse(ctx, entityId, browse);
+  if (!compact && !spotifyMapping(ctx, entityId) && supports(ctx.hass.states[entityId], MEDIA.BROWSE) && !maPlayerFor(ctx.hass, entityId)) loadBrowse(ctx, entityId, browse);
   return el;
 }
 
@@ -149,6 +150,7 @@ async function loadBrowse(ctx, entityId, box, node) {
 }
 
 export function openPlayer(ctx, entityId) {
+  entityId = spotifyPlayerFor(ctx, entityId) || entityId;
   const st = ctx.hass.states[entityId];
   if (!st) return;
   const area = ctx.model.areaById.get(ctx.model.areaOf[entityId])?.name;
@@ -176,8 +178,11 @@ export function openPlayer(ctx, entityId) {
     sheet.body.append(rooms);
     sheet.updaters.push((hass) => rooms.update(hass));
   }
-  const lists = playlistPicker(ctx, entityId);
-  if (lists) sheet.body.append(lists);
+  const lists = spotifySearch(ctx, entityId) || playlistPicker(ctx, entityId);
+  if (lists) {
+    sheet.body.append(lists);
+    if (lists.update) sheet.updaters.push(hass => lists.update(hass));
+  }
 
   // Only players with a remote get the switch; everything else stays exactly as it was.
   const rc = ruleOff(ctx, "remote") ? null : remoteFor(ctx.hass, entityId);
@@ -212,15 +217,16 @@ export function openPlayer(ctx, entityId) {
 const GROUPING = 524288;
 
 /**
- * Other speakers: join them to this one (Music Assistant groups) and set each room's volume.
+ * Other speakers: join them through the same integration and set each room's volume.
  * Only speakers that can be grouped with this one, and that are reachable.
  */
 function roomsBlock(ctx, entityId) {
   const hass = ctx.hass;
-  const lead = maPlayerFor(hass, entityId) || entityId;
+  const lead = spotifyPlayerFor(ctx, entityId) || maPlayerFor(hass, entityId) || entityId;
   const st = hass.states[lead];
   if (!st || !(st.attributes.supported_features & GROUPING)) return null;
   const leadPlatform = hass.entities?.[lead]?.platform;
+  if (["alexa_media", "alexa_devices"].includes(leadPlatform)) return null; // Alexa manages Echo groups.
   const others = () => Object.keys(ctx.hass.states).filter((id) => id.startsWith("media_player.") && id !== lead
     && hass.entities?.[id]?.platform === leadPlatform && !hass.entities?.[id]?.hidden
     && (ctx.hass.states[id].attributes.supported_features & GROUPING) && ctx.hass.states[id].state !== "unavailable"

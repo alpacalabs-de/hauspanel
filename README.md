@@ -225,6 +225,37 @@ HAUSPANEL_DEV=1 .venv-ha/bin/hass -c ha-config
 
 Bugs and ideas are welcome as [issues](https://github.com/alpacalabs-de/hauspanel/issues/new/choose); the form asks for the version, panel and layout right away. *Settings → System → Info for a bug report* copies all of that in one go.
 
+### Optional SpotifyPlus search
+
+If the custom [SpotifyPlus integration](https://github.com/thlucas1/homeassistantcomponent_spotifyplus)
+is installed, **Settings → Rooms & devices → SpotifyPlus** can map each Sonos or
+Echo speaker to one of its accounts. This is opt-in: **Off** keeps the existing
+Music Assistant search or Home Assistant media browser unchanged. Different
+speakers can use different SpotifyPlus accounts, for example a separate family
+account for Echos.
+
+The optional **Spotify Connect device name** must exactly match the name SpotifyPlus
+reports if it differs from the speaker's HA name. Leave it blank when the names
+match. Only account entity IDs and device names are saved in HausPanel; passwords,
+OAuth credentials and desktop tokens remain the responsibility of SpotifyPlus.
+
+The mapped player's popup offers albums, songs, artists, playlists and podcasts,
+with ten results per page. Search is explicit (Search/Enter), not on every keystroke.
+Artists open their albums and podcasts open their episodes without starting
+playback. Other results play on the opened speaker. There is no default-speaker
+fallback if a device name is missing or ambiguous. Existing native Sonos groups
+are respected; Echo groups must be configured in Alexa. Mixed Sonos/Echo grouping
+is not provided. Map a Sonos group coordinator to the same account as its members.
+
+Search access alone does not guarantee playback authorization. Reactivating idle
+Connect devices may require SpotifyPlus's additional Desktop Player authorization
+for **each** account; see its [configuration guide](https://github.com/thlucas1/homeassistantcomponent_spotifyplus/wiki/Device-Configuration-Options#spotify-desktop-player-authentication-configuration).
+A missing account or failed request is shown in the popup without switching to
+another account or provider.
+
+English and German SpotifyPlus texts are included; the other languages currently
+use English for the new texts pending native-language review.
+
 ## Help with translations
 
 English and German are written by hand, and Russian was translated by @k-rts. French, Dutch, Spanish, Italian, Polish, Portuguese, Swedish and Turkish were translated by machine, so a native speaker's eye helps a lot.
