@@ -109,8 +109,14 @@ export function seasonEnd(year, prefs = {}) {
   return end < start ? new Date(year + 1, e[0], e[1]) : end;
 }
 
-/** What may say when Christmas time is: switches, helpers, binary sensors, schedules and calendars, all on or off. */
-export const XMAS_SEASON_DOMAINS = ["input_boolean", "switch", "binary_sensor", "schedule", "calendar"];
+/**
+ * What may say when Christmas time is: switches, helpers, automations, schedules, binary sensors and calendars.
+ * An automation counts while it is enabled, so the one that switches the lights on can say when Christmas time is.
+ */
+export const XMAS_SEASON_DOMAINS = ["input_boolean", "switch", "automation", "schedule", "binary_sensor", "calendar"];
+
+/** Whether that switch says "Christmas time". Plain "on": isOn() knows no automations, schedules or calendars. */
+export const seasonSwitchOn = (st) => st?.state === "on";
 
 /** The switch that says when Christmas time is ("Starts: Switch" in the settings), if one is set and still there. */
 export function seasonEntity(hass, prefs = {}) {
@@ -125,7 +131,7 @@ export function seasonEntity(hass, prefs = {}) {
  */
 export function xmasSeason(now = new Date(), prefs = {}, hass = null) {
   const sw = seasonEntity(hass, prefs);
-  if (sw) return isOn(hass.states[sw]);
+  if (sw) return seasonSwitchOn(hass.states[sw]);
   const d = day(now);
   const y = d.getFullYear();
   return [y - 1, y].some((sy) => d >= seasonStart(sy, prefs) && d <= seasonEnd(sy, prefs));

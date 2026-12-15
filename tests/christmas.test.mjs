@@ -128,6 +128,11 @@ test("Christmas time by a switch: on means Christmas time, whatever the date; go
   assert.equal(xmasSeason(new Date(2026, 11, 24), { entity: "binary_sensor.xmas_dead" }, h4), true);
   // Without hass the dates count too.
   assert.equal(xmasSeason(new Date(2026, 11, 24), { entity: "input_boolean.xmas_time" }), true);
+  // An automation counts while it is enabled; schedules and calendars by their plain on/off too.
+  const h5 = fakeHass({ states: { "automation.christmas_lights": "on", "automation.xmas_off": "off", "schedule.advent": "on" } });
+  assert.equal(xmasSeason(new Date(2026, 6, 15), { entity: "automation.christmas_lights" }, h5), true);
+  assert.equal(xmasSeason(new Date(2026, 11, 24), { entity: "automation.xmas_off" }, h5), false);
+  assert.equal(xmasSeason(new Date(2026, 6, 15), { entity: "schedule.advent" }, h5), true);
   // The chip follows the switch.
   assert.equal(xmasChipShown(h4, ["light.christmas_tree"], new Date(2026, 6, 15), { entity: "input_boolean.xmas_time" }), true);
   assert.equal(xmasChipShown(h4, ["light.christmas_tree"], new Date(2026, 11, 24), { entity: "switch.deko_mode" }), false);

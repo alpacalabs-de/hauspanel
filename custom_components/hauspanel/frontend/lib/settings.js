@@ -7,7 +7,7 @@ import { LAYOUTS, CAT_DEFAULTS, ONNOW_MAX, HOME_BLOCKS } from "./layouts.js";
 import { poolDevices, poolSlots, POOL_PICKS, poolCandidates } from "./pool.js";
 import { SIDE_DEFAULTS, AGENDA_MAX, TODO_MAX, AGENDA_DAYS, sideCameras } from "./sidepanel.js";
 import { CAMS_PER_PAGE } from "./securitypanel.js";
-import { candidateEntities, hideMatcher, labelsOf, isOn } from "./model.js";
+import { candidateEntities, hideMatcher, labelsOf } from "./model.js";
 import { t } from "./i18n.js";
 import { babyCamera, babyAreaOf, openBaby } from "./baby.js";
 import { securityEditor } from "./overviews.js";
@@ -33,7 +33,7 @@ import { THEMES, DARK_CARDS, bgImageUrl } from "./look.js";
 import { fuelStations, fuelPrefs, FUEL_KINDS, FUEL_LABEL } from "./fuel.js";
 import { openDiagnostics } from "./diagnostics.js";
 import { lockMode, choosePin } from "./editlock.js";
-import { xmasPrefs, xmasDevices, xmasEnabled, openXmasEdit, openChristmas, openXmasIntro, seasonStart, seasonEnd, XMAS_SEASON_DOMAINS } from "./christmas.js";
+import { xmasPrefs, xmasDevices, xmasEnabled, openXmasEdit, openChristmas, openXmasIntro, seasonStart, seasonEnd, XMAS_SEASON_DOMAINS, seasonSwitchOn } from "./christmas.js";
 import { allModeIds, openModesEdit } from "./modes.js";
 import { parcelsHaveOwners } from "./parcels.js";
 import { tempSensors } from "./weather.js";
@@ -1124,10 +1124,15 @@ export function openSettings(ctx) {
         const nameOf = (id) => ctx.hass.states[id]?.attributes.friendly_name || id;
         const pickSwitch = () => entityPickDialog(ctx, {
           title: t("xm_from_entity"), ic: "mdi:toggle-switch-outline", current: p.entity || null, autoText: t("xm_from_advent"),
-          heads: { main: t("xm_from_entity"), other: t("other") },
+          // Switches and helpers first, then automations; sensors and calendars only show when searched for.
+          heads: { main: t("xm_from_entity"), automation: t("xm_auto_group"), other: t("other") },
           items: Object.keys(ctx.hass.states).filter((id) => XMAS_SEASON_DOMAINS.includes(id.split(".")[0]))
-            .sort((a, b) => String(nameOf(a)).localeCompare(String(nameOf(b))))
-            .map((id) => ({ id, group: ["input_boolean", "switch", "schedule"].includes(id.split(".")[0]) ? "main" : "other" })),
+            .map((id) => {
+              const d = id.split(".")[0];
+              return { id, group: d === "automation" ? "automation" : ["input_boolean", "switch", "schedule"].includes(d) ? "main" : "other" };
+            })
+            .sort((a, b) => ["main", "automation", "other"].indexOf(a.group) - ["main", "automation", "other"].indexOf(b.group)
+              || String(nameOf(a.id)).localeCompare(String(nameOf(b.id)))),
           onPick: (id) => setP((q) => { if (id) q.entity = id; else delete q.entity; }),
         });
         const fromIn = h("input", { type: "date", class: "hp-input", value: iso(seasonStart(y, p)) });
@@ -1144,7 +1149,8 @@ export function openSettings(ctx) {
           const st = ctx.hass.states[p.entity];
           const swBtn = h("button", { class: "hp-btn ghost" }, icon("mdi:pencil-outline"), h("span", {}, nameOf(p.entity)));
           swBtn.addEventListener("click", pickSwitch);
-          const hint = !st ? t("xm_entity_gone") : t(isOn(st) ? "xm_entity_hint_on" : "xm_entity_hint_off");
+          const hint = !st ? t("xm_entity_gone") : `${t(seasonSwitchOn(st) ? "xm_entity_hint_on" : "xm_entity_hint_off")}${
+            p.entity.startsWith("automation.") ? ` ${t("xm_entity_auto_hint")}` : ""}`;
           return [row(t("xm_from"), h("div", { class: "hp-xm-time" }, startSeg)),
             row(t("xm_entity"), h("div", { class: "hp-xm-time" }, swBtn), hint)];
         }
