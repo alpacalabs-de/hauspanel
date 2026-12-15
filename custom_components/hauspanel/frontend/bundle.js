@@ -565,6 +565,13 @@ var init_i18n_popups = __esm({
       xm_to: "Ends",
       xm_from_advent: "First Advent",
       xm_from_date: "Date",
+      xm_from_entity: "Switch",
+      xm_entity: "On while",
+      xm_entity_hint_on: "On, so it is Christmas time. While a switch decides, the dates don't count.",
+      xm_entity_hint_off: "Off, so it isn't Christmas time. While a switch decides, the dates don't count.",
+      xm_entity_gone: "This switch is missing or not reachable. Until it is back, the dates count.",
+      xm_auto_group: "Automations",
+      xm_entity_auto_hint: "An automation counts while it is enabled, not only while it runs.",
       xm_time_hint: "The last day, included. The year doesn't matter, it repeats every year.",
       xm_hide_on_now: "Hide from On now",
       xm_hide_on_now_hint: "Christmas devices that are on don't show up under On now.",
@@ -1055,6 +1062,13 @@ var init_i18n_popups = __esm({
       xm_to: "Endet",
       xm_from_advent: "1. Advent",
       xm_from_date: "Datum",
+      xm_from_entity: "Schalter",
+      xm_entity: "An, solange",
+      xm_entity_hint_on: "An, also ist Weihnachtszeit. Solange ein Schalter entscheidet, z\xE4hlen die Daten nicht.",
+      xm_entity_hint_off: "Aus, also ist keine Weihnachtszeit. Solange ein Schalter entscheidet, z\xE4hlen die Daten nicht.",
+      xm_entity_gone: "Dieser Schalter fehlt oder ist nicht erreichbar. Bis er wieder da ist, z\xE4hlen die Daten.",
+      xm_auto_group: "Automationen",
+      xm_entity_auto_hint: "Eine Automation z\xE4hlt, solange sie aktiviert ist, nicht nur w\xE4hrend sie l\xE4uft.",
       xm_time_hint: "Der letzte Tag, einschlie\xDFlich. Das Jahr spielt keine Rolle, es gilt jedes Jahr.",
       xm_hide_on_now: "Bei \u201EGerade an\u201C ausblenden",
       xm_hide_on_now_hint: "Eingeschaltete Weihnachtsger\xE4te erscheinen nicht unter \u201EGerade an\u201C.",
@@ -20124,7 +20138,16 @@ function seasonEnd(year, prefs = {}) {
   const end = new Date(year, e[0], e[1]);
   return end < start ? new Date(year + 1, e[0], e[1]) : end;
 }
-function xmasSeason(now = /* @__PURE__ */ new Date(), prefs = {}) {
+var XMAS_SEASON_DOMAINS = ["input_boolean", "switch", "automation", "schedule", "binary_sensor", "calendar"];
+var seasonSwitchOn = (st) => st?.state === "on";
+function seasonEntity(hass, prefs = {}) {
+  const id = prefs.entity;
+  const st = id ? hass?.states?.[id] : null;
+  return st && !isUnavailable(st) ? id : null;
+}
+function xmasSeason(now = /* @__PURE__ */ new Date(), prefs = {}, hass = null) {
+  const sw = seasonEntity(hass, prefs);
+  if (sw) return seasonSwitchOn(hass.states[sw]);
   const d = day(now);
   const y = d.getFullYear();
   return [y - 1, y].some((sy) => d >= seasonStart(sy, prefs) && d <= seasonEnd(sy, prefs));
@@ -20165,7 +20188,7 @@ function watts3(st) {
   return st.attributes.unit_of_measurement === "kW" ? v * 1e3 : v;
 }
 function xmasChipShown(hass, ids, now = /* @__PURE__ */ new Date(), prefs = {}) {
-  return xmasSeason(now, prefs) || ids.some((id) => isOn(hass.states[id]));
+  return xmasSeason(now, prefs, hass) || ids.some((id) => isOn(hass.states[id]));
 }
 function xmasIntroDue(now = /* @__PURE__ */ new Date()) {
   const m = now.getMonth();
@@ -26402,7 +26425,24 @@ function openSettings(ctx) {
           ctx.rerender?.();
         };
         const toMd = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.slice(5) : null;
-        const byDate = !!p.from;
+        const mode = p.entity ? "entity" : p.from ? "date" : "advent";
+        const nameOf2 = (id) => ctx.hass.states[id]?.attributes.friendly_name || id;
+        const pickSwitch = () => entityPickDialog(ctx, {
+          title: t("xm_from_entity"),
+          ic: "mdi:toggle-switch-outline",
+          current: p.entity || null,
+          autoText: t("xm_from_advent"),
+          // Switches and helpers first, then automations; sensors and calendars only show when searched for.
+          heads: { main: t("xm_from_entity"), automation: t("xm_auto_group"), other: t("other") },
+          items: Object.keys(ctx.hass.states).filter((id) => XMAS_SEASON_DOMAINS.includes(id.split(".")[0])).map((id) => {
+            const d = id.split(".")[0];
+            return { id, group: d === "automation" ? "automation" : ["input_boolean", "switch", "schedule"].includes(d) ? "main" : "other" };
+          }).sort((a, b) => ["main", "automation", "other"].indexOf(a.group) - ["main", "automation", "other"].indexOf(b.group) || String(nameOf2(a.id)).localeCompare(String(nameOf2(b.id)))),
+          onPick: (id) => setP((q) => {
+            if (id) q.entity = id;
+            else delete q.entity;
+          })
+        });
         const fromIn = h("input", { type: "date", class: "hp-input", value: iso(seasonStart(y, p)) });
         fromIn.addEventListener("change", () => {
           const v = toMd(fromIn.value);
@@ -26410,14 +26450,28 @@ function openSettings(ctx) {
             q.from = v;
           });
         });
-        const startSeg = h("div", { class: "hp-seg" }, ...[[false, "xm_from_advent"], [true, "xm_from_date"]].map(([v, k]) => {
-          const b = h("button", { class: byDate === v ? "active" : "" }, t(k));
-          b.addEventListener("click", () => setP((q) => {
-            if (v) q.from = toMd(iso(seasonStart(y, q))) || "12-01";
-            else delete q.from;
-          }));
+        const startSeg = h("div", { class: "hp-seg" }, ...[["advent", "xm_from_advent"], ["date", "xm_from_date"], ["entity", "xm_from_entity"]].map(([v, k]) => {
+          const b = h("button", { class: mode === v ? "active" : "" }, t(k));
+          b.addEventListener("click", () => {
+            if (v === "entity") return pickSwitch();
+            setP((q) => {
+              delete q.entity;
+              if (v === "date") q.from = toMd(iso(seasonStart(y, q))) || "12-01";
+              else delete q.from;
+            });
+          });
           return b;
         }));
+        if (mode === "entity") {
+          const st = ctx.hass.states[p.entity];
+          const swBtn = h("button", { class: "hp-btn ghost" }, icon("mdi:pencil-outline"), h("span", {}, nameOf2(p.entity)));
+          swBtn.addEventListener("click", pickSwitch);
+          const hint2 = !st ? t("xm_entity_gone") : `${t(seasonSwitchOn(st) ? "xm_entity_hint_on" : "xm_entity_hint_off")}${p.entity.startsWith("automation.") ? ` ${t("xm_entity_auto_hint")}` : ""}`;
+          return [
+            row2(t("xm_from"), h("div", { class: "hp-xm-time" }, startSeg)),
+            row2(t("xm_entity"), h("div", { class: "hp-xm-time" }, swBtn), hint2)
+          ];
+        }
         const toIn = h("input", { type: "date", class: "hp-input", value: iso(seasonEnd(y, p)) });
         toIn.addEventListener("change", () => {
           const v = toMd(toIn.value);
@@ -26426,7 +26480,7 @@ function openSettings(ctx) {
           });
         });
         return [
-          row2(t("xm_from"), h("div", { class: "hp-xm-time" }, startSeg, byDate ? fromIn : null)),
+          row2(t("xm_from"), h("div", { class: "hp-xm-time" }, startSeg, mode === "date" ? fromIn : null)),
           row2(t("xm_to"), h("div", { class: "hp-xm-time" }, toIn), t("xm_time_hint"))
         ];
       };
