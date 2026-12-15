@@ -2,7 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LIB } from './fake.mjs';
 const api = await import(LIB + 'spotifyplus.js');
-const { t } = await import(LIB + 'i18n.js');
+const { t, BUILTIN, LANGS } = await import(LIB + 'i18n.js');
+test('SpotifyPlus strings are translated with their substitution placeholders intact', async () => {
+  const keys=Object.keys(BUILTIN.en).filter(k=>k.startsWith('sp_'));
+  const placeholders=s=>Array.from(s.matchAll(/\{\w+\}/g),m=>m[0]).sort();
+  for (const lang of LANGS) {
+    const {default: labels}=await import(LIB + `lang/${lang}.js`);
+    for (const key of keys) {
+      assert.equal(typeof labels[key],'string',`${lang}:${key}`);
+      assert.deepEqual(placeholders(labels[key]),placeholders(BUILTIN.en[key]),`${lang}:${key}`);
+    }
+    assert.notEqual(labels.sp_title,BUILTIN.en.sp_title,lang);
+    assert.notEqual(labels.sp_settings_hint,BUILTIN.en.sp_settings_hint,lang);
+  }
+});
 const sp = 'media_player.spotify_speakers', echoSp = 'media_player.spotify_echoes';
 const context = (hass, mappings) => ({ hass, settings: { s: { spotifyPlusPlayers: mappings || Object.fromEntries(
   Object.entries(hass.entities).filter(([id,e]) => id !== sp && id !== echoSp && e.platform !== 'music_assistant')
@@ -14,7 +27,7 @@ function fixture() {
     [sp,'spotifyplus','Spotify','idle'], [echoSp,'spotifyplus','Echo account','idle'], ['media_player.essen','sonos','Esszimmer','idle'],
     ['media_player.wohnen','sonos','Wohnzimmer','playing'], ['media_player.roam','sonos','Roam','unavailable'],
     ['media_player.essen_2','music_assistant','Esszimmer','idle'], ['media_player.echo','alexa_media','Echo','idle']
-  ]) { hass.entities[id] = { platform }; hass.states[id] = { state, attributes: { friendly_name: name } }; }
+  ]) { hass.entities[id] = { platform }; hass.states[id] = { state, attributes: { friendly_name: name, device_class: 'speaker' } }; }
   return hass;
 }
 test('only native Sonos targets, offline retained as unavailable', () => {
@@ -33,13 +46,28 @@ test('album responses validated and non-album URIs rejected', () => {
     {items:[{uri:'spotify:album:abc'}],total:2,more:true});
   assert.throws(() => api.albumPage({result:{error:'bad'}}));
 });
-test('no mapping means no Spotify UI or requests; renamed Echo is detected by model', () => {
+test('no mapping means no Spotify UI; Alexa speakers use integration and device class', () => {
   const hs=fixture();
   assert.equal(api.spotifySearch(context(hs, {}),'media_player.essen'),null);
   hs.entities['media_player.echo'].device_id='echo-device';
-  hs.devices={'echo-device':{model:'Echo Spot'}};
+  hs.devices={'echo-device':{model:'Unlabelled'}};
   hs.states['media_player.echo'].attributes.friendly_name='Nursery';
   assert.ok(api.spotifyPlayers(hs).some(p=>p.id==='media_player.echo'));
+  hs.states['media_player.echo'].attributes.device_class='tv';
+  hs.states['media_player.echo'].attributes.friendly_name='Echo TV';
+  assert.ok(!api.spotifyPlayers(hs).some(p=>p.id==='media_player.echo'));
+});
+test('group target must match the coordinator name and exact member count', () => {
+  const hs=fixture(), lead='media_player.essen', member='media_player.wohnen';
+  const mappings={[lead]:{account:sp},[member]:{account:sp}};
+  for (const extra of [1,2]) {
+    const group=[lead,member,...(extra===2?['media_player.roam']:[])];
+    hs.states[lead].attributes.group_members=hs.states[member].attributes.group_members=group;
+    const device={Name:`Esszimmer + ${extra}`,Id:'group',IsSonos:true};
+    assert.equal(api.playbackTarget(hs,member,{Items:[device]},mappings).deviceId,'group');
+    assert.throws(()=>api.playbackTarget(hs,member,{Items:[{...device,Name:`Esszimmer + ${extra+1}`}]},mappings));
+    assert.throws(()=>api.playbackTarget(hs,member,{Items:[device,{...device,Id:'duplicate'}]},mappings));
+  }
 });
 test('cross-account and hidden/missing Sonos coordinators fail closed', () => {
   const hs=fixture();
@@ -212,7 +240,7 @@ test('Echo local fallback requires Amazon brand, exact name and explicit ID; no 
   assert.equal(api.playbackTarget(hs,'media_player.echo',devices).deviceId,'amazon-id');
   assert.throws(()=>api.playbackTarget(hs,'media_player.echo',{result:{Items:[]}}),/cannot uniquely/);
   hs.entities['media_player.nursery_echo']={platform:'alexa_media'};
-  hs.states['media_player.nursery_echo']={state:'idle',attributes:{friendly_name:'Nursery Echo'}};
+  hs.states['media_player.nursery_echo']={state:'idle',attributes:{friendly_name:'Nursery speaker',device_class:'speaker'}};
   assert.equal(api.playbackTarget(hs,'media_player.nursery_echo',{Items:[{Name:'Connect Nursery',Id:'nursery-id',DeviceInfo:{BrandDisplayName:'Amazon'}}]}, {'media_player.nursery_echo':{device:'Connect Nursery'}}).deviceId,'nursery-id');
 });
 test('offline fixed speaker fails instead of moving playback elsewhere', () => {

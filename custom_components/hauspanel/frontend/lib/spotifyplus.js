@@ -14,7 +14,7 @@ export function spotifyPlayers(hass) {
   const sonos = sonosPlayers(hass).map(p => ({ ...p, kind: "sonos" }));
   const echoes = Object.entries(hass.entities || {})
     .filter(([id, e]) => id.startsWith("media_player.") && ["alexa_media", "alexa_devices"].includes(e.platform)
-      && hass.states[id] && /echo/i.test(hass.devices?.[e.device_id]?.model || hass.states[id].attributes.friendly_name || ""))
+      && hass.states[id]?.attributes.device_class === "speaker")
     .map(([id]) => ({ id, kind: "echo", name: hass.states[id].attributes.friendly_name || id,
       available: !["unknown", "unavailable"].includes(hass.states[id].state) }));
   return [...sonos, ...echoes];
@@ -81,7 +81,12 @@ export function playbackTarget(hass, selected, response, mappings = {}) {
   const named = items.filter(d => d && d.Name === connectName);
   let matches;
   if (lead.kind === "sonos") {
-    matches = named.filter(d => d.IsSonos || d.DeviceInfo?.IsBrandSonos);
+    const members = hass.states[lead.id]?.attributes.group_members ?? hass.states[selected]?.attributes.group_members;
+    const extra = Array.isArray(members) && members[0] === lead.id && members.includes(chosen.id)
+      ? new Set(members).size - 1 : 0;
+    const isSonos = d => d && (d.IsSonos || d.DeviceInfo?.IsBrandSonos);
+    const grouped = extra > 0 ? items.filter(d => isSonos(d) && d.Name === `${connectName} + ${extra}`) : [];
+    matches = grouped.length ? grouped : named.filter(isSonos);
   } else {
     // Echoes can have two different IDs: a Web API player and a local Zeroconf
     // advertisement. The API entry often has brand "unknown", but is already
