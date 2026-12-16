@@ -53,12 +53,19 @@ export function vacuumSlots(hass, dev) {
  * - Roborock (A238, #145; HA core roborock/select.py): mop intensity (often with an off), mop mode, cleaning mode (B01).
  * - Dreame (A258; Tasshack/dreame-vacuum, translation_key = the property's name): cleaning mode (sweep, mop, both), water volume.
  * - Ecovacs (A258; HA core ecovacs/select.py): work mode (vacuum, mop, both), water amount.
+ * - Any robot over Matter (HA core matter/select.py, RVC Clean Mode cluster): its clean mode. Matter has no
+ *   separate water amount or suction; makers fold those into the clean mode's options ("Mop – High"), so they
+ *   come along as chips of that one row.
+ * - Matter (HA core matter/select.py, RVC Clean Mode cluster): the clean mode, whatever the maker (Ecovacs, Roborock,
+ *   Dreame …) calls its modes. Only the vacuum's own device is looked at, so a washer's mode on Matter stays out.
  * Fan speed is not here: the vacuum entity's own fan_speed chips cover it.
  */
 export const VACUUM_SELECTS = {
   roborock: ["mop_intensity", "mop_mode", "cleaning_mode"],
   dreame_vacuum: ["cleaning_mode", "water_volume"],
   ecovacs: ["work_mode", "water_amount"],
+  matter: ["clean_mode"],
+  matter: ["clean_mode"],
 };
 export const ROBOROCK_SELECTS = VACUUM_SELECTS.roborock;
 export function vacuumSelects(hass, dev) {
