@@ -110,6 +110,7 @@ export default {
   scene_confirm_hint: "El primer toque pregunta, el segundo inicia la escena, para que Buenas noches no se active por error.",
   cam_close: "Cerrar",
   waste_show: "Mostrar el chip", waste_show_soon: "El día antes y el día de la recogida", waste_show_always: "Siempre", waste_show_hint: "Siempre: el chip se queda en el inicio y nombra la próxima recogida. Solo destaca desde el día antes.",
+  parcel_mark: "Avisar de una entrega hoy", parcel_mark_hint: "Un borde naranja alrededor del chip mientras un paquete llega hoy o está en reparto.",
   waste_mark: "Avisar de la recogida", waste_mark_off: "No", waste_mark_edge: "Borde", waste_mark_blink: "Borde y parpadeo", waste_mark_hint: "Un borde alrededor del chip: naranja el día antes, rojo el día de la recogida.", waste_done: "Recogida de hoy hecha a partir de", waste_done_hint: "A partir de esta hora la recogida de hoy cuenta como hecha y el chip muestra la de mañana. La ventana la sigue mostrando.", cat_chips: "Indicadores de estado",
   cat_chips_hint: "La fila superior de Inicio. Al tocar se abre una ventana con los detalles.",
   cat_today: "Eventos de hoy",

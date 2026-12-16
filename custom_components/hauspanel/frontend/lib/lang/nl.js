@@ -110,6 +110,7 @@ export default {
   scene_confirm_hint: "De eerste tik vraagt, de tweede start de scène – zodat Welterusten niet per ongeluk start.",
   cam_close: "Sluiten",
   waste_show: "Chip tonen", waste_show_soon: "Dag ervoor en ophaaldag", waste_show_always: "Altijd", waste_show_hint: "Altijd: de chip blijft op het startscherm en noemt de volgende ophaling. Hij valt pas vanaf de dag ervoor op.",
+  parcel_mark: "Melden bij levering vandaag", parcel_mark_hint: "Een oranje rand om de chip zolang er vandaag een pakket komt of het onderweg is voor bezorging.",
   waste_mark: "Melden bij ophaling", waste_mark_off: "Uit", waste_mark_edge: "Rand", waste_mark_blink: "Rand en knipperen", waste_mark_hint: "Een rand om de chip: oranje de dag ervoor, rood op de dag van ophalen.", waste_done: "Ophaling van vandaag klaar vanaf", waste_done_hint: "Vanaf dit tijdstip geldt de ophaling van vandaag als gedaan en toont de chip die van morgen. In het venster blijft hij staan.", cat_chips: "Statuschips",
   cat_chips_hint: "De rij bovenaan Home. Een tik opent een popup met details.",
   cat_today: "Gebeurtenissen vandaag",

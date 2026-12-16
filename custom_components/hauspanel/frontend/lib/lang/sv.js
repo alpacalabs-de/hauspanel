@@ -110,6 +110,7 @@ export default {
   scene_confirm_hint: "Första trycket frågar, det andra startar scenen – så att God natt inte körs av misstag.",
   cam_close: "Stäng",
   waste_show: "Visa chippet", waste_show_soon: "Dagen före och hämtdagen", waste_show_always: "Alltid", waste_show_hint: "Alltid: chippet stannar på startsidan och nämner nästa hämtning. Det framhävs först från dagen före.",
+  parcel_mark: "Markera leverans i dag", parcel_mark_hint: "En orange ram runt chippet så länge ett paket ska komma i dag eller är ute för leverans.",
   waste_mark: "Markera hämtning", waste_mark_off: "Av", waste_mark_edge: "Ram", waste_mark_blink: "Ram och blink", waste_mark_hint: "En ram runt chippet: orange dagen innan, röd på hämtningsdagen.", waste_done: "Dagens hämtning klar från", waste_done_hint: "Från den här tiden räknas dagens hämtning som gjord och chippet visar morgondagens. I fönstret står den kvar.", cat_chips: "Statusbrickor",
   cat_chips_hint: "Raden högst upp på Hem. Ett tryck öppnar en ruta med detaljer.",
   cat_today: "Dagens händelser",

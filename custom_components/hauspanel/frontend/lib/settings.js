@@ -1038,7 +1038,14 @@ export function openSettings(ctx) {
         // Parcels: "Only mine" is a choice of each person, and only there when a parcel says whom it belongs to.
         cats.parcels && parcelsHaveOwners(ctx.hass) ? h("div", { class: "hp-set-row" }, h("div", { class: "hp-set-label" },
           h("span", {}, icon("mdi:package-variant-closed"), " ", t("parcels_mine"), " ", h("span", { class: "hp-set-own" }, t("only_you"))), h("small", {}, t("parcels_mine_hint"))),
-          toggleSwitch(!!ctx.prefs?.parcelsMine, () => { setPref(ctx, "parcelsMine", !ctx.prefs?.parcelsMine); draw(); ctx.rerender?.(); })) : null
+          toggleSwitch(!!ctx.prefs?.parcelsMine, () => { setPref(ctx, "parcelsMine", !ctx.prefs?.parcelsMine); draw(); ctx.rerender?.(); })) : null,
+        // An edge on the chip while a parcel comes today, and a slow blink if asked for.
+        cats.parcels ? ruled(row(t("parcel_mark"), h("div", { class: "hp-seg" }, WASTE_MARKS.map((v) => {
+          const cur = WASTE_MARKS.includes(s.parcelMark) ? s.parcelMark : "off";
+          const b = h("button", { class: cur === v ? "active" : "" }, t("waste_mark_" + v));
+          b.addEventListener("click", () => { S.update((x) => { x.parcelMark = v === "off" ? null : v; }); ctx.rerender?.(); draw(); });
+          return b;
+        })), t("parcel_mark_hint")), "parcelMark") : null,
         ],
         fuel: () => [
         // Fuel: which fuel the chip shows, and which stations count (all unless picked).
