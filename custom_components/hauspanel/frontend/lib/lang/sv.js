@@ -110,6 +110,8 @@ export default {
   scene_confirm_hint: "Första trycket frågar, det andra startar scenen – så att God natt inte körs av misstag.",
   cam_close: "Stäng",
   waste_show: "Visa chippet", waste_show_soon: "Dagen före och hämtdagen", waste_show_always: "Alltid", waste_show_hint: "Alltid: chippet stannar på startsidan och nämner nästa hämtning. Det framhävs först från dagen före.",
+  waste_out: "Utställd", waste_out_undo: "Tryck igen: inte utställd", waste_out_hint: "Tryck på ett kärl när det står ute: chippet släpper det.",
+  waste_links: "Kärl och entiteter", waste_links_hint: "Koppla en sorts kärl till en hjälpare, brytare eller sensor: chippet följer den på varje panel, och ett tryck i fönstret växlar den. Bara en ändring från dagen före hämtningen räknas.", waste_links_none: "Ingen hämtning de närmaste två veckorna.", waste_link_pick: "Välj entitet", waste_link_out: "På = ute", waste_link_due: "På = ska ut", waste_link_sensor: "Kommer från sensorn",
   waste_mark: "Markera hämtning", waste_mark_off: "Av", waste_mark_edge: "Ram", waste_mark_blink: "Ram och blink", waste_mark_hint: "En ram runt chippet: orange dagen innan, röd på hämtningsdagen.", waste_done: "Dagens hämtning klar från", waste_done_hint: "Från den här tiden räknas dagens hämtning som gjord och chippet visar morgondagens. I fönstret står den kvar.", cat_chips: "Statusbrickor",
   cat_chips_hint: "Raden högst upp på Hem. Ett tryck öppnar en ruta med detaljer.",
   cat_today: "Dagens händelser",

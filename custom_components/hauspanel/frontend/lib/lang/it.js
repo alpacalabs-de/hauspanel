@@ -110,6 +110,8 @@ export default {
   scene_confirm_hint: "Il primo tocco chiede conferma, il secondo avvia la scena – così Buonanotte non parte per sbaglio.",
   cam_close: "Chiudi",
   waste_show: "Mostrare il chip", waste_show_soon: "Il giorno prima e il giorno stesso", waste_show_always: "Sempre", waste_show_hint: "Sempre: il chip resta sulla home e indica la prossima raccolta. Si mette in evidenza solo dal giorno prima.",
+  waste_out: "Portato fuori", waste_out_undo: "Tocca di nuovo: non portato fuori", waste_out_hint: "Tocca un bidone quando è fuori: il chip lo lascia da parte.",
+  waste_links: "Bidoni ed entità", waste_links_hint: "Collega un tipo di bidone a un aiutante, interruttore o sensore: il chip lo segue su ogni pannello e un tocco nella finestra lo commuta. Conta solo un cambio dal giorno prima della raccolta.", waste_links_none: "Nessuna raccolta nelle prossime due settimane.", waste_link_pick: "Scegli entità", waste_link_out: "Acceso = fuori", waste_link_due: "Acceso = da portare fuori", waste_link_sensor: "Viene dal sensore",
   waste_mark: "Segnalare la raccolta", waste_mark_off: "No", waste_mark_edge: "Bordo", waste_mark_blink: "Bordo e lampeggio", waste_mark_hint: "Un bordo attorno al chip: arancione il giorno prima, rosso il giorno della raccolta.", waste_done: "Raccolta di oggi fatta dalle", waste_done_hint: "Da quest'ora la raccolta di oggi conta come fatta e il chip mostra quella di domani. Nella finestra resta elencata.", cat_chips: "Chip di stato",
   cat_chips_hint: "La riga in alto nella Home. Un tocco apre un popup con i dettagli.",
   cat_today: "Eventi di oggi",

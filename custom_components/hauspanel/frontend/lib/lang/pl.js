@@ -110,6 +110,8 @@ export default {
   scene_confirm_hint: "Pierwsze dotknięcie pyta, drugie uruchamia scenę – żeby Dobranoc nie włączyło się przez przypadek.",
   cam_close: "Zamknij",
   waste_show: "Pokazuj chip", waste_show_soon: "Dzień wcześniej i w dniu odbioru", waste_show_always: "Zawsze", waste_show_hint: "Zawsze: chip zostaje na ekranie głównym i podaje najbliższy odbiór. Wyróżnia się dopiero od dnia wcześniej.",
+  waste_out: "Wystawiony", waste_out_undo: "Dotknij ponownie: jednak nie wystawiony", waste_out_hint: "Dotknij pojemnika, gdy stoi już na zewnątrz: chip go pominie.",
+  waste_links: "Pojemniki i encje", waste_links_hint: "Połącz rodzaj pojemnika z pomocnikiem, przełącznikiem lub czujnikiem: chip podąża za nim na każdym panelu, a dotknięcie w oknie go przełącza. Liczy się tylko zmiana od dnia przed odbiorem.", waste_links_none: "Brak odbioru w ciągu najbliższych dwóch tygodni.", waste_link_pick: "Wybierz encję", waste_link_out: "Wł. = na zewnątrz", waste_link_due: "Wł. = jeszcze do wystawienia", waste_link_sensor: "Pochodzi z czujnika",
   waste_mark: "Oznaczaj odbiór", waste_mark_off: "Nie", waste_mark_edge: "Ramka", waste_mark_blink: "Ramka i miganie", waste_mark_hint: "Ramka wokół chipa: pomarańczowa dzień wcześniej, czerwona w dniu odbioru.", waste_done: "Dzisiejszy odbiór zrobiony od", waste_done_hint: "Od tej godziny dzisiejszy odbiór liczy się jako wykonany, a chip pokazuje jutrzejszy. W oknie nadal widnieje.", cat_chips: "Znaczniki stanu",
   cat_chips_hint: "Rząd na górze ekranu głównego. Dotknięcie otwiera okno ze szczegółami.",
   cat_today: "Dzisiejsze wydarzenia",

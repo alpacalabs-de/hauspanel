@@ -112,6 +112,8 @@ export default {
   scene_confirm_hint: "İlk dokunuş sorar, ikinci dokunuş sahneyi başlatır – böylece 'İyi geceler' kazara çalışmaz.",
   cam_close: "Kapat",
   waste_show: "Çipi göster", waste_show_soon: "Bir gün önce ve toplama günü", waste_show_always: "Her zaman", waste_show_hint: "Her zaman: çip ana ekranda kalır ve sıradaki toplamayı söyler. Yalnızca bir gün öncesinden öne çıkar.",
+  waste_out: "Dışarı çıkarıldı", waste_out_undo: "Tekrar dokun: çıkarılmadı", waste_out_hint: "Çöp kutusu dışarıdayken ona dokun: çip onu artık göstermez.",
+  waste_links: "Çöp kutuları ve varlıklar", waste_links_hint: "Bir çöp kutusu türünü bir yardımcıya, anahtara veya sensöre bağla: çip her panelde onu izler, pencerede bir dokunuş onu değiştirir. Yalnızca toplamadan önceki günden itibaren olan değişiklik sayılır.", waste_links_none: "Önümüzdeki iki haftada toplama yok.", waste_link_pick: "Varlık seç", waste_link_out: "Açık = dışarıda", waste_link_due: "Açık = çıkarılacak", waste_link_sensor: "Sensörden gelir",
   waste_mark: "Toplamayı belirt", waste_mark_off: "Kapalı", waste_mark_edge: "Çerçeve", waste_mark_blink: "Çerçeve ve yanıp sönme", waste_mark_hint: "Çipin etrafında bir çerçeve: bir gün önce turuncu, toplama günü kırmızı.", waste_done: "Bugünkü toplama şu saatten sonra bitti", waste_done_hint: "Bu saatten sonra bugünkü toplama yapılmış sayılır ve çip yarınkini gösterir. Pencerede listelenmeye devam eder.", cat_chips: "Durum çipleri",
   cat_chips_hint: "Ana sayfanın üstündeki satır. Dokununca ayrıntılar açılır.",
   cat_today: "Bugünün olayları",

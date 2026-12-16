@@ -2921,6 +2921,14 @@ a.hp-parcel-row { color: inherit; text-decoration: none; }
 .hp-waste-row.soon b { color: var(--hp-text); }
 .hp-waste-bins { display: flex; gap: 4px; flex: none; }
 .hp-waste-bins .bin { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--bin) 85%, transparent); color: #1d1a16; --mdc-icon-size: 19px; }
+.hp-waste-bins .bin.tap { width: 44px; height: 44px; border-radius: 12px; transition: transform .15s, opacity .15s; }
+.hp-waste-bins .bin.tap:active { transform: scale(.92); }
+.hp-waste-bins .bin.done { opacity: .45; outline: 2px solid var(--hp-green); outline-offset: 2px; }
+.hp-waste-links { display: grid; gap: 6px; }
+.hp-waste-link .hp-notice-ctl { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.hp-waste-dot { display: inline-block; width: 12px; height: 12px; border-radius: 4px; background: var(--bin); vertical-align: -1px; }
+.hp-waste-bins .bin.tap:disabled { cursor: default; }
+.hp-waste-hint { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--hp-sub); --mdc-icon-size: 18px; }
 /* Lite mode for slow tablets: no blur, no glow, no endless animations, instant changes */
 .hp-root.lite *, .hp-root.lite *::before, .hp-root.lite *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; transition-duration: 0s !important; }
 .hp-root.lite *:not(.hp-keep-anim), .hp-root.lite *:not(.hp-keep-anim)::before, .hp-root.lite *:not(.hp-keep-anim)::after { animation-iteration-count: 1 !important; }
