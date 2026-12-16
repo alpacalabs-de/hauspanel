@@ -41,7 +41,7 @@ import { ago, since } from "./popkit.js";
 import { wasteSources, loadPickups, openWaste, whenText, chipPickups, wasteMarkKind, WASTE_MARKS, nextPickups, chipWhat } from "./waste.js";
 import { noticesBlock, airLimits } from "./notices.js";
 import { xmasPrefs, xmasDevices, xmasChipShown, xmasEnabled, openChristmas, xmasOnNowFilter } from "./christmas.js";
-import { hasParcels, incomingParcels, deliveredParcels, parcelChipText, openParcels, shownParcels } from "./parcels.js";
+import { hasParcels, incomingParcels, deliveredParcels, parcelChipText, openParcels, shownParcels, comesToday } from "./parcels.js";
 import { switchLights } from "./switching.js";
 import { gridRate } from "./energy.js";
 import { modeIds, modesSummary, modesText, openModes } from "./modes.js";
@@ -312,6 +312,11 @@ export function homeCats(ctx) {
       parcels.val.textContent = parcelChipText(hass, coming, done) || "–";
       parcels.classList.toggle("active", coming.some((p) => p.status === "out_for_delivery" || p.status === "at_pickup_point"));
       parcels.classList.toggle("alert", coming.some((p) => p.status === "problem"));
+      // An edge, and a slow blink if asked for, while a parcel comes today (like the waste chip, #101).
+      const pMark = WASTE_MARKS.includes(ctx.settings.s.parcelMark) ? ctx.settings.s.parcelMark : "off";
+      const today = pMark !== "off" && coming.some((p) => comesToday(p));
+      parcels.classList.toggle("parcel-today", today);
+      parcels.classList.toggle("parcel-blink", today && pMark === "blink");
     }
     if (media) {
       const c = mediaChipText(hass, players(), mediaRoom);

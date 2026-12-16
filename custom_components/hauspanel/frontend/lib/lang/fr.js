@@ -110,6 +110,7 @@ export default {
   scene_confirm_hint: "Le premier appui demande, le second lance la scène – pour que Bonne nuit ne se lance pas par erreur.",
   cam_close: "Fermer",
   waste_show: "Afficher la puce", waste_show_soon: "La veille et le jour même", waste_show_always: "Toujours", waste_show_hint: "Toujours : la puce reste sur l'accueil et indique la prochaine collecte. Elle ne ressort qu'à partir de la veille.",
+  parcel_mark: "Signaler une livraison aujourd'hui", parcel_mark_hint: "Un cadre orange autour de la puce tant qu'un colis est prévu aujourd'hui ou en cours de livraison.",
   waste_mark: "Signaler la collecte", waste_mark_off: "Non", waste_mark_edge: "Cadre", waste_mark_blink: "Cadre et clignotement", waste_mark_hint: "Un cadre autour de la puce : orange la veille, rouge le jour de la collecte.", waste_done: "Collecte du jour faite à partir de", waste_done_hint: "À partir de cette heure la collecte du jour est considérée comme faite et la puce montre celle de demain. La fenêtre la liste toujours.", cat_chips: "Pastilles d'état",
   cat_chips_hint: "La rangée en haut de l'accueil. Un appui ouvre une fenêtre avec les détails.",
   cat_today: "Événements du jour",

@@ -2915,6 +2915,9 @@ a.hp-parcel-row { color: inherit; text-decoration: none; }
 .hp-cat.waste.bin-tomorrow { border-color: #f0a33c; box-shadow: inset 0 0 0 1px #f0a33c; }
 .hp-cat.waste.bin-today { border-color: var(--hp-red, #e5484d); box-shadow: inset 0 0 0 1px var(--hp-red, #e5484d); }
 .hp-cat.waste.bin-blink { animation: hp-bin-blink 2.4s ease-in-out infinite; }
+.hp-cat.parcels.parcel-today { border-color: #f0a33c; box-shadow: inset 0 0 0 1px #f0a33c; }
+.hp-cat.parcels.parcel-blink { animation: hp-bin-blink 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .hp-cat.parcels.parcel-blink { animation: none; } }
 @keyframes hp-bin-blink { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
 @media (prefers-reduced-motion: reduce) { .hp-cat.waste.bin-blink { animation: none; } }
 .hp-waste-row { align-items: center; }

@@ -110,6 +110,7 @@ export default {
   scene_confirm_hint: "Pierwsze dotknięcie pyta, drugie uruchamia scenę – żeby Dobranoc nie włączyło się przez przypadek.",
   cam_close: "Zamknij",
   waste_show: "Pokazuj chip", waste_show_soon: "Dzień wcześniej i w dniu odbioru", waste_show_always: "Zawsze", waste_show_hint: "Zawsze: chip zostaje na ekranie głównym i podaje najbliższy odbiór. Wyróżnia się dopiero od dnia wcześniej.",
+  parcel_mark: "Oznaczaj dzisiejszą dostawę", parcel_mark_hint: "Pomarańczowa ramka wokół chipa, dopóki paczka ma dziś dotrzeć lub jest w doręczeniu.",
   waste_mark: "Oznaczaj odbiór", waste_mark_off: "Nie", waste_mark_edge: "Ramka", waste_mark_blink: "Ramka i miganie", waste_mark_hint: "Ramka wokół chipa: pomarańczowa dzień wcześniej, czerwona w dniu odbioru.", waste_done: "Dzisiejszy odbiór zrobiony od", waste_done_hint: "Od tej godziny dzisiejszy odbiór liczy się jako wykonany, a chip pokazuje jutrzejszy. W oknie nadal widnieje.", cat_chips: "Znaczniki stanu",
   cat_chips_hint: "Rząd na górze ekranu głównego. Dotknięcie otwiera okno ze szczegółami.",
   cat_today: "Dzisiejsze wydarzenia",
