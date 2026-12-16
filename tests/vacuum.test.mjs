@@ -106,3 +106,26 @@ test("A270: suction levels carry Home Assistant's name, the raw value without on
   assert.equal(fanLabel(hass, st, "turbo"), "turbo", "no name for this level");
   assert.equal(fanLabel({}, st, "max_plus"), "max_plus", "an older Home Assistant without the helper");
 });
+
+test("a robot over Matter gets its clean mode as chips, whatever the brand; other Matter devices' selects don't count", async () => {
+  const { vacuumSelects } = await import(LIB + "vacuum.js");
+  const hass = fakeHass({
+    states: {
+      "vacuum.ecodeebot": "docked",
+      "select.ecodeebot_reinigungsmodus": { state: "Vacuum & Mop", attributes: { options: ["Vacuum & Mop", "Vacuum-Only", "Mop after Vacuum"] } },
+      "select.washer_mode": { state: "Normal", attributes: { options: ["Normal", "Eco"] } },
+      "select.dishwasher_clean": { state: "Auto", attributes: { options: ["Auto"] } },
+    },
+    entities: {
+      "vacuum.ecodeebot": { device_id: "rvc", platform: "matter", translation_key: "vacuum" },
+      "select.ecodeebot_reinigungsmodus": { device_id: "rvc", platform: "matter", translation_key: "clean_mode" },
+      "select.washer_mode": { device_id: "washer", platform: "matter", translation_key: "mode" },
+      "select.dishwasher_clean": { device_id: "dish", platform: "matter", translation_key: "mode" },
+    },
+  });
+  assert.deepEqual(vacuumSelects(hass, "rvc"), ["select.ecodeebot_reinigungsmodus"]);
+  assert.deepEqual(vacuumSelects(hass, "washer"), []);
+  // Switched off in Home Assistant: no chips.
+  hass.entities["select.ecodeebot_reinigungsmodus"].disabled_by = "user";
+  assert.deepEqual(vacuumSelects(hass, "rvc"), []);
+});
