@@ -110,6 +110,8 @@ export default {
   scene_confirm_hint: "Le premier appui demande, le second lance la scène – pour que Bonne nuit ne se lance pas par erreur.",
   cam_close: "Fermer",
   waste_show: "Afficher la puce", waste_show_soon: "La veille et le jour même", waste_show_always: "Toujours", waste_show_hint: "Toujours : la puce reste sur l'accueil et indique la prochaine collecte. Elle ne ressort qu'à partir de la veille.",
+  waste_out: "Sortie", waste_out_undo: "Toucher encore : pas sortie", waste_out_hint: "Touchez une poubelle une fois sortie : la puce la laisse de côté.",
+  waste_links: "Poubelles et entités", waste_links_hint: "Liez un type de poubelle à une entrée, un interrupteur ou un capteur : la puce le suit sur tous les panneaux, et un appui dans la fenêtre le bascule. Seul un changement à partir de la veille de la collecte compte.", waste_links_none: "Aucune collecte dans les deux prochaines semaines.", waste_link_pick: "Choisir l'entité", waste_link_out: "Allumé = sortie", waste_link_due: "Allumé = à sortir", waste_link_sensor: "Vient du capteur",
   waste_mark: "Signaler la collecte", waste_mark_off: "Non", waste_mark_edge: "Cadre", waste_mark_blink: "Cadre et clignotement", waste_mark_hint: "Un cadre autour de la puce : orange la veille, rouge le jour de la collecte.", waste_done: "Collecte du jour faite à partir de", waste_done_hint: "À partir de cette heure la collecte du jour est considérée comme faite et la puce montre celle de demain. La fenêtre la liste toujours.", cat_chips: "Pastilles d'état",
   cat_chips_hint: "La rangée en haut de l'accueil. Un appui ouvre une fenêtre avec les détails.",
   cat_today: "Événements du jour",

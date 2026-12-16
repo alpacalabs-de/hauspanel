@@ -38,7 +38,7 @@ import { babyCamera, babyMotion, babyCry, babyAreaOf, openBaby } from "./baby.js
 import { doorbells } from "./doorbell.js";
 import { snapshotUrl } from "./camera.js";
 import { ago, since } from "./popkit.js";
-import { wasteSources, loadPickups, openWaste, whenText, chipPickups, wasteMarkKind, WASTE_MARKS, nextPickups, chipWhat } from "./waste.js";
+import { wasteSources, loadPickups, openWaste, whenText, chipPickups, wasteMarkKind, WASTE_MARKS, nextPickups, chipWhat, openPickups } from "./waste.js";
 import { noticesBlock, airLimits } from "./notices.js";
 import { xmasPrefs, xmasDevices, xmasChipShown, xmasEnabled, openChristmas, xmasOnNowFilter } from "./christmas.js";
 import { hasParcels, incomingParcels, deliveredParcels, parcelChipText, openParcels, shownParcels } from "./parcels.js";
@@ -347,7 +347,9 @@ export function homeCats(ctx) {
           .then((list) => { ctx._waste = { list, at: Date.now(), day, hide, loading: false }; box.update(ctx.hass); })
           .catch(() => { ctx._waste = { ...ctx._waste, loading: false }; });
       }
-      const list = ctx._waste?.list || [];
+      const all = ctx._waste?.list || [];
+      // Bins marked as taken out in the popup don't count for the chip any more.
+      const list = openPickups(all, ctx.settings.s.wasteCleared, hass, ctx.settings.s.wasteLinks);
       const soonDays = chipPickups(list, ctx.settings.s.wasteDone);
       // Set to stay, the chip is on Home all the time and names the next pickup, but it only stands
       // out from the day before — otherwise it would shout about a pickup that is a week away (#108).
@@ -360,7 +362,7 @@ export function homeCats(ctx) {
       if (first) {
         waste.val.textContent = `${whenText(hass, first.day)}: ${chipWhat(same)}`;
         waste.style.setProperty("--bin", first.color);
-      } else waste.val.textContent = list[0] ? whenText(hass, list[0].day) : "–";
+      } else waste.val.textContent = list[0] ? whenText(hass, list[0].day) : all[0] ? whenText(hass, all[0].day) : "–";
       // An edge, red on the day and orange the day before, and a slow blink if asked for (#101).
       // In lite mode the stylesheet stops every animation anyway, as does reduced motion.
       const markMode = WASTE_MARKS.includes(ctx.settings.s.wasteMark) ? ctx.settings.s.wasteMark : "off";

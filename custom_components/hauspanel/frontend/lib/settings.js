@@ -19,7 +19,7 @@ import { missingIntegrations, integrationLink, INTG_AREAS, asideIntegrations } f
 import { noticesSection } from "./notices.js";
 import { setPref } from "./userprefs.js";
 import { takeSettings } from "./store.js";
-import { WASTE_MARKS } from "./waste.js";
+import { WASTE_MARKS, WASTE_KINDS, LINK_DOMAINS, wasteKind } from "./waste.js";
 import { powerSensors, gridRate, solarName, gridMeters } from "./energy.js";
 import { batteryKey, batteryName, socSensors, deviceSoc } from "./battery.js";
 import { meterSensors, deviceName, houseAppliances } from "./usage.js";
@@ -227,6 +227,72 @@ export const SET_GROUPS = [
 
 /** Every area a group names, so none can be forgotten when one is added. */
 export const groupedKeys = () => SET_GROUPS.flatMap((g) => g.keys);
+
+/**
+ * The bins linked to entities (house setting wasteLinks): one row per kind that comes in the next two weeks
+ * or is linked already, with the entity and what its "on" means. Without a link a bin keeps the tap in the popup.
+ */
+function wasteLinksBlock(ctx, s, S, draw) {
+  const links = s.wasteLinks || {};
+  const upcoming = ctx._waste?.list || [];
+  const nameOf = (kind) => upcoming.find((p) => p.kind === kind)?.what;
+  const kinds = WASTE_KINDS.filter((k) => nameOf(k) || links[k]);
+  const set = (kind, v) => { S.update((x) => { const l = { ...(x.wasteLinks || {}) }; if (v) l[kind] = v; else delete l[kind]; x.wasteLinks = Object.keys(l).length ? l : null; }); ctx.rerender?.(); draw(); };
+  const rows = kinds.map((kind) => {
+    const l = links[kind];
+    const color = wasteKind(nameOf(kind) || kind).color;
+    const st = l && ctx.hass.states[l.entity];
+    const pick = h("button", { class: "hp-chip" }, icon(l ? "mdi:link-variant" : "mdi:plus"), l ? (st?.attributes.friendly_name || l.entity) : t("waste_link_pick"));
+    pick.addEventListener("click", () => wasteLinkPicker(ctx, nameOf(kind) || t("waste"), (id) => set(kind, { entity: id, on: l?.on === "due" ? "due" : "out" })));
+    const ctl = [pick];
+    if (l) {
+      ctl.push(h("div", { class: "hp-seg" }, ["out", "due"].map((v) => {
+        const b = h("button", { class: (l.on === "due" ? "due" : "out") === v ? "active" : "" }, t(`waste_link_${v}`));
+        b.addEventListener("click", () => set(kind, { ...l, on: v }));
+        return b;
+      })));
+      const rm = h("button", { class: "hp-round small", "aria-label": t("remove") }, icon("mdi:close"));
+      rm.addEventListener("click", () => set(kind, null));
+      ctl.push(rm);
+    }
+    return h("div", { class: "hp-set-row hp-waste-link" },
+      h("div", { class: "hp-set-label" }, h("span", {}, h("span", { class: "hp-waste-dot", style: `--bin:${color}` }), " ", nameOf(kind) || st?.attributes.friendly_name || kind)),
+      h("div", { class: "hp-notice-ctl" }, ...ctl));
+  });
+  return h("div", { class: "hp-waste-links" },
+    h("div", { class: "hp-set-label" }, h("span", {}, icon("mdi:link-variant"), " ", t("waste_links")), h("small", {}, t("waste_links_hint"))),
+    ...(rows.length ? rows : [h("p", { class: "hp-muted small" }, t("waste_links_none"))]));
+}
+
+/**
+ * Pick the entity for a bin: every helper, switch and binary sensor, hidden ones too (helpers often are),
+ * the ones that sound like waste first.
+ */
+function wasteLinkPicker(ctx, title, onPick) {
+  const sheet = openSheet(ctx, { title, subtitle: t("waste_link_pick"), cls: "tall" });
+  const search = h("input", { class: "hp-input", type: "search", placeholder: t("search") });
+  const list = h("div", { class: "hp-add-list" });
+  const all = Object.keys(ctx.hass.states).filter((id) => LINK_DOMAINS.includes(id.split(".")[0]))
+    .map((id) => ({ id, name: ctx.hass.states[id].attributes.friendly_name || id }))
+    .map((x) => ({ ...x, key: `${x.name} ${x.id}`.toLowerCase(), waste: WASTE_WORDS.test(`${x.name} ${x.id}`) }))
+    .sort((x, y) => (y.waste - x.waste) || x.name.localeCompare(y.name));
+  const render = () => {
+    const q = search.value.trim().toLowerCase();
+    const hits = all.filter((x) => !q || x.key.includes(q)).slice(0, 80);
+    list.replaceChildren(...hits.map((x) => {
+      const st = ctx.hass.states[x.id];
+      const row = h("button", { class: "hp-add-row" }, h("div", { class: "hp-tile-icon" }, icon(st?.attributes.icon || (x.id.startsWith("binary_sensor.") ? "mdi:checkbox-blank-circle-outline" : "mdi:toggle-switch-outline"))),
+        h("div", { class: "hp-add-text" }, h("div", {}, x.name), h("small", {}, `${x.id} · ${st?.state ?? ""}`)), icon("mdi:link-variant"));
+      row.addEventListener("click", () => { onPick(x.id); sheet.close(); });
+      return row;
+    }), ...(hits.length ? [] : [h("p", { class: "hp-muted small" }, t("nothing_found"))]));
+  };
+  search.addEventListener("input", render);
+  render();
+  sheet.body.append(search, list);
+  setTimeout(() => search.focus(), 80);
+}
+const WASTE_WORDS = /m(ü|ue)ll|abfall|tonne|waste|trash|bin|garbage|papier|paper|bio|gelb|yellow|rest|glas/i;
 
 /** Icons to pick from for an own page; a new page takes the first one no page has yet. */
 export const PAGE_ICONS = ["mdi:star-outline", "mdi:sofa-outline", "mdi:baby-face-outline", "mdi:tree-outline", "mdi:car", "mdi:flower-outline",
@@ -1024,6 +1090,8 @@ export function openSettings(ctx) {
           b.addEventListener("click", () => { S.update((x) => { x.wasteMark = v === "off" ? null : v; }); ctx.rerender?.(); draw(); });
           return b;
         })), t("waste_mark_hint")), "wasteMark") : null,
+        // A kind of bin linked to an entity: the chip and the popup follow it on every panel.
+        cats.waste ? ruled(wasteLinksBlock(ctx, s, S, draw), "wasteLinks") : null,
         ],
         appliances: () => [
         // Whether the chip waits for a machine to run or stays on Home all the time (A209).

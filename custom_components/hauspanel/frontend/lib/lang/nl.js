@@ -110,6 +110,8 @@ export default {
   scene_confirm_hint: "De eerste tik vraagt, de tweede start de scène – zodat Welterusten niet per ongeluk start.",
   cam_close: "Sluiten",
   waste_show: "Chip tonen", waste_show_soon: "Dag ervoor en ophaaldag", waste_show_always: "Altijd", waste_show_hint: "Altijd: de chip blijft op het startscherm en noemt de volgende ophaling. Hij valt pas vanaf de dag ervoor op.",
+  waste_out: "Buitengezet", waste_out_undo: "Nog eens tikken: toch niet buiten", waste_out_hint: "Tik op een bak zodra hij buiten staat: de chip laat hem dan weg.",
+  waste_links: "Bakken en entiteiten", waste_links_hint: "Koppel een soort bak aan een helper, schakelaar of sensor: de chip volgt die op elk paneel, en een tik in het venster schakelt hem. Alleen een wijziging vanaf de dag voor de ophaling telt.", waste_links_none: "Geen ophaling in de komende twee weken.", waste_link_pick: "Entiteit kiezen", waste_link_out: "Aan = buiten", waste_link_due: "Aan = moet nog buiten", waste_link_sensor: "Komt van de sensor",
   waste_mark: "Melden bij ophaling", waste_mark_off: "Uit", waste_mark_edge: "Rand", waste_mark_blink: "Rand en knipperen", waste_mark_hint: "Een rand om de chip: oranje de dag ervoor, rood op de dag van ophalen.", waste_done: "Ophaling van vandaag klaar vanaf", waste_done_hint: "Vanaf dit tijdstip geldt de ophaling van vandaag als gedaan en toont de chip die van morgen. In het venster blijft hij staan.", cat_chips: "Statuschips",
   cat_chips_hint: "De rij bovenaan Home. Een tik opent een popup met details.",
   cat_today: "Gebeurtenissen vandaag",

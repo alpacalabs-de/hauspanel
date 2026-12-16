@@ -110,6 +110,8 @@ export default {
   scene_confirm_hint: "El primer toque pregunta, el segundo inicia la escena, para que Buenas noches no se active por error.",
   cam_close: "Cerrar",
   waste_show: "Mostrar el chip", waste_show_soon: "El día antes y el día de la recogida", waste_show_always: "Siempre", waste_show_hint: "Siempre: el chip se queda en el inicio y nombra la próxima recogida. Solo destaca desde el día antes.",
+  waste_out: "Sacado", waste_out_undo: "Toca otra vez: no sacado", waste_out_hint: "Toca un contenedor cuando ya esté fuera: el chip lo deja de mostrar.",
+  waste_links: "Contenedores y entidades", waste_links_hint: "Vincula un tipo de contenedor a un ayudante, interruptor o sensor: el chip lo sigue en todos los paneles y un toque en la ventana lo cambia. Solo cuenta un cambio desde el día antes de la recogida.", waste_links_none: "Ninguna recogida en las próximas dos semanas.", waste_link_pick: "Elegir entidad", waste_link_out: "Encendido = fuera", waste_link_due: "Encendido = falta sacarlo", waste_link_sensor: "Viene del sensor",
   waste_mark: "Avisar de la recogida", waste_mark_off: "No", waste_mark_edge: "Borde", waste_mark_blink: "Borde y parpadeo", waste_mark_hint: "Un borde alrededor del chip: naranja el día antes, rojo el día de la recogida.", waste_done: "Recogida de hoy hecha a partir de", waste_done_hint: "A partir de esta hora la recogida de hoy cuenta como hecha y el chip muestra la de mañana. La ventana la sigue mostrando.", cat_chips: "Indicadores de estado",
   cat_chips_hint: "La fila superior de Inicio. Al tocar se abre una ventana con los detalles.",
   cat_today: "Eventos de hoy",

@@ -110,6 +110,8 @@ export default {
   scene_confirm_hint: "O primeiro toque pergunta, o segundo inicia a cena, para que Boa noite não corra por engano.",
   cam_close: "Fechar",
   waste_show: "Mostrar o chip", waste_show_soon: "No dia anterior e no dia da recolha", waste_show_always: "Sempre", waste_show_hint: "Sempre: o chip fica no início e indica a próxima recolha. Só se destaca a partir do dia anterior.",
+  waste_out: "Posto na rua", waste_out_undo: "Toque de novo: afinal não", waste_out_hint: "Toque num contentor quando já estiver na rua: o chip deixa de o mostrar.",
+  waste_links: "Contentores e entidades", waste_links_hint: "Associe um tipo de contentor a um auxiliar, interruptor ou sensor: o chip segue-o em todos os painéis e um toque na janela altera-o. Só conta uma mudança a partir do dia antes da recolha.", waste_links_none: "Nenhuma recolha nas próximas duas semanas.", waste_link_pick: "Escolher entidade", waste_link_out: "Ligado = na rua", waste_link_due: "Ligado = ainda por pôr", waste_link_sensor: "Vem do sensor",
   waste_mark: "Assinalar a recolha", waste_mark_off: "Não", waste_mark_edge: "Moldura", waste_mark_blink: "Moldura e piscar", waste_mark_hint: "Uma moldura à volta do chip: laranja na véspera, vermelha no dia da recolha.", waste_done: "Recolha de hoje feita a partir das", waste_done_hint: "A partir desta hora a recolha de hoje conta como feita e o chip mostra a de amanhã. Na janela continua listada.", cat_chips: "Chips de estado",
   cat_chips_hint: "A fila de cima do Início. Um toque abre uma janela com os detalhes.",
   cat_today: "Eventos de hoje",
