@@ -957,3 +957,16 @@ test("A271: the climate chip and card leave outdoor rooms and the weather sensor
   c = climateSummary({ model, settings: { s: {} } }, hass, []);
   assert.equal(c.range, "2–22°", "an indoor sensor counts when it is not the weather's");
 });
+
+test("A275: date and time helpers can be added by hand but are no tile and count nowhere", () => {
+  const hass = fakeHass({
+    areas: { kitchen: { area_id: "kitchen", name: "Kitchen" } },
+    entities: { "input_datetime.start": { area_id: "kitchen", platform: "input_datetime" } },
+    states: { "input_datetime.start": "2026-12-24", "input_datetime.back": "2026-12-30" },
+  });
+  const m = buildModel(hass, {});
+  const kitchen = m.areaById.get("kitchen");
+  assert.deepEqual(kitchen.extra, ["input_datetime.start"]);
+  assert.deepEqual(m.unassigned.extra, ["input_datetime.back"]);
+  for (const list of [kitchen.tiles, kitchen.all, m.unassigned.tiles, m.unassigned.all, m.all]) assert.deepEqual(list, []);
+});

@@ -10,7 +10,7 @@ import { t } from "./i18n.js";
 
 // scenesBig: one large scene button per row instead of two small ones. cameras: the chosen camera.* ids, in order.
 // agendaMax: how many events (0 = as many as fit next to the rest, "all" = every one). todoMax: how many reminders (#184). agendaDays: how far ahead, 1 = today only.
-export const SIDE_DEFAULTS = { weather: true, agenda: true, status: true, scenes: true, scenesBig: false, onnow: false, rooms: false, camera: false, cameras: [], agendaMax: 0, todoMax: 3, agendaDays: 14, hideOn: [], tabs: false };
+export const SIDE_DEFAULTS = { weather: true, agenda: true, status: true, scenes: true, scenesBig: false, onnow: false, favs: false, rooms: false, camera: false, cameras: [], agendaMax: 0, todoMax: 3, agendaDays: 14, hideOn: [], tabs: false };
 /**
  * Is the sidebar folded away on this screen? Folding is per screen and stays over a reload, so a wall
  * tablet keeps its wide view and a desk screen its sidebar (#117).
@@ -141,7 +141,7 @@ function agendaWidget(ctx, max = 4, days = 14, todoMax = 3) {
 }
 
 /** The parts of the panel, in order, separated by thin lines. */
-export function sideWidgets(ctx, { statusBlock, roomNav, selected, scenes, onNow, noRooms = false }) {
+export function sideWidgets(ctx, { statusBlock, roomNav, selected, scenes, onNow, favs, noRooms = false }) {
   const on = { ...SIDE_DEFAULTS, ...(ctx.settings.s.side || {}) };
   // The Rooms tab needs the room list to pick a room.
   const needRooms = selected && selected !== "overview";
@@ -162,6 +162,8 @@ export function sideWidgets(ctx, { statusBlock, roomNav, selected, scenes, onNow
   }
   // What is on right now (lights, sockets, machines), small and two per row, when switched on for this panel.
   if (on.onnow && onNow) parts.push(h("div", { class: "hp-side-onnow" }, onNow()));
+  // Favourites of your own (#192), also with All rooms on Home.
+  if (on.favs && favs) parts.push(favs());
   if ((on.rooms && !noRooms) || needRooms) parts.push(roomNav(ctx, selected, { overview: true }));
   // Cameras last, live; the panel scrolls when they do not fit.
   const cams = on.camera ? sideCameras(ctx.hass, on) : [];
