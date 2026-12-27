@@ -33,6 +33,32 @@ test("a pool's filter pump is no appliance; a machine from two integrations show
   assert.deepEqual(appliancesIn(hass, "garden"), [], "no pool pump");
 });
 
+test("#228: a solar battery with a status and the time left is no appliance; the washer stays", async () => {
+  const { houseAppliances, runningAppliances } = await import(LIB + "usage.js");
+  const hass = fakeHass({
+    areas: { cellar: { area_id: "cellar", name: "Cellar" } },
+    devices: {
+      wash: { id: "wash", area_id: "cellar", name: "Washer" },
+      named: { id: "named", area_id: "cellar", name: "PV-Speicher" },
+      level: { id: "level", area_id: "cellar", name: "SolarFlow 2400", model: "Hub" },
+    },
+    entities: {
+      "sensor.washer_state": { device_id: "wash" }, "sensor.washer_progress": { device_id: "wash" },
+      "sensor.pv_speicher_status": { device_id: "named" }, "sensor.pv_speicher_remaining_time": { device_id: "named" },
+      "sensor.solarflow_state": { device_id: "level" }, "sensor.solarflow_remaining_time": { device_id: "level" },
+      "sensor.solarflow_level": { device_id: "level" },
+    },
+    states: {
+      "sensor.washer_state": "running", "sensor.washer_progress": "40",
+      "sensor.pv_speicher_status": "active", "sensor.pv_speicher_remaining_time": "120",
+      "sensor.solarflow_state": "active", "sensor.solarflow_remaining_time": "120",
+      "sensor.solarflow_level": { state: "62", attributes: { device_class: "battery", unit_of_measurement: "%" } },
+    },
+  });
+  assert.deepEqual(houseAppliances(hass).map((a) => a.dev), ["wash"]);
+  assert.deepEqual(runningAppliances(hass).map((a) => a.dev), ["wash"]);
+});
+
 // #43: a machine's socket on a power strip. Only the machine's outlet folds into its popup; the
 // other outlets stay tiles of their own, and a socket picked by hand wins.
 const { plugLinks, linkedPlugEntities, plugEntityFor } = await import(LIB + "usage.js");

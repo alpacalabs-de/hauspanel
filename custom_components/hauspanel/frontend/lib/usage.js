@@ -244,6 +244,17 @@ export function appliancesIn(hass, area, idx) {
   return applianceList(hass, area, applianceDevs(hass, area).get(area), idx);
 }
 
+/**
+ * A home battery: its name says so, or it measures how full it is. Its status sensor and the time left
+ * until it is full or empty look like a washer's, but no washer, dryer or dishwasher has a battery level.
+ */
+function homeBattery(hass, dev, idx) {
+  const d = hass.devices?.[dev];
+  if (/batter(y|ie)|akku|(strom|energie|solar|pv)[\s_-]?speicher|powerwall/i.test(`${d?.name_by_user || ""} ${d?.name || ""} ${d?.model || ""}`)) return true;
+  const ents = idx ? devEntities(hass, dev, idx) : Object.values(hass.entities || {}).filter((e) => e.device_id === dev);
+  return ents.some((e) => e.entity_id.startsWith("sensor.") && !e.disabled_by && hass.states[e.entity_id]?.attributes?.device_class === "battery");
+}
+
 /** The machines of one room, from its candidate devices (see applianceDevs). */
 function applianceList(hass, area, devs, idx) {
   if (!devs?.size) return [];
@@ -255,6 +266,8 @@ function applianceList(hass, area, devs, idx) {
     const d = hass.devices?.[a.dev];
     // Pumps and filters (a pool) report a state too, but nobody waits for them like for a washer.
     if (/pump|pumpe|filter|pool/i.test(`${a.state} ${d?.name || ""} ${d?.model || ""}`)) return false;
+    // So does a solar battery, with the time left until it is full or empty (#228).
+    if (homeBattery(hass, a.dev, idx)) return false;
     return a.state && (a.progress || a.remaining || a.end) && !NOT_LAUNDRY.test(`${d?.name_by_user || ""} ${d?.name || ""} ${d?.model || ""} ${a.state}`);
   });
   // The same machine seen twice in a room (Home Connect and WashData): keep the one that tells more.
