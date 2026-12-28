@@ -237,7 +237,7 @@ export function openSecurityOverview(ctx, openClassic) {
       // Room on top, name and how long it has been open under it (like the detectors).
       const lbl = secLabel(hs, ctx.model, id);
       r.name.textContent = lbl.room || lbl.name;
-      r.sub.textContent = [lbl.room ? lbl.name : null, t(tilted ? "ov_tilted_for" : "ov_open_for", { when: since(hs.states[id].last_changed) }),
+      r.sub.textContent = [lbl.room ? lbl.name : null, t(tilted ? "ov_tilted_for" : d === "lock" ? "ov_unlocked_for" : "ov_open_for", { when: since(hs.states[id].last_changed) }),
         blocking.has(id) ? t("ov_blocks_short") : null].filter(Boolean).join(" · ");
       r.right.replaceChildren(h("span", { class: `hp-ov-tag ${tilted ? "tilt" : "bad"}` }, d === "lock" ? t("ov_unlocked") : tilted ? windowText("tilted") : t("ov_open_short")));
       return r;
