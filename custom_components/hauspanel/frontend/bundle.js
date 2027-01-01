@@ -3804,7 +3804,7 @@ var init_i18n = __esm({
     Object.assign(EN, EN_POP);
     Object.assign(DE, DE_POP);
     dict = EN;
-    LANGS = ["fr", "nl", "es", "it", "pl", "pt", "ru", "sv", "tr"];
+    LANGS = ["fr", "nl", "es", "it", "pl", "pt", "ru", "sk", "sv", "tr"];
     loaded = {};
     langBase = "./lang/";
     setLangBase = (url) => {
