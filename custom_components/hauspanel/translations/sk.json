@@ -1,0 +1,26 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "HausPanel",
+        "description": "Pridá HausPanel, MobilePanel a SecurityPanel do bočného panela, poskladané z tvojich miestností, poschodí a zariadení."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "HausPanel je už nastavený."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Kto panely vidí",
+        "description": "Zapni tu panel, aby ho videli len administrátori. Ostatní ho v bočnom paneli neuvidia a nemôžu ho otvoriť.",
+        "data": {
+          "admin_hauspanel": "HausPanel len pre administrátorov",
+          "admin_mobilepanel": "MobilePanel len pre administrátorov",
+          "admin_securitypanel": "SecurityPanel len pre administrátorov"
+        }
+      }
+    }
+  }
+}

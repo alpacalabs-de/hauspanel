@@ -369,7 +369,7 @@ let dict = EN;
 export const BUILTIN = { en: EN, de: DE };
 
 /** Languages with their own file in lang/ (loaded only when used); German and English are built in. */
-export const LANGS = ["fr", "nl", "es", "it", "pl", "pt", "ru", "sv", "tr"];
+export const LANGS = ["fr", "nl", "es", "it", "pl", "pt", "ru", "sk", "sv", "tr"];
 const loaded = {};
 
 /**

@@ -102,7 +102,7 @@ Installing the integration adds three entries to the Home Assistant sidebar. Eac
 - **Lock changes**: Edit and the settings only for admins, or only with a PIN, against changes by accident on a family tablet.
 - **Phones that fold**: where the status bar runs down the side of the screen, HausPanel keeps clear of it and fills the band it reserves instead of leaving it empty - with the security state, the day-week-month buttons of the energy screen, or the rooms' view switcher. Popups have a fixed place there, each with its own picture next to the bar.
 - **Arrives in one piece**: the panel is delivered as a single file, ready-compressed. Over a connection that compresses nothing itself - a VPN, say - that is about 400 KB instead of 1.8 MB.
-- In English, German, French, Dutch, Spanish, Italian, Polish, Portuguese, Russian, Swedish and Turkish, following the language of Home Assistant.
+- In English, German, French, Dutch, Spanish, Italian, Polish, Portuguese, Russian, Slovak, Swedish and Turkish, following the language of Home Assistant.
 
 ## Popups for your devices
 
@@ -227,7 +227,7 @@ Bugs and ideas are welcome as [issues](https://github.com/alpacalabs-de/hauspane
 
 ## Help with translations
 
-English and German are written by hand, and Russian was translated by @k-rts. French, Dutch, Spanish, Italian, Polish, Portuguese, Swedish and Turkish were translated by machine, so a native speaker's eye helps a lot.
+English and German are written by hand, and Russian was translated by @k-rts. French, Dutch, Spanish, Italian, Polish, Portuguese, Slovak, Swedish and Turkish were translated by machine, so a native speaker's eye helps a lot.
 
 - **Just tell us:** open a [translation issue](https://github.com/alpacalabs-de/hauspanel/issues/new?template=translation.yml) with the text you saw and your better wording.
 - **Change it yourself:** each language is one file, `custom_components/hauspanel/frontend/lib/lang/<code>.js` (one line per text, `key: "text"`). Edit the text on GitHub (pencil icon) and propose the change. Keep words in `{braces}` as they are, they are filled in by HausPanel. The setup texts are in `custom_components/hauspanel/translations/<code>.json`.
