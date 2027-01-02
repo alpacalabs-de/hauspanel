@@ -96,7 +96,7 @@ Installing the integration adds three entries to the Home Assistant sidebar. Eac
 
 **For everyone in the house**
 - Settings are stored in Home Assistant and reach every open screen at once. Layout and tile size are remembered per device.
-- **Screensaver** for wall tablets: after a while without a touch, the time, the weather and what is left of today, dimmed at night. A tap or the doorbell brings HausPanel back.
+- **Screensaver** for wall tablets: after a while without a touch, the time, the weather and what is left of today, dimmed at night. A tap or the doorbell brings HausPanel back. Given a name, the screen gets a sensor in Home Assistant that is on while it shows, for automations like dimming the tablet.
 - *My own settings* gives one person their own arrangement of a panel.
 - Any panel can be made visible to administrators only.
 - **Lock changes**: Edit and the settings only for admins, or only with a PIN, against changes by accident on a family tablet.
@@ -218,6 +218,7 @@ HAUSPANEL_DEV=1 .venv-ha/bin/hass -c ha-config
 `HAUSPANEL_DEV=1` serves the frontend without caching. Without it, a build id (version + file hash) in the path makes browsers load new code after an update. The screenshots come from Home Assistant's demo integration.
 
 - `__init__.py`: the three panels, serving the frontend, the websocket API for settings (per panel, optionally per user)
+- `screens.py`, `binary_sensor.py`: the screensaver sensor of each named screen (*Settings → Screen & effects → In Home Assistant*)
 - `frontend/hauspanel.js`: the panel (header, pages, dock)
 - `frontend/lib/`: `model.js` (areas → devices → entities), `domains.js` (what a tap does), `tile.js`, `layouts.js`, `phone.js`, `securitypanel.js`, `roompop.js`, `overviews.js` (the chip popups), `settings.js`, `store.js`, `i18n.js` (English and German) with `lang/` (the other languages), `styles.js` and one file per device popup
 
@@ -276,7 +277,7 @@ Home Assistant kennt dein Haus schon: welche Räume auf welcher Etage liegen und
 - **Lüften**: eine Meldung für jeden Raum ab 1400 ppm CO₂ oder 70 % Luftfeuchte, außer ein Fenster ist schon offen.
 - **Etagen-, Raum- und Haus-Knöpfe** schalten das Licht gestaffelt, damit langsame Integrationen mitkommen. Lampen, die nicht reagiert haben, werden mit *Nochmal* angezeigt.
 - **Änderungen sperren**: Bearbeiten und Einstellungen nur für Admins oder nur mit PIN, gegen versehentliche Änderungen am Familientablet.
-- **Ruhebildschirm** fürs Wandtablet: nach einer Weile ohne Berührung Uhrzeit, Wetter und was heute noch ansteht, nachts gedimmt. Ein Tipp oder die Türklingel holt HausPanel zurück.
+- **Ruhebildschirm** fürs Wandtablet: nach einer Weile ohne Berührung Uhrzeit, Wetter und was heute noch ansteht, nachts gedimmt. Ein Tipp oder die Türklingel holt HausPanel zurück. Mit Namen bekommt der Bildschirm einen Sensor in Home Assistant, der an ist, solange er zu sehen ist, für Automationen wie das Dimmen des Tablets.
 - Eigene Popups für Wetter, Thermostat, Wärmepumpe, Waschmaschine und Trockner, Auto, Wallbox, Solar, Saugroboter, Tore, Haustür, Garten, Pool, 3D-Drucker, Lautsprecher und Netzwerk.
 - **Energie-Seite** aus den Energie-Einstellungen von Home Assistant, mit Kosten, Solar, Gas und Hausbatterie. Steckdosen mit Messung können auf *nur messen* gestellt werden.
 - **Einstellungen** in übersichtlichen Tabs: Startseite, Räume & Geräte, Sicherheit, Aussehen, Dieser Bildschirm, Navigation, Kalender und Wetter, Ausblenden, System. Jeder Tab erklärt oben in einem Satz, wofür er da ist.
