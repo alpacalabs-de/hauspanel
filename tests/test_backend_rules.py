@@ -504,6 +504,16 @@ class LockTest(unittest.TestCase):
         run(hp.ws_settings_save, hass, FakeConnection(admin=True), {"settings": {"look": {}, "editLock": "off"}})
         self.assertEqual(shared.data["editLock"], "off")
 
+    def test_only_an_admin_puts_home_assistant_cards_on_the_panel(self):
+        hass, ps, shared = self.lock_setup()
+        card = {"a": {"type": "entities"}}
+        run(hp.ws_settings_save, hass, FakeConnection(admin=False), {"settings": {"look": {}, "haCards": card}})
+        self.assertNotIn("haCards", shared.data)
+        run(hp.ws_settings_save, hass, FakeConnection(admin=True), {"settings": {"look": {}, "haCards": card}})
+        self.assertEqual(shared.data["haCards"], card)
+        run(hp.ws_settings_save, hass, FakeConnection(admin=False), {"settings": {"look": {"accent": "teal"}, "haCards": {"b": {"type": "iframe"}}}})
+        self.assertEqual(shared.data["haCards"], card)
+
     def test_switching_to_own_settings_leaves_the_lock_behind(self):
         hass, ps, shared = self.lock_setup()
         orig = hp.SettingsStore

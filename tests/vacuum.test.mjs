@@ -156,3 +156,21 @@ test("A303: the robot's map: by hand, its images (the selected one first), else 
   assert.ok(m.security.includes("camera.yard") && !m.security.includes("camera.r_map"), "a map is no security camera");
   assert.ok(buildModel(hass, {}).security.includes("camera.r_map"));
 });
+test("A321: a JONR robot gets its mode and water level, sensors and station switches by their keys (#235)", async () => {
+  const { vacuumSlots, vacuumSelects, vacuumSwitches } = await import(LIB + "vacuum.js");
+  const e = (id, key, platform = "jonr_vac", device_id = "j", x = {}) => [id, { entity_id: id, platform, device_id, translation_key: key, ...x }];
+  const entities = Object.fromEntries([
+    e("select.a", "water_level"), e("select.b", "mode"), e("sensor.stand", undefined), e("sensor.zustand", "status"), e("sensor.flaeche", "session_clean_area"), e("sensor.dauer", "session_clean_time"),
+    e("sensor.f", "filter_life"), e("sensor.hb", "main_brush_life"), e("sensor.sb", "side_brush_life"), e("sensor.m", "mop_life"), e("sensor.bt", "dust_bag_life"),
+    e("switch.staub", "collect_dust"), e("switch.trocknen", "dry_mop"), e("switch.waschen", "wash_mop", "jonr_vac", "j", { disabled_by: "user" }), e("switch.fremd", "wash_mop", "jonr_vac", "other"), e("switch.kind", "child_lock"),
+    e("select.r", "mop_mode", "roborock", "r"), e("switch.r", "dry_mop", "roborock", "r"),
+  ]);
+  const states = Object.fromEntries(Object.keys(entities).map((id) => [id, { state: "1", attributes: id === "sensor.stand" ? { device_class: "battery" } : {} }]));
+  const hass = { entities, states };
+  assert.deepEqual(vacuumSelects(hass, "j"), ["select.b", "select.a"]);
+  assert.deepEqual(vacuumSlots(hass, "j"), { status: "sensor.zustand", area: "sensor.flaeche", time: "sensor.dauer", filter: "sensor.f", brush: "sensor.hb", side: "sensor.sb", mop: "sensor.m", bag: "sensor.bt", battery: "sensor.stand" });
+  assert.deepEqual(vacuumSwitches(hass, "j").map((x) => x.id), ["switch.trocknen", "switch.staub"]);
+  assert.deepEqual(vacuumSwitches(hass, "r"), []);
+  assert.deepEqual(vacuumSelects(hass, "r"), ["select.r"]);
+  assert.deepEqual(vacuumSwitches(hass, undefined), []);
+});

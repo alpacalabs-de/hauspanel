@@ -115,3 +115,17 @@ test("A253: a light group added by hand shows on top of the lights; one not adde
   assert.deepEqual(addedLightGroups(hass, tiles, once, new Set()), [], "not added: as before");
   assert.equal(once.filter((id) => !id.endsWith("_alle") && id !== "light.hue_zone").length, 3, "the count stays the lamps");
 });
+test("A322: robots stand with the machines at the top, in the room's order (#235)", async () => {
+  const { devGridKeys } = await import(LIB + "roompop.js");
+  const arranged = ["light.a", "vacuum.x", "app:dish", "switch.b", "lawn_mower.m", "sensor.oven_power"];
+  assert.deepEqual(devGridKeys(arranged, new Set(["sensor.oven_power"])), ["vacuum.x", "app:dish", "lawn_mower.m", "sensor.oven_power"]);
+  assert.deepEqual(devGridKeys(["light.a", "app:dish"]), ["app:dish"]);
+});
+
+test("A330: the pencil in room and security popup only for those who may change things (#243)", async () => {
+  const { showChangeButtons } = await import(LIB + "editlock.js");
+  const ctx = (editLock, is_admin) => ({ settings: { s: { editLock } }, hass: { user: { is_admin } } });
+  assert.equal(showChangeButtons(ctx("admins", false)), false);
+  assert.equal(showChangeButtons(ctx("admins", true)), true);
+  assert.equal(showChangeButtons(ctx(undefined, false)), true);
+});

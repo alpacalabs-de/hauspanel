@@ -2,7 +2,7 @@
 // Everything comes from Home Assistant's own energy settings and long-term statistics.
 import { h, icon, formatNumber, formatDateHome, firstWeekday, haZone, zoneParts, zoneDate } from "./util.js";
 import { t } from "./i18n.js";
-import { waterSources, waterPricePerLitre, toLitres, litresText, openWater } from "./water.js";
+import { statUnit, waterSources, waterPricePerLitre, toLitres, litresText, openWater } from "./water.js";
 import { meterReadings, readingText, readingLabel, openMeters } from "./meters.js";
 import { batteryKey, batterySoc, socText, batterySources, batteryName } from "./battery.js";
 import { plugEntityFor } from "./usage.js";
@@ -12,12 +12,19 @@ const RANGES = ["day", "week", "month", "year"];
 const REFRESH_MS = 5 * 60 * 1000;
 
 export async function loadEnergyPrefs(ctx) {
-  try {
-    ctx.energyPrefsRaw = await ctx.hass.callWS({ type: "energy/get_prefs" });
-  } catch {
-    ctx.energyPrefsRaw = null;
-  }
+  const ask = async (type) => { try { return await ctx.hass.callWS({ type }); } catch { return null; } };
+  const [prefs, info] = await Promise.all([ask("energy/get_prefs"), ask("energy/info")]);
+  ctx.energyPrefsRaw = prefs;
+  // Which cost sensor Home Assistant made for which meter (A304): { <meter>: <cost sensor> }.
+  ctx.energyInfo = info || {};
 }
+
+/**
+ * The statistic with the money of a meter (#67, A304): the one picked in the energy settings, else the cost sensor
+ * Home Assistant itself names for the meter in energy/info. Only without that answer the name is guessed
+ * ("<meter>_cost"): a renamed meter or a second cost sensor ("…_cost_2") is called something else.
+ */
+export const costStatOf = (info, statCost, meter) => statCost || info?.cost_sensors?.[meter] || (meter ? `${meter}_cost` : null);
 
 /**
  * Home Assistant's energy settings with the sensors picked in Settings → Rooms & devices → Energy:
@@ -108,31 +115,35 @@ export function meterName(hass, m, n, several) {
   return hass?.states?.[m.from]?.attributes?.friendly_name || t("meter_n", { n: n + 1 });
 }
 
-/** Today's grid energy and its cost over all meters; null when none has a value. Cost only from priced meters. */
-export function gridToday(meters, changes, priceOf) {
+/**
+ * Today's grid energy and its cost over all meters; null when none has a value. The money is what the meter's cost
+ * statistic counted today (`costs`, A304), else the price now times the energy, and only from priced meters.
+ */
+export function gridToday(meters, changes, priceOf, costs = []) {
   let kwh = null;
   let cost = null;
   meters.forEach((m, i) => {
     const v = changes[i];
     if (v == null) return;
     kwh = (kwh || 0) + v;
-    const p = priceOf(m);
-    if (p != null && Number.isFinite(p)) cost = (cost || 0) + v * p;
+    const c = meterCost(costs[i] == null ? null : [costs[i]], [v], priceOf(m)).cost;
+    if (c != null) cost = (cost || 0) + c;
   });
   return { kwh, cost };
 }
 
 /**
  * Several grid meters as one (gridMerge, #135): their series added up and their money added up, each meter's
- * own cost statistic first, else its price times its kWh. One meter or none stays as it is.
+ * own cost statistic first, else its price times its kWh, slot by slot (`costs` holds each meter's money per slot,
+ * null where its statistic has none). One meter or none stays as it is.
  */
 export function mergeGrid(meters, imp, costs, prices) {
   if (meters.length < 2) return null;
   const len = Math.max(0, ...imp.map((x) => x.length));
   const series = Array.from({ length: len }, (_, i) => imp.reduce((a, m) => a + (m[i] || 0), 0));
-  const parts = meters.map((m, i) => meterCost(costs[i], imp[i].reduce((a, b) => a + b, 0), prices[i]));
-  const cost = parts.some((c) => c != null) ? parts.reduce((a, c) => a + (c ?? 0), 0) : null;
-  return { meter: { ...meters[0], name: t("grid"), to: meters.find((m) => m.to)?.to || null, merged: meters.length }, imp: series, cost };
+  const parts = meters.map((m, i) => meterCost(costs[i], imp[i], prices[i]));
+  const cost = parts.some((c) => c.cost != null) ? parts.reduce((a, c) => a + (c.cost ?? 0), 0) : null;
+  return { meter: { ...meters[0], name: t("grid"), to: meters.find((m) => m.to)?.to || null, merged: meters.length }, imp: series, cost: { cost, stat: parts.some((c) => c.stat) } };
 }
 
 /**
@@ -172,7 +183,7 @@ export const forecastEntries = (prefs) => [...new Set((prefs?.energy_sources || 
   .filter((x) => x.type === "solar").flatMap((x) => x.config_entry_solar_forecast || []))];
 
 /** Grid meters, solar and devices from the energy settings (old and new format). */
-function sources(ctx) {
+export function sources(ctx, units = null) {
   const prefs = ctx.energyPrefs;
   const all = gridMeters(prefs);
   const meters = [];
@@ -187,9 +198,7 @@ function sources(ctx) {
         to: i === 0 ? (s.stat_energy_to || s.flow_to?.[0]?.stat_energy_to || null) : null,
         priceEntity: f.entity_energy_price,
         priceNumber: f.number_energy_price,
-        // What Home Assistant counts as money for this meter (#67): its own cost entity, or the cost sensor it
-        // makes for the meter, "<meter>_cost" (homeassistant/components/energy/sensor.py).
-        costStat: f.stat_cost || `${f.stat_energy_from}_cost`,
+        costStat: costStatOf(ctx.energyInfo, f.stat_cost, f.stat_energy_from),
         rate: gridRate(s),
       });
     }
@@ -199,8 +208,8 @@ function sources(ctx) {
     from: s.stat_energy_from,
     priceEntity: s.entity_energy_price,
     priceNumber: s.number_energy_price,
-    costStat: s.stat_cost || `${s.stat_energy_from}_cost`,
-    unit: ctx.hass.states[s.stat_energy_from]?.attributes.unit_of_measurement || "kWh",
+    costStat: costStatOf(ctx.energyInfo, s.stat_cost, s.stat_energy_from),
+    unit: statUnit(ctx.hass, s.stat_energy_from, units) || "kWh",
   }));
   const battery = prefs.energy_sources.filter((x) => x.type === "battery" && (x.stat_energy_from || x.stat_energy_to)).map((s) => ({
     from: s.stat_energy_from || null,
@@ -213,12 +222,22 @@ function sources(ctx) {
 }
 
 /**
- * The money for one meter over a stretch of time: Home Assistant's own cost statistic when there is one
- * (a dynamic tariff counted hour by hour), otherwise the current price times the amount; null without either.
+ * The money for one meter over its time slots: where Home Assistant's own cost statistic has a row (a dynamic tariff
+ * counted hour by hour) that counts, in a slot without one (the cost sensor was made later, or was away) the current
+ * price times the amount (A304). `costs` is one number or null per slot, or null without any statistic.
+ * Returns { cost, stat }: cost null without either, stat true when at least one slot came from the statistic.
  */
-export function meterCost(statCost, amount, priceNow) {
-  if (statCost != null && Number.isFinite(statCost)) return statCost;
-  return priceNow != null ? priceNow * amount : null;
+export function meterCost(costs, amounts, priceNow) {
+  const p = priceNow != null && Number.isFinite(priceNow) ? priceNow : null;
+  let cost = null;
+  let stat = false;
+  amounts.forEach((v, i) => {
+    const c = costs?.[i];
+    const known = c != null && Number.isFinite(c);
+    if (known) stat = true;
+    if (known || p != null) cost = (cost ?? 0) + (known ? c : p * v);
+  });
+  return { cost, stat };
 }
 
 /** The average paid per kWh (cost / kWh), or null when nothing was used. */
@@ -321,8 +340,35 @@ export function series(raw, id, buckets) {
   return out;
 }
 
+/**
+ * Money per bucket of one cost statistic, null in a bucket without a row. Unlike energy it may be negative:
+ * an hour of a dynamic tariff below zero, or a correction (A304). Null when there is no row at all.
+ */
+export function costSeries(raw, id, buckets) {
+  const out = new Array(buckets.length).fill(null);
+  let any = false;
+  for (const row of raw?.[id] || []) {
+    const i = bucketOf(buckets, new Date(row.start).getTime());
+    if (i < 0 || !Number.isFinite(row.change)) continue;
+    out[i] = (out[i] ?? 0) + row.change;
+    any = true;
+  }
+  return any ? out : null;
+}
+
+/** The units of statistics that are no entity, like gas a utility's integration imports (#241): { <statistic>: unit }. */
+async function statUnits(ctx, ids) {
+  const own = ids.filter((id) => !ctx.hass.states[id]);
+  if (!own.length) return {};
+  try {
+    const rows = await ctx.hass.callWS({ type: "recorder/get_statistics_metadata", statistic_ids: own });
+    return Object.fromEntries((rows || []).map((r) => [r.statistic_id, r.display_unit_of_measurement || r.statistics_unit_of_measurement || null]));
+  } catch { return {}; }
+}
+
 async function loadData(ctx, range, offset) {
-  const src = sources(ctx);
+  const units = await statUnits(ctx, (ctx.energyPrefs?.energy_sources || []).filter((x) => x.type === "gas" || x.type === "water").map((x) => x.stat_energy_from).filter(Boolean));
+  const src = sources(ctx, units);
   const firstDay = firstWeekday(ctx.hass);
   const tz = haZone(ctx.hass);
   const sp = span(range, offset, firstDay, tz);
@@ -335,9 +381,9 @@ async function loadData(ctx, range, offset) {
   const mainIds = [...src.meters.map((m) => m.from), ...src.meters.map((m) => m.to).filter(Boolean), ...src.solar.map((s) => s.stat_energy_from),
     ...src.battery.flatMap((b) => [b.from, b.to]).filter(Boolean)];
   const gasIds = src.gas.map((g) => g.from);
-  const water = waterSources(ctx.hass, ctx.energyPrefs);
+  const water = waterSources(ctx.hass, ctx.energyPrefs, units).map((w) => ({ ...w, costStat: costStatOf(ctx.energyInfo, w.statCost, w.from) }));
   const waterIds = water.map((w) => w.from);
-  const costIds = [...src.meters.map((m) => m.costStat), ...src.gas.map((g) => g.costStat)];
+  const costIds = [...src.meters.map((m) => m.costStat), ...src.gas.map((g) => g.costStat), ...water.map((w) => w.costStat)];
   const [raw, rawPrev, gasRaw, waterRaw, waterPrev, costRaw] = await Promise.all([
     fetchChanges(ctx, ids, sp.start, sp.end, sp.period),
     fetchChanges(ctx, mainIds, prev.start, prevEnd, sp.period),
@@ -348,7 +394,7 @@ async function loadData(ctx, range, offset) {
     // Money stays money: no unit conversion. A statistic that isn't there simply has no rows.
     fetchChanges(ctx, costIds, sp.start, sp.end, sp.period, false).catch(() => ({})),
   ]);
-  const costOf = (id) => (costRaw[id]?.length ? sum(series(costRaw, id, sp.buckets)) : null);
+  const costOf = (id) => costSeries(costRaw, id, sp.buckets);
   // The solar forecast for the day view, when the energy settings name one (no admin needed).
   const fIds = range === "day" ? forecastEntries(ctx.energyPrefs) : [];
   const forecast = fIds.length
@@ -356,10 +402,11 @@ async function loadData(ctx, range, offset) {
     : null;
   const waterOf = (r, buckets) => {
     const native = water.map((w) => series(r, w.from, buckets));
+    const money = water.map((w, k) => meterCost(r === waterRaw ? costOf(w.costStat) : null, native[k].map((v) => toLitres(v, w.unit)), waterPricePerLitre(ctx.hass, w)).cost);
     return {
       litres: buckets.map((_, i) => sum(water.map((w, k) => toLitres(native[k][i], w.unit)))),
-      cost: sum(water.map((w, k) => (waterPricePerLitre(ctx.hass, w) ?? 0) * toLitres(sum(native[k]), w.unit))),
-      priced: water.some((w) => waterPricePerLitre(ctx.hass, w) != null),
+      cost: sum(money),
+      priced: money.some((c) => c != null),
     };
   };
   const waterCur = water.length ? waterOf(waterRaw, sp.buckets) : null;
@@ -390,9 +437,13 @@ async function loadData(ctx, range, offset) {
     parent: d.included_in_stat || null,
     kwh: sum(series(raw, d.stat_consumption, sp.buckets)),
   })).filter((d) => d.kwh > 0.005).sort((a, b) => b.kwh - a.kwh);
-  const costs = { meters: src.meters.map((m) => costOf(m.costStat)), gas: src.gas.map((g) => costOf(g.costStat)) };
+  const rows = src.meters.map((m) => costOf(m.costStat));
+  const costs = {
+    meters: src.meters.map((m, i) => meterCost(rows[i], cur.imp[i], price(ctx, m))),
+    gas: src.gas.map((g, i) => meterCost(costOf(g.costStat), cur.gas[i], price(ctx, g))),
+  };
   // Several grid meters as one, when asked for (#135): the page then shows a single grid meter.
-  const merged = ctx.settings?.s?.gridMerge ? mergeGrid(src.meters, cur.imp, costs.meters, src.meters.map((m) => price(ctx, m))) : null;
+  const merged = ctx.settings?.s?.gridMerge ? mergeGrid(src.meters, cur.imp, rows, src.meters.map((m) => price(ctx, m))) : null;
   if (merged) {
     const prevMerged = mergeGrid(src.meters, before.imp, [], src.meters.map(() => null));
     cur.imp = [merged.imp];
@@ -409,7 +460,7 @@ function kwh(ctx, v) {
   return `${formatNumber(ctx.hass, v, v < 10 ? 2 : v < 100 ? 1 : 0)} kWh`;
 }
 
-function money(ctx, v) {
+export function money(ctx, v) {
   const cur = ctx.hass.config?.currency || "EUR";
   try {
     return new Intl.NumberFormat(ctx.hass.locale?.language || ctx.hass.language, { style: "currency", currency: cur }).format(v);
@@ -758,10 +809,10 @@ export function energyView(ctx) {
     const mainPrice = s.meters.length ? price(ctx, s.meters[0]) : null;
     const meterKwh = cur.imp.map(sum);
     // Money from Home Assistant's cost statistics where there are some (#67), else the current price times kWh.
-    const costs = data.costs || { meters: [], gas: [] };
-    const meterCosts = s.meters.map((m, i) => meterCost(costs.meters[i], meterKwh[i], price(ctx, m)));
+    const { costs } = data;
+    const meterCosts = costs.meters.map((c) => c.cost);
     const cost = sum(meterCosts.map((c) => c ?? 0));
-    const fromStats = costs.meters.some((c) => c != null);
+    const fromStats = costs.meters.some((c) => c.stat);
     // Nothing used yet (or no statistic): the current price, as before.
     const avgPaid = fromStats ? avgPrice(cost, sum(meterKwh)) : null;
     const avg = avgPaid ?? mainPrice;
@@ -786,7 +837,7 @@ export function energyView(ctx) {
       const g = s.gas[0];
       const gasTotal = sum(s.gas.flatMap((x, i) => (x.unit === g.unit ? cur.gas[i] : [])));
       const gasText = /kwh/i.test(g.unit) ? kwh(ctx, gasTotal) : `${formatNumber(ctx.hass, gasTotal, gasTotal < 10 ? 2 : 1)} ${g.unit}`;
-      const gasCost = sum(s.gas.map((x, i) => (x.unit === g.unit ? meterCost(costs.gas[i], sum(cur.gas[i]), price(ctx, x)) ?? 0 : 0)));
+      const gasCost = sum(s.gas.map((x, i) => (x.unit === g.unit ? costs.gas[i].cost ?? 0 : 0)));
       cards.push(card("gas", "mdi:fire", t("gas"), gasText, gasCost > 0 ? money(ctx, gasCost) : null));
     }
     if (data.waterCur) {

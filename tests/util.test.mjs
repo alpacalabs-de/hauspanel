@@ -142,3 +142,13 @@ test("A274: after a tap by touch the late click is swallowed once; a new touch o
   win.dispatchEvent(new Event("pointerdown"));
   assert.equal(click(), false, "a new touch is meant");
 });
+test("A327: a lamp without colour glows warm white in the lamp list while it is on (#240)", async () => {
+  const { lampGlow } = await import(LIB + "util.js");
+  const on = (attributes) => ({ state: "on", attributes });
+  assert.equal(lampGlow(on({ brightness: 120 })), "#ffc46e");
+  assert.equal(lampGlow(on({ rgb_color: [1, 2, 3] })), "rgb(1,2,3)");
+  assert.notEqual(lampGlow(on({ color_temp_kelvin: 2700 })), "#ffc46e");
+  assert.equal(lampGlow({ state: "off", attributes: { brightness: 120 } }), null);
+  assert.equal(lampGlow({ state: "unavailable", attributes: {} }), null);
+  assert.equal(lampGlow(undefined), null);
+});

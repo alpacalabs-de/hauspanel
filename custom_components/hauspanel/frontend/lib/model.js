@@ -531,7 +531,7 @@ export const presenceSkip = (ctx, areaId) => new Set(ctx.settings?.cont?.(`room:
 /** Every sensor a room could use for presence, in the order they are offered. */
 export function presenceSources(hass, area) {
   return (area?.all || []).filter((id) => id.startsWith("binary_sensor.")
-    && ["occupancy", "presence", "motion"].includes(hass.states[id]?.attributes.device_class));
+    && ["occupancy", "presence", "motion", "vibration"].includes(hass.states[id]?.attributes.device_class));
 }
 
 /**
@@ -584,6 +584,77 @@ export function roomPresence(hass, area, tracked, cameras, skip) {
     .map((id) => detectKind(id)).filter(Boolean));
   const what = on ? (KIND_ORDER.find((k) => seen.has(k)) || "person") : null;
   return { on, since, ids, kind: what };
+}
+
+/**
+ * A room's vibration sensors (#220): { on, since, ids } or null without one that can be reached. A mark of its own,
+ * never presence: a washing machine shakes too. `skip` are the sensors switched off for the room.
+ */
+export function roomVibration(hass, area, skip) {
+  const ids = (area?.all || []).filter((id) => id.startsWith("binary_sensor.") && hass.states[id]?.attributes.device_class === "vibration"
+    && !skip?.has(id) && !["unavailable", "unknown"].includes(hass.states[id].state));
+  if (!ids.length) return null;
+  const on = ids.filter((id) => hass.states[id].state === "on");
+  const since = Math.max(...(on.length ? on : ids).map((id) => Date.parse(hass.states[id].last_changed || "") || 0));
+  return { on: on.length > 0, since, ids };
+}
+
+/**
+ * Which windows shake right now, for the security popup (#220): { windows: Set, alone: [sensor ids] }. A triggered
+ * vibration sensor belongs to the window on its own device, else to the windows of its room; a room without a window
+ * leaves it on its own. `windows` and `sensors` are entity ids, `areaOf` maps an entity to its room.
+ */
+export function windowVibration(hass, sensors, windows, areaOf) {
+  const out = { windows: new Set(), alone: [] };
+  const dev = (id) => hass.entities?.[id]?.device_id;
+  for (const id of sensors) {
+    if (hass.states[id]?.state !== "on") continue;
+    const same = windows.filter((w) => dev(w) && dev(w) === dev(id));
+    const near = same.length ? same : windows.filter((w) => areaOf?.[id] && areaOf[w] === areaOf[id]);
+    if (near.length) near.forEach((w) => out.windows.add(w));
+    else out.alone.push(id);
+  }
+  return out;
+}
+
+/**
+ * Rooms with someone in them first, then by the last motion, the most recent first; rooms without a sensor keep their
+ * order behind them (#239). `presence(key)` gives roomPresence's answer. Only room cards swap places, and only
+ * between two separators; everything else stays where it is.
+ */
+export function presenceOrder(keys, presence) {
+  const out = [...keys];
+  const sortPart = (from, to) => {
+    const at = [];
+    for (let i = from; i < to; i++) if (String(keys[i]).startsWith("room:")) at.push(i);
+    const rank = (p) => (!p ? 2 : p.on ? 0 : 1);
+    const list = at.map((i, n) => ({ k: keys[i], n, p: presence(keys[i]) }))
+      .sort((a, b) => rank(a.p) - rank(b.p) || (a.p && b.p ? b.p.since - a.p.since : 0) || a.n - b.n);
+    at.forEach((i, n) => { out[i] = list[n].k; });
+  };
+  let from = 0;
+  for (let i = 0; i <= keys.length; i++) {
+    if (i < keys.length && !String(keys[i]).startsWith("sep:")) continue;
+    sortPart(from, i);
+    from = i + 1;
+  }
+  return out;
+}
+
+/** What is left of a list when separators are folded (#222): { items, count } with the number of hidden entries per separator. */
+export function foldItems(items, folded) {
+  const count = {};
+  let under = null;
+  const out = items.filter((k) => {
+    if (String(k).startsWith("sep:")) {
+      under = folded(k) ? k : null;
+      if (under) count[k] = 0;
+      return true;
+    }
+    if (under) count[under]++;
+    return !under;
+  });
+  return { items: out, count };
 }
 
 /**

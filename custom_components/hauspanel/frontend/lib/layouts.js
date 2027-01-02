@@ -2,6 +2,7 @@
 import { isTodoKey, todoOfKey, todoCard, TODO_PREFIX } from "./todocard.js";
 import { MEALS_KEY, mealsCard, mealCalendars } from "./meals.js";
 import { WIFI_KEY, wifiCard, wifiInfo, addWifi } from "./wifi.js";
+import { isHaCard, haCardOf, haCardList, haCardTile, editHaCard } from "./hacard.js";
 import { isLinkKey, linkOf, linkTile, linkList, linkSub, createLink } from "./links.js";
 import { fuelStations, fuelPrefs, fuelChipText, openFuel } from "./fuel.js";
 import { ruleOff } from "./rules.js";
@@ -9,7 +10,7 @@ import { getWhenReady } from "./conn.js";
 import { h, icon, formatNumber, formatTime, formatDate, bindTapHold, domainOf, entityName, isUnavailable, memo, climateCelsius, fmtState } from "./util.js";
 import { windowsOf, windowState, windowAjar, windowIcon } from "./windows.js";
 import { roomDoors, doorsOpen } from "./doors.js";
-import { isOn, roomPresence, camerasOf, presenceSkip, roomHasContent, dedupeGroups, countedLights, trackedOf, roomClimateTemp, cardPicture, shownAreas, homeRoomKeys, roomHidden, hideMatcher, isOutsideArea } from "./model.js";
+import { isOn, roomPresence, roomVibration, presenceOrder, foldItems, camerasOf, presenceSkip, roomHasContent, dedupeGroups, countedLights, trackedOf, roomClimateTemp, cardPicture, shownAreas, homeRoomKeys, roomHidden, hideMatcher, isOutsideArea } from "./model.js";
 import { createTile, createSeparator, createScenePill } from "./tile.js";
 import { MEDIA, entityIcon, stateText, isShade, confirmFirst, tapAction } from "./domains.js";
 import { watchSepRows, watchFavCols } from "./fit.js";
@@ -23,7 +24,8 @@ import { createShadeGroupTile, shadeGroupKey } from "./shades.js";
 import { openSheet } from "./dialogs.js";
 import { openAppliance, applianceKind, openAppliances, applianceChip, readAppliance, stateLabel, sensorsOf } from "./appliance.js";
 import { openPrinter, printerForEntity, runningPrinters, printerText, printerName, printerOf } from "./printer.js";
-import { nowRunning, roomAppliances, foldedPlugs, houseAppliances, applianceHide } from "./usage.js";
+import { kitchenText, readKitchen, kitchenParts, openKitchen, KITCHEN_ICONS } from "./kitchen.js";
+import { nowRunning, roomAppliances, roomKitchen, kitchenKind, foldedPlugs, houseAppliances, applianceHide } from "./usage.js";
 import { runningPowerDevices, powerDeviceText } from "./powerdevice.js";
 import { carDevices, carName, carText, carTilePct, openCar } from "./car.js";
 import { poolDevices, openPool, poolSlots } from "./pool.js";
@@ -70,7 +72,7 @@ const unifi = (ctx) => memo(ctx, "unifi", () => unifiNet(ctx.hass));
 const prints = (ctx, all) => memo(ctx, all ? "printersAll" : "printers", () => runningPrinters(ctx.hass, all ? { all: true } : undefined));
 const babyCam = (ctx) => memo(ctx, "babyCam", () => babyCamera(ctx));
 
-const exists = (ctx) => (k) => k.startsWith("sep:") || !!ctx.hass.states[k] || (isLinkKey(k) ? !!linkOf(ctx.settings.s, k) : false) || (isTodoKey(k) ? !!ctx.hass.states[todoOfKey(k)] : false) || (k === MEALS_KEY ? mealCalendars(ctx.hass).length > 0 : false) || (k === WIFI_KEY ? !!wifiInfo(ctx.hass, ctx.settings.s.guestWifi) : false) || (k.startsWith("bby:") ? !!babyCam(ctx) : k.startsWith("wbx:") ? boxes(ctx).includes(k.slice(4)) : /^(app|prn|car|pol|bel|hpu|net):/.test(k) && !!ctx.hass.devices?.[k.slice(4)]);
+const exists = (ctx) => (k) => k.startsWith("sep:") || !!ctx.hass.states[k] || (isLinkKey(k) ? !!linkOf(ctx.settings.s, k) : false) || (isTodoKey(k) ? !!ctx.hass.states[todoOfKey(k)] : false) || (k === MEALS_KEY ? mealCalendars(ctx.hass).length > 0 : false) || (isHaCard(k) && !!haCardOf(ctx.settings.s, k)) || (k === WIFI_KEY ? !!wifiInfo(ctx.hass, ctx.settings.s.guestWifi) : false) || (k.startsWith("bby:") ? !!babyCam(ctx) : k.startsWith("wbx:") ? boxes(ctx).includes(k.slice(4)) : /^(app|prn|car|pol|bel|hpu|net):/.test(k) && !!ctx.hass.devices?.[k.slice(4)]);
 
 /** Lights and switches of a room, for counts, dots and the power button. */
 export function roomStats(ctx, area) {
@@ -394,14 +396,80 @@ export function homeCats(ctx) {
 }
 
 /** "SCENES 3" and the scene strip. */
+const foldKey = (container, key) => `${container}|${key}`;
+const isFolded = (ctx, key) => (ctx.settings.device?.folded || []).includes(key);
+
+/** Makes a heading fold what is below it, with an arrow (#222). Kept per screen in device.folded. */
+function foldHead(ctx, el, key, folded) {
+  const label = t(folded ? "unfold" : "fold");
+  el.classList.add("hp-foldhead");
+  el.setAttribute("role", "button");
+  el.setAttribute("tabindex", "0");
+  el.setAttribute("aria-expanded", String(!folded));
+  el.title = label;
+  el.append(icon(folded ? "mdi:chevron-right" : "mdi:chevron-down", "hp-fold-ic"));
+  const go = () => {
+    const now = new Set(ctx.settings.device?.folded || []);
+    if (folded) now.delete(key); else now.add(key);
+    ctx.settings.setDevice("folded", [...now]);
+  };
+  el.addEventListener("click", go);
+  el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+  return el;
+}
+
+/** A separator that folds the tiles down to the next one; folded, it says how many there are. */
+function sepHead(ctx, container, key, count) {
+  const el = createSeparator(ctx, container, key, ctx.settings.sepTitle(container, key));
+  if (ctx.editing) return el;
+  const folded = count[key] != null;
+  if (folded) el.append(h("span", { class: "hp-count" }, String(count[key])));
+  return foldHead(ctx, el, foldKey(container, key), folded);
+}
+
+/**
+ * Room cards by presence on this screen (#239, device.roomSort). Returns the sort for the first drawing; after that an
+ * updater moves the cards, only when the order changes, not while arranging or with a popup open, and not within
+ * ten seconds of a touch, so nothing slips away under the finger.
+ */
+function presenceSort(ctx, box) {
+  if (ctx.settings.device?.roomSort !== "presence" || ctx.editing) return (keys) => keys;
+  const areas = new Map();
+  const of = (key) => {
+    const id = key.slice(5);
+    if (!areas.has(id)) areas.set(id, id === "_other" ? ctx.model.unassigned : ctx.model.areaById.get(id));
+    const a = areas.get(id);
+    return a ? roomPresence(ctx.hass, a, trackedOf(ctx), camerasOf(ctx), presenceSkip(ctx, id)) : null;
+  };
+  let base = null;
+  ctx.live.push({
+    update: () => {
+      if (!base || ctx.editing || ctx.sheets?.size || Date.now() - (ctx._lastTouch || 0) < 10000) return;
+      const want = presenceOrder(base, of);
+      const els = new Map([...box.children].filter((el) => el.dataset?.key).map((el) => [el.dataset.key, el]));
+      const now = [...els.keys()];
+      const next = want.filter((k) => els.has(k));
+      if (next.length !== now.length || next.every((k, i) => k === now[i])) return;
+      const end = [...box.children].find((el) => !el.dataset?.key) || null;
+      for (const k of next) box.insertBefore(els.get(k), end);
+    },
+  });
+  return (keys) => { base = [...keys]; return presenceOrder(keys, of); };
+}
+
 export function scenesBlock(ctx, container, autoScenes, label) {
   const { items, hidden } = ctx.settings.arrange(container, autoScenes, exists(ctx));
   if (!items.length && !ctx.editing) return null;
   const box = h("div", { class: "hp-scenes", dataset: { container } });
   for (const id of items) box.append(createScenePill(ctx, id, container));
   sortable(box, { onDrop: (keys) => ctx.settings.setOrder(container, keys), axis: "x" });
-  return h("div", { class: "hp-scenes-block" },
-    h("div", { class: "hp-label" }, t("scenes"), h("span", { class: "hp-count" }, String(items.length))),
+  // Tap the label to fold the scenes away and back, per screen (#222); while arranging they are always open.
+  const fkey = foldKey(container, "scenes");
+  const folded = !ctx.editing && isFolded(ctx, fkey);
+  const label2 = h("div", { class: "hp-label" }, t("scenes"), h("span", { class: "hp-count" }, String(items.length)));
+  if (!ctx.editing) foldHead(ctx, label2, fkey, folded);
+  if (folded) return h("div", { class: "hp-scenes-block folded" }, label2);
+  return h("div", { class: "hp-scenes-block" }, label2,
     h("div", { class: "hp-scenes-wrap" }, box,
       h("div", { class: "hp-edit-tools inline" },
         h("button", { class: "hp-chip", onclick: () => ctx.openAdd(container, autoScenes, ["scene", "script"]) }, icon("mdi:plus"), t("add_scenes")),
@@ -433,7 +501,7 @@ const LIST_SIZES = ["2x2", "2x1", "4x1", "4x2", "2x3", "4x3", "4x4"];
  * The sizes a card offers. Taller sizes only make sense where there is a list to show more of — a
  * to-do list or Today. On a 4×2 card you could see about one entry (#85).
  */
-export const favSizesFor = (key) => (/^todo:/.test(String(key)) || key === "card:today" || key === "card:meals" ? LIST_SIZES : FAV_SIZES);
+export const favSizesFor = (key) => (/^todo:/.test(String(key)) || key === "card:today" || key === "card:meals" || isHaCard(String(key)) ? LIST_SIZES : FAV_SIZES);
 
 function favSize(ctx, el, key) {
   const sizes = favSizesFor(key);
@@ -514,6 +582,17 @@ export function setPresence(el, p) {
   if (el.firstChild) el.firstChild.icon = ic;
 }
 
+/** A vibration sensor of the room is triggered (#220): a small mark next to the presence one. */
+export const vibrationBadge = () => h("span", { class: "hp-presence vib", hidden: true, title: t("vibration"), "aria-label": t("vibration") }, icon("mdi:vibrate"));
+
+/** Both marks of a room card, in the room list and on the phone, for people who switched them on. */
+export function setRoomMarks(ctx, hass, area, pres, vib) {
+  const on = !!ctx.prefs?.roomMotion;
+  const skip = on ? presenceSkip(ctx, area.id) : null;
+  setPresence(pres, on ? roomPresence(hass, area, trackedOf(ctx), camerasOf(ctx), skip) : null);
+  vib.hidden = !(on && roomVibration(hass, area, skip)?.on);
+}
+
 function editMinus(ctx, container, key) {
   const b = h("button", { class: "hp-edit-minus", "aria-label": t("hide") }, icon("mdi:minus"));
   b.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -562,7 +641,8 @@ function roomCard(ctx, area, container) {
   const flame = h("span", { class: "hp-act small", hidden: true, title: t("heating_now") }, icon("mdi:fire"));
   // Someone in the room (presence sensor; motion only without one), for people who switched it on.
   const pres = presenceBadge();
-  const temp = h("div", { class: "hp-roomcard-temp" }, pres, shadeInfo, flame, h("span", { class: "hp-temp-val" }));
+  const vib = vibrationBadge();
+  const temp = h("div", { class: "hp-roomcard-temp" }, pres, vib, shadeInfo, flame, h("span", { class: "hp-temp-val" }));
   const name = roomName(ctx, area);
   // Icon and temperature on top; name, what is on and a bar per light below, the buttons bottom right.
   const el = h("div", { class: `hp-card hp-roomcard names-${ctx.settings?.s?.roomNames || "cut"}`, dataset: { key: `room:${area.id}` }, role: "button", tabindex: "0" },
@@ -605,7 +685,7 @@ function roomCard(ctx, area, container) {
       dots.replaceChildren(...[...sig].map((c) => h("i", { class: c === "1" ? "on" : "" })));
     }
     temp.lastChild.textContent = roomTemp(ctx, area);
-    setPresence(pres, ctx.prefs?.roomMotion ? roomPresence(hass, area, trackedOf(ctx), camerasOf(ctx), presenceSkip(ctx, area.id)) : null);
+    setRoomMarks(ctx, hass, area, pres, vib);
     flame.hidden = !area.tiles.some((id) => id.startsWith("climate.") && ["heating", "preheating"].includes(hass.states[id]?.attributes.hvac_action));
     const sh = shadeState(ctx, stats);
     shadeBtn.hidden = !sh;
@@ -786,6 +866,7 @@ export function overview(ctx, { container = "home", own = false, onAdd = null } 
   // Summary cards that exist in this house (also for the Favourites home, where they are added by hand).
   const cards = availableCards(ctx);
   const valid = (k) => {
+    if (isHaCard(k)) return !!haCardOf(ctx.settings.s, k);
     if (k === WIFI_KEY) return !!wifiInfo(ctx.hass, ctx.settings.s.guestWifi);
     if (k.startsWith("card:")) return cards.includes(k);
     // A stored arrangement must not bring a hidden room back either (#88).
@@ -805,7 +886,9 @@ export function overview(ctx, { container = "home", own = false, onAdd = null } 
   // With a separator, tiles stay below it: no filling of gaps above (#132).
   const grid = h("div", { class: `hp-overview ${items.some((k) => k.startsWith("sep:")) ? "has-sep" : ""}`, dataset: { container } });
   watchSepRows(grid);
-  for (const key of items) {
+  const fold = foldItems(items, (k) => !ctx.editing && isFolded(ctx, foldKey(container, k)));
+  const roomOrder = presenceSort(ctx, grid);
+  for (const key of roomOrder(fold.items)) {
     let el = null;
     if (key.startsWith("room:")) {
       const id = key.slice(5);
@@ -815,11 +898,12 @@ export function overview(ctx, { container = "home", own = false, onAdd = null } 
     else if (key === "card:climate") el = climateCard(ctx, container);
     else if (key === "card:media") el = mediaCard(ctx, container);
     else if (key === "card:today") el = todayCardEl(ctx, container);
-    else if (key.startsWith("sep:")) el = createSeparator(ctx, container, key, ctx.settings.sepTitle(container, key));
+    else if (key.startsWith("sep:")) el = sepHead(ctx, container, key, fold.count);
     else if (isLinkKey(key)) el = linkTile(ctx, key, { container });
     else if (isTodoKey(key)) el = todoCard(ctx, key, { container, minus: editMinus(ctx, container, key) });
     else if (key === MEALS_KEY) { el = mealsCard(ctx, { container, minus: editMinus(ctx, container, key) }); ctx.live.push(el); }
     else if (key === WIFI_KEY) { el = wifiCard(ctx, { minus: editMinus(ctx, container, key) }); ctx.live.push(el); }
+    else if (isHaCard(key)) { el = haCardTile(ctx, key, { minus: editMinus(ctx, container, key) }); ctx.live.push(el); }
     else if (/^(app|prn|car|pol|bel|hpu|net|bby|wbx):/.test(key)) {
       el = deviceKeyTile(ctx, key, { container });
       ctx.live.push(el);
@@ -921,6 +1005,17 @@ function openFavPicker(ctx, container, { devicesOnly = false } = {}) {
       for (const k of cardKeys) {
         const [ic, name, sub] = CARD_INFO[k];
         out.push(addRow(k, ic, t(name), t(sub), have.has(k)));
+      }
+    }
+    // Cards from Home Assistant (#216): the ones there are, and for admins a new one.
+    const haCards = haCardList(ctx.settings.s);
+    if (haCards.length || ctx.hass.user?.is_admin) {
+      out.push(h("div", { class: "hp-group-label" }, t("hacards")));
+      for (const c of haCards) out.push(addRow(c.key, "mdi:home-assistant", c.name, c.sub, have.has(c.key)));
+      if (ctx.hass.user?.is_admin) {
+        const newCard = h("button", { class: "hp-chip hp-add-link" }, icon("mdi:plus"), t("hacard"));
+        newCard.addEventListener("click", () => editHaCard(ctx, null, (key) => { ctx.settings.add(container, key, []); setTimeout(draw, 60); }));
+        out.push(newCard);
       }
     }
     // Links (#69): the ones there are, and a new one right here.
@@ -1060,7 +1155,7 @@ export function roomItems(ctx, area) {
 }
 const READINGS = new Set(["temperature", "humidity", "carbon_dioxide", "pm25", "pm10", "illuminance", "pressure", "volatile_organic_compounds", "moisture"]);
 
-/** Washers, dryers, dishwashers and 3D printers of a room, as tile keys ("app:<device>", "prn:<device>"). */
+/** Washers, dryers, dishwashers, ovens, coffee machines and 3D printers of a room, as tile keys ("app:<device>", "prn:<device>"). */
 export function deviceKeys(ctx, areaId) {
   const hass = ctx.hass;
   const out = [];
@@ -1074,6 +1169,7 @@ export function deviceKeys(ctx, areaId) {
     names.add(name);
     out.push(`app:${a.dev}`);
   }
+  for (const a of roomKitchen(ctx, areaId)) out.push(`app:${a.dev}`);
   const prn = memo(ctx, "printDevs", () => new Set(Object.values(hass.entities || {}).filter((e) => e.device_id && /_(druckstatus|print_status)$/.test(e.entity_id)).map((e) => e.device_id)));
   for (const dev of prn) {
     const p = printerOf(hass, dev);
@@ -1122,6 +1218,8 @@ export function deviceKeyInfo(ctx, key) {
     const p = printerOf(hass, dev);
     return { icon: "mdi:printer-3d-nozzle", name: p ? printerName(hass, p) : dn, sub: (p && printerText(hass, p)) || "" };
   }
+  const kit = kitchenKind(hass, dev);
+  if (kit) return { icon: KITCHEN_ICONS[kit], name: dn, sub: kitchenText(hass, kitchenParts(hass, dev)) };
   const kind = applianceKind(`${dn} ${d?.model || ""}`);
   return { icon: { dryer: "mdi:tumble-dryer", dish: "mdi:dishwasher", washer: "mdi:washing-machine" }[kind], name: dn, sub: "" };
 }
@@ -1237,11 +1335,12 @@ function createDeviceTile(ctx, key, { container, variant = "tile" }) {
   const p = printer ? printerOf(hass, dev) : null;
   const d = hass.devices?.[dev];
   const areaId = container.startsWith("room:") ? container.slice(5) : d?.area_id;
-  const kind = printer ? "printer" : applianceKind(`${d?.name_by_user || d?.name || ""} ${d?.model || ""}`);
+  const kit = printer ? null : kitchenKind(hass, dev);
+  const kind = printer ? "printer" : kit ? `kitchen ${kit}` : applianceKind(`${d?.name_by_user || d?.name || ""} ${d?.model || ""}`);
   const ICONS = { printer: "mdi:printer-3d-nozzle", dryer: "mdi:tumble-dryer", dish: "mdi:dishwasher", washer: "mdi:washing-machine" };
   const row = variant === "row";
   const el = h("div", { class: `hp-tile hp-${variant} hp-devtile ${kind}`, dataset: { key, domain: "sensor" }, tabindex: "0", role: "button" });
-  const iconBox = h("div", { class: "hp-tile-icon" }, icon(ICONS[kind]));
+  const iconBox = h("div", { class: "hp-tile-icon" }, icon(kit ? KITCHEN_ICONS[kit] : ICONS[kind]));
   const nameEl = h("div", { class: "hp-tile-name" }, printer ? printerName(hass, p) : d?.name_by_user || d?.name || "");
   const stateEl = h("div", { class: "hp-tile-state" });
   const text = h("div", { class: "hp-tile-text" }, nameEl, stateEl);
@@ -1256,7 +1355,7 @@ function createDeviceTile(ctx, key, { container, variant = "tile" }) {
     ctx.hideItem(container, key);
   });
   el.append(minus);
-  const open = () => (printer ? openPrinter(ctx, printerOf(ctx.hass, dev)) : openAppliance(ctx, dev));
+  const open = () => (printer ? openPrinter(ctx, printerOf(ctx.hass, dev)) : kit ? openKitchen(ctx, dev) : openAppliance(ctx, dev));
   bindTapHold(el, { canStart: () => !ctx.editing, tap: open, hold: open });
   el.update = (hs) => {
     let txt;
@@ -1269,6 +1368,12 @@ function createDeviceTile(ctx, key, { container, variant = "tile" }) {
       const st = pp && hs.states[pp.status]?.state;
       if (on) pct = Number(hs.states[pp.progress]?.state);
       if (!txt) txt = st ? fmtState(hs, hs.states[pp.status]) || st : t("unavailable");
+    } else if (kit) {
+      const p = kitchenParts(hs, dev);
+      const k = p.state ? readKitchen(hs, p) : null;
+      txt = k ? kitchenText(hs, p) : t("unavailable");
+      on = !!k?.r.active;
+      pct = k?.progress;
     } else {
       const a = roomAppliances(ctx, areaId).find((x) => x.dev === dev);
       const run = a && nowRunning(ctx).find((x) => x.name.toLowerCase() === (d?.name_by_user || d?.name || "").toLowerCase() && x.area === areaId);
@@ -1523,13 +1628,15 @@ export function itemsBox(ctx, g, variant) {
   const custom = !!g.sort && !!(ctx.settings.cont(g.container).order || []).length;
   const box = h("div", { class: `hp-items ${variant} ${items.some((k) => k.startsWith("sep:")) ? "has-sep" : ""}`, dataset: { container: g.container } });
   watchSepRows(box);
-  for (const key of items) {
+  const fold = foldItems(items, (k) => !ctx.editing && isFolded(ctx, foldKey(g.container, k)));
+  for (const key of fold.items) {
     let el;
-    if (key.startsWith("sep:")) el = createSeparator(ctx, g.container, key, ctx.settings.sepTitle(g.container, key));
+    if (key.startsWith("sep:")) el = sepHead(ctx, g.container, key, fold.count);
     else if (isLinkKey(key)) el = linkTile(ctx, key, { container: g.container, variant: variant === "list" ? "row" : "tile" });
     else if (isTodoKey(key)) el = todoCard(ctx, key, { container: g.container, minus: editMinus(ctx, g.container, key) });
     else if (key === MEALS_KEY) { el = mealsCard(ctx, { container: g.container, minus: editMinus(ctx, g.container, key) }); ctx.live.push(el); }
     else if (key === WIFI_KEY) { el = wifiCard(ctx, { minus: editMinus(ctx, g.container, key) }); }
+    else if (isHaCard(key)) { el = haCardTile(ctx, key, { minus: editMinus(ctx, g.container, key) }); }
     else if (/^(app|prn|car|pol|bel|hpu|net|bby|wbx):/.test(key)) el = deviceKeyTile(ctx, key, { container: g.container, variant: variant === "list" ? "row" : "tile" });
     else if (key === gkey) {
       el = createShadeGroupTile(ctx, { ids: grouped, areaName: g.areaName, container: g.container, key,
@@ -1773,7 +1880,9 @@ export function groupsBox(ctx, groups, variant, page) {
 /** List layout on Home: each room as a card with its rows and a master switch. */
 function listOverview(ctx) {
   const cols = h("div", { class: "hp-list-cols" });
-  for (const a of ctx.roomList()) {
+  const byKey = new Map(ctx.roomList().map((a) => [`room:${a.id}`, a]));
+  for (const key of presenceSort(ctx, cols)([...byKey.keys()])) {
+    const a = byKey.get(key);
     const stats0 = roomStats(ctx, a);
     if (!stats0.items.length) continue;
     const sub = h("small", { class: "hp-sub" });
@@ -1792,7 +1901,7 @@ function listOverview(ctx) {
     head.update();
     ctx.live.push(head);
     const g = { container: `room:${a.id}`, title: a.name, items: a.tiles, areaName: a.name, sort: roomSort(ctx) };
-    cols.append(h("div", { class: "hp-list-card" }, head, itemsBox(ctx, g, "list")));
+    cols.append(h("div", { class: "hp-list-card", dataset: { key } }, head, itemsBox(ctx, g, "list")));
   }
   return cols;
 }
@@ -1840,7 +1949,7 @@ function sideLayout(ctx, selected, main, opts) {
   };
   if (sideShownOn(side, ctx.tab) && !folded) {
     const panel = sidePanel(ctx, selected, opts);
-    panel.append(handle(true));
+    if (ctx.settings.device?.sideHandle !== false) panel.append(handle(true));
     const el = h("div", { class: "hp-layout hp-layout-sidebar" }, panel, main);
     const w = sideWidthOf(ctx.settings.device);
     if (w) el.style.setProperty("--hp-side-w", `${w}px`);
@@ -1854,7 +1963,7 @@ function sideLayout(ctx, selected, main, opts) {
   // in it and brings it back; on a tab that has no sidebar at all there is nothing to unfold.
   // The handle sits first, on the left where the sidebar comes back: on a tablet in landscape the floating
   // header (people, edit, settings) covers the right end of this row (#131).
-  main.prepend(h("div", { class: "hp-side-mini" }, sideShownOn(side, ctx.tab) ? handle(false) : null,
+  main.prepend(h("div", { class: "hp-side-mini" }, sideShownOn(side, ctx.tab) && folded ? handle(false) : null,
     ctx.menuButton?.("hp-side-menu"), clock));
   return h("div", { class: "hp-layout hp-layout-sidebar no-side" }, main);
 }
@@ -2002,8 +2111,9 @@ function roomsOverview(ctx, { sidebar = false } = {}) {
       const sub = h("small");
       const power = h("button", { class: "hp-power", "aria-label": t("power") }, icon("mdi:power"));
       const pres = presenceBadge();
+      const vib = vibrationBadge();
       const row = h("div", { class: `hp-card hp-ph-room ${mode === "compact" || mode === "fit" ? "mini" : ""}`, role: "button", tabindex: "0", dataset: { key: `room:${a.id}` } },
-        h("div", { class: "hp-tile-icon" }, icon(a.icon || "mdi:texture-box")), h("div", { class: "hp-ph-room-text" }, h("b", {}, a.name || t("other")), sub), pres, power);
+        h("div", { class: "hp-tile-icon" }, icon(a.icon || "mdi:texture-box")), h("div", { class: "hp-ph-room-text" }, h("b", {}, a.name || t("other")), sub), pres, vib, power);
       let stats;
       power.addEventListener("pointerdown", (e) => e.stopPropagation());
       power.addEventListener("click", (e) => { e.stopPropagation(); switchRoom(ctx, stats, !stats.on); });
@@ -2014,7 +2124,7 @@ function roomsOverview(ctx, { sidebar = false } = {}) {
         power.hidden = !stats.lights.length;
         const txt = [onText(stats), roomTemp(ctx, a)].filter(Boolean).join(" · ");
         if (sub.textContent !== txt) sub.textContent = txt;
-        setPresence(pres, ctx.prefs?.roomMotion ? roomPresence(ctx.hass, a, trackedOf(ctx), camerasOf(ctx), presenceSkip(ctx, a.id)) : null);
+        setRoomMarks(ctx, ctx.hass, a, pres, vib);
       };
       row.update();
       ctx.live.push(row);

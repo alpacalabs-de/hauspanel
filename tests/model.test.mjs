@@ -203,7 +203,7 @@ test("A209: the room's own window carries both lists", () => {
   // Switching a camera off takes all of its sensors out at once.
   assert.match(pop, /for \(const id of r\.ids\) \{\n\s+if \(shown\) ctx\.settings\.hide\(container, id\);/);
   // And it is only worth showing where there is something to choose between.
-  assert.match(pop, /presRows\.length > 1 \? \[h\("div", \{ class: "hp-label hp-ov-label" \}, t\("rp_motion"\)\)/);
+  assert.match(pop, /presPick \? \[h\("div", \{ class: "hp-label hp-ov-label" \}, t\("rp_motion"\)\)/);
 });
 
 test("A207: the badge says what the camera saw, and a person outranks a car", async () => {
@@ -969,4 +969,44 @@ test("A275: date and time helpers can be added by hand but are no tile and count
   assert.deepEqual(kitchen.extra, ["input_datetime.start"]);
   assert.deepEqual(m.unassigned.extra, ["input_datetime.back"]);
   for (const list of [kitchen.tiles, kitchen.all, m.unassigned.tiles, m.unassigned.all, m.all]) assert.deepEqual(list, []);
+});
+test("A308: a vibration sensor is a mark of its own, never presence (#220)", async () => {
+  const { roomVibration, roomPresence, windowVibration, presenceSources } = await import(LIB + "model.js");
+  const vib = (state, at = "2027-01-02T10:00:00Z") => ({ state, last_changed: at, attributes: { device_class: "vibration" } });
+  const make = (state) => ({ entities: {}, states: { "binary_sensor.v": vib(state), "binary_sensor.m": { state: "off", last_changed: "2027-01-02T09:00:00Z", attributes: { device_class: "motion" } } } });
+  const area = { id: "bath", all: ["binary_sensor.v", "binary_sensor.m"] };
+  assert.deepEqual(roomVibration(make("on"), area), { on: true, since: Date.parse("2027-01-02T10:00:00Z"), ids: ["binary_sensor.v"] });
+  assert.equal(roomVibration(make("off"), area).on, false);
+  assert.equal(roomVibration(make("unavailable"), area), null);
+  assert.equal(roomVibration(make("on"), area, new Set(["binary_sensor.v"])), null);
+  assert.equal(roomPresence(make("on"), area).on, false);
+  assert.deepEqual(presenceSources(make("on"), area), area.all);
+
+  // In the security popup it belongs to the window on its device, else to the windows of its room.
+  const hass = { entities: { "binary_sensor.v": { device_id: "d" }, "binary_sensor.w1": { device_id: "d" } }, states: { "binary_sensor.v": vib("on"), "binary_sensor.x": vib("on"), "binary_sensor.y": vib("on"), "binary_sensor.z": vib("off"), "binary_sensor.u": vib("unavailable") } };
+  const areaOf = { "binary_sensor.v": "a", "binary_sensor.w1": "a", "binary_sensor.w2": "a", "binary_sensor.x": "b", "binary_sensor.w3": "b", "binary_sensor.y": "c", "binary_sensor.z": "b", "binary_sensor.u": "c" };
+  const r = windowVibration(hass, Object.keys(hass.states), ["binary_sensor.w1", "binary_sensor.w2", "binary_sensor.w3"], areaOf);
+  assert.deepEqual([...r.windows], ["binary_sensor.w1", "binary_sensor.w3"]);
+  assert.deepEqual(r.alone, ["binary_sensor.y"]);
+});
+
+test("A310: a folded separator hides what is below it, down to the next one (#222)", async () => {
+  const { foldItems } = await import(LIB + "model.js");
+  const items = ["a", "sep:1", "b", "c", "sep:2", "d"];
+  const fold = (...keys) => foldItems(items, (k) => keys.includes(k));
+  assert.deepEqual(fold(), { items, count: {} });
+  assert.deepEqual(fold("sep:1"), { items: ["a", "sep:1", "sep:2", "d"], count: { "sep:1": 2 } });
+  assert.deepEqual(fold("sep:2"), { items: ["a", "sep:1", "b", "c", "sep:2"], count: { "sep:2": 1 } });
+  assert.deepEqual(fold("sep:1", "sep:2"), { items: ["a", "sep:1", "sep:2"], count: { "sep:1": 2, "sep:2": 1 } });
+  assert.deepEqual(foldItems(["a", "sep:9"], () => true), { items: ["a", "sep:9"], count: { "sep:9": 0 } });
+});
+
+test("A326: rooms with someone in them first, then the latest motion, those without a sensor behind, per separator (#239)", async () => {
+  const { presenceOrder } = await import(LIB + "model.js");
+  const p = { "room:a": null, "room:b": { on: false, since: 5 }, "room:c": { on: false, since: 9 }, "room:d": { on: true, since: 1 }, "room:e": { on: true, since: 3 }, "room:f": null };
+  const of = (k) => p[k];
+  assert.deepEqual(presenceOrder(["room:a", "room:b", "card:media", "room:c", "room:d", "room:e", "room:f"], of),
+    ["room:e", "room:d", "card:media", "room:c", "room:b", "room:a", "room:f"]);
+  assert.deepEqual(presenceOrder(["room:a", "room:b", "sep:1", "room:f", "room:d"], of), ["room:b", "room:a", "sep:1", "room:d", "room:f"]);
+  assert.deepEqual(presenceOrder([], of), []);
 });

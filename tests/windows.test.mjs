@@ -184,3 +184,13 @@ test("security popup and room page count tilted windows apart from open ones (#9
   assert.deepEqual([chip[0], chip[2]], [windowIcon("open"), "warn"]);
   assert.equal(chip[1], t("th_n_open", { n: 1 }));
 });
+test("A311: a laptop lid from the Companion app and diagnostic contacts are no windows (#223)", async () => {
+  const { isWindowContact, windowsOf: all, contactDevices } = await import(LIB + "windows.js");
+  const on = { state: "on", attributes: { device_class: "opening" } };
+  const hass = { states: { "binary_sensor.lid": on, "binary_sensor.diag": on, "binary_sensor.browser": on, "binary_sensor.window": on },
+    entities: { "binary_sensor.lid": { platform: "mobile_app", device_id: "l" }, "binary_sensor.diag": { platform: "zha", entity_category: "diagnostic" },
+      "binary_sensor.browser": { platform: "browser_mod" }, "binary_sensor.window": { platform: "zha", device_id: "w" } } };
+  assert.deepEqual(Object.keys(hass.states).filter((id) => isWindowContact(hass, id)), ["binary_sensor.window"]);
+  assert.deepEqual(all(hass).map((w) => w.id), ["binary_sensor.window"]);
+  assert.deepEqual([...contactDevices(hass)], ["w"]);
+});

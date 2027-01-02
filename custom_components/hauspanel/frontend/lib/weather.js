@@ -260,6 +260,10 @@ export function weatherChip(ctx) {
   return el;
 }
 
+/** A day's rain in short: its chance from 20 % on, else the amount from half a millimetre on, else nothing. */
+export const rainText = (hass, d) => (d.precipitation_probability != null ? (d.precipitation_probability >= 20 ? `${Math.round(d.precipitation_probability)} %` : "")
+  : Number(d.precipitation) >= 0.5 ? `${formatNumber(hass, d.precipitation, 0)}mm` : "");
+
 export function openWeather(ctx) {
   const hass = ctx.hass;
   const sheet = openSheet(ctx, { title: t("weather"), cls: "weather", duo: { page: true, hero: ".hp-wx-mini" } });
@@ -306,8 +310,7 @@ export function openWeather(ctx) {
           const low = d.templow ?? d.temperature;
           const left = ((low - lo) / (hi - lo || 1)) * 100;
           const width = ((d.temperature - low) / (hi - lo || 1)) * 100;
-          const rain = d.precipitation_probability != null ? (d.precipitation_probability >= 20 ? `${Math.round(d.precipitation_probability)} %` : "")
-            : Number(d.precipitation) >= 0.5 ? `${formatNumber(hass, d.precipitation, 0)}mm` : "";
+          const rain = rainText(hass, d);
           return h("div", { class: "hp-wx-day" },
             h("span", { class: "hp-wx-dname" }, sameDay(dt, new Date()) ? t("today") : formatDate(hass, dt, { weekday: "short" })),
             h("span", { class: "hp-wx-dic" }, icon(WEATHER_ICONS[d.condition] || "mdi:weather-cloudy"), h("small", { class: "hp-wx-rain" }, rain)),

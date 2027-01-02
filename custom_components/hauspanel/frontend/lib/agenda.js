@@ -54,12 +54,27 @@ function parseDue(due) {
   return { date: new Date(due), allDay: false };
 }
 
+/**
+ * Who has their birthday today (#193), out of a calendar's events: all-day events of one day that start today.
+ * The age comes from the year of birth when the title and the note name exactly one year from 1900 on.
+ * Returns [{ name, age }], age null when unknown.
+ */
+export function birthdaysToday(events, today = new Date()) {
+  const day = startOfDay(today);
+  return (events || []).filter((e) => e.allDay && sameDay(e.start, day) && e.end <= addDays(e.start, 1)).map((e) => {
+    const years = new Set((`${e.summary || ""} ${e.description || ""}`.match(/\b(?:19|20)\d\d\b/g) || []).map(Number).filter((y) => y < day.getFullYear()));
+    return { name: e.summary || "", age: years.size === 1 ? day.getFullYear() - [...years][0] : null };
+  });
+}
+
 export class Agenda {
   constructor(ctx, onChange) {
     this.ctx = ctx;
     this.onChange = onChange;
     this.events = [];
     this.items = [];
+    /** Who has their birthday today (#193): [{ name, age }]. */
+    this.birthdays = [];
     this._watch = new Map();
     /** Calendar colours set in Home Assistant, by entity id. */
     this.haColors = {};
@@ -153,6 +168,28 @@ export class Agenda {
     this.events = events;
     this.items = items;
     this.onChange();
+    await this.loadBirthdays(today);
+  }
+
+  /** Today's events of the calendar with the birthdays (#193): asked for once a day, or taken from what is loaded anyway. */
+  async loadBirthdays(today = startOfDay(new Date())) {
+    const cal = this.ctx.settings?.s?.birthdays?.cal;
+    let list = [];
+    if (cal && this.ctx.hass.states[cal]) {
+      const key = `${cal} ${dayKey(today)}`;
+      if (this.calendars().includes(cal)) list = this.events.filter((e) => e.cal === cal);
+      else {
+        // The calendar's own state changes with its next event, so a new entry is asked for too.
+        const sig = `${key} ${this.ctx.hass.states[cal].last_updated}`;
+        if (this._bdaySig !== sig) {
+          this._bdayRaw = await this.fetchEvents(today, addDays(today, 1), [cal]);
+          this._bdaySig = sig;
+        }
+        list = this._bdayRaw;
+      }
+    }
+    this.birthdays = birthdaysToday(list, today);
+    this.onBirthdays?.();
   }
 
   async fetchItems() {
@@ -220,10 +257,13 @@ function eventRow(ctx, ev, onTap) {
 
 // ---------------------------------------------------------------- week view and events (A265, A266, #174)
 
-/** The week that holds `date`, starting on `firstDay` (0 Sunday … 6 Saturday): { start, end (exclusive), days }. */
-export function weekRange(date, firstDay = 1) {
+/**
+ * The week that holds `date`, starting on `firstDay` (0 Sunday … 6 Saturday): { start, end (exclusive), days }.
+ * With `fromToday` it is the seven days from `date` on (#219).
+ */
+export function weekRange(date, firstDay = 1, fromToday = false) {
   const d = startOfDay(date);
-  const start = addDays(d, -((d.getDay() - firstDay + 7) % 7));
+  const start = fromToday ? d : addDays(d, -((d.getDay() - firstDay + 7) % 7));
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   return { start, end: addDays(start, 7), days };
 }
@@ -409,9 +449,12 @@ export function openCalendar(ctx) {
     b.addEventListener("click", (e) => { e.stopPropagation(); addOn(day); });
     return b;
   };
-  let weekStart = weekRange(new Date(), firstDay).start;
+  // The week starts on its first day or, when set so, today (#219).
+  const fromToday = ctx.settings?.s?.agenda?.weekFrom === "today";
+  const weekOf = (d) => weekRange(d, firstDay, fromToday);
+  let weekStart = weekOf(new Date()).start;
   const drawWeek = () => {
-    const r = weekRange(weekStart, firstDay);
+    const r = weekOf(weekStart);
     title.textContent = `${formatDate(hass, r.start, { day: "numeric", month: "short" })} – ${formatDate(hass, addDays(r.end, -1), { day: "numeric", month: "short" })}`;
     week.replaceChildren(...r.days.map((day) => {
       const evs = events.filter((e) => sameDay(e.start, day) || (e.start < day && e.end > day));
@@ -459,7 +502,7 @@ export function openCalendar(ctx) {
     const no = ++loadNo;
     let start;
     let end;
-    if (view === "week") ({ start, end } = weekRange(weekStart, firstDay));
+    if (view === "week") ({ start, end } = weekOf(weekStart));
     else {
       start = addDays(month, -((month.getDay() - firstDay + 7) % 7));
       end = addDays(start, 42);
@@ -482,7 +525,7 @@ export function openCalendar(ctx) {
   });
   todayBtn.addEventListener("click", () => {
     month = new Date(); month.setDate(1); month = startOfDay(month); selected = startOfDay(new Date());
-    weekStart = weekRange(new Date(), firstDay).start;
+    weekStart = weekOf(new Date()).start;
     load();
   });
   const setView = (v) => {
@@ -490,11 +533,11 @@ export function openCalendar(ctx) {
     view = v;
     try { localStorage.setItem(VIEW_KEY, v); } catch { /* private mode */ }
     // The week of the chosen day, the month of the shown week.
-    if (v === "week") weekStart = weekRange(selected, firstDay).start;
+    if (v === "week") weekStart = weekOf(selected).start;
     else { month = new Date(weekStart.getFullYear(), weekStart.getMonth(), 1); }
     load();
   };
-  const sheet = openSheet(ctx, { title: t("calendar"), cls: "full", actions: h("div", { class: "hp-month-nav" }, views, todayBtn, prev, title, next) });
+  const sheet = openSheet(ctx, { title: t("calendar"), cls: "full calendar", actions: h("div", { class: "hp-month-nav" }, views, todayBtn, prev, title, next) });
   if (!ctx.agenda.calendars().length) {
     sheet.body.append(h("div", { class: "hp-empty" }, t("no_calendars")));
     return;

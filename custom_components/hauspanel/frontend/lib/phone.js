@@ -3,9 +3,9 @@
 import { h, icon, bindTapHold } from "./util.js";
 import { switchLights } from "./switching.js";
 import { isOn } from "./model.js";
-import { renderHome, renderPage, roomView, roomStats, roomTemp, onText, switchRoom, roomsByFloor, floorHeading, presenceBadge, setPresence } from "./layouts.js";
+import { renderHome, renderPage, roomView, roomStats, roomTemp, onText, switchRoom, roomsByFloor, floorHeading, presenceBadge, vibrationBadge, setRoomMarks } from "./layouts.js";
 import { t } from "./i18n.js";
-import { roomPresence, trackedOf, camerasOf, presenceSkip, cardPicture } from "./model.js";
+import { cardPicture } from "./model.js";
 
 /** Phones: the smaller side of the screen is under 500 px (iPhone in portrait and landscape). */
 export const isPhoneScreen = () => Math.min(window.innerWidth, window.innerHeight) < 500;
@@ -76,12 +76,13 @@ function roomList(ctx) {
     const text = h("div", { class: "hp-ph-room-text" }, nameEl, sub);
     // Someone in the room, for people who switched it on (presence sensors; motion only without one).
     const pres = presenceBadge();
+    const vib = vibrationBadge();
     fitName(nameEl);
     const row = mode === "grid"
-      ? h("div", { class: "hp-card hp-ph-room small", role: "button", tabindex: "0" }, h("div", { class: "hp-ph-room-top" }, ic, pres, power), text)
+      ? h("div", { class: "hp-card hp-ph-room small", role: "button", tabindex: "0" }, h("div", { class: "hp-ph-room-top" }, ic, pres, vib, power), text)
       : mode === "compact"
-        ? h("div", { class: "hp-card hp-ph-room mini", role: "button", tabindex: "0" }, ic, text, pres, power)
-        : h("div", { class: "hp-card hp-ph-room", role: "button", tabindex: "0" }, ic, text, pres, power, icon("mdi:chevron-right", "hp-ph-chev"));
+        ? h("div", { class: "hp-card hp-ph-room mini", role: "button", tabindex: "0" }, ic, text, pres, vib, power)
+        : h("div", { class: "hp-card hp-ph-room", role: "button", tabindex: "0" }, ic, text, pres, vib, power, icon("mdi:chevron-right", "hp-ph-chev"));
     // Room pictures (A202): like the tablet's room cards, behind one or two rooms per line.
     const pic = mode !== "compact" && ctx.settings.s.roomPics ? cardPicture(a.picture) : null;
     if (pic) {
@@ -102,7 +103,7 @@ function roomList(ctx) {
       power.hidden = !stats.lights.length;
       const txt = [onText(stats), roomTemp(ctx, a)].filter(Boolean).join(" · ");
       if (sub.textContent !== txt) sub.textContent = txt;
-      setPresence(pres, ctx.prefs?.roomMotion ? roomPresence(ctx.hass, a, trackedOf(ctx), camerasOf(ctx), presenceSkip(ctx, a.id)) : null);
+      setRoomMarks(ctx, ctx.hass, a, pres, vib);
     };
     row.update();
     ctx.live.push(row);

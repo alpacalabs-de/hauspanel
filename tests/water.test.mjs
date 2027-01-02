@@ -80,3 +80,11 @@ test("week starts on Monday, month on the 1st", async () => {
   assert.equal(periodStart("month", wed).getDate(), 1);
   assert.equal(periodStart("day", wed).getHours(), 0);
 });
+test("A328: water from a statistic that is no sensor counts in its own unit (#241)", () => {
+  const prefs = { energy_sources: [{ type: "water", stat_energy_from: "city:water" }] };
+  const [w] = waterSources(fakeHass({}), prefs, { "city:water": "gal" });
+  assert.equal(w.unit, "gal");
+  assert.equal(toLitres(10, w.unit), 37.8541);
+  assert.equal(waterSources(fakeHass({}), prefs)[0].unit, "m³");
+  assert.equal(waterSources(fakeHass({}), prefs, {})[0].unit, "m³");
+});

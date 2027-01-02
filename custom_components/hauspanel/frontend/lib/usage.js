@@ -224,9 +224,11 @@ function applianceDevs(hass, only, hidden) {
   const stateRe = APPLIANCE_SLOTS[0][2];
   // A 3D printer has a state, progress and time left too, but it has its own tile and popup (printer.js).
   const printers = printerDevices(hass);
+  // So has a robot (emptying the dust bin, cleaning progress), which has its own popup too (#224).
+  const robots = new Set(Object.values(hass.entities).filter((e) => e.device_id && /^(vacuum|lawn_mower)\./.test(e.entity_id) && !e.disabled_by).map((e) => e.device_id));
   const out = new Map();
   for (const e of Object.values(hass.entities)) {
-    if (!e.device_id || !e.entity_id.startsWith("sensor.") || e.disabled_by) continue;
+    if (!e.device_id || !e.entity_id.startsWith("sensor.") || e.disabled_by || robots.has(e.device_id)) continue;
     // A machine whose state sensor is hidden, in Home Assistant or under Settings → Hiding, stays out (A209).
     if (e.hidden || e.hidden_by || hidden?.(e.entity_id)) continue;
     if (!(stateRe.test(e.entity_id) || APPLIANCE_SLOTS[0][3].includes(e.translation_key) || mieleStatus(hass, e))) continue;
@@ -244,6 +246,54 @@ export function appliancesIn(hass, area, idx) {
   return applianceList(hass, area, applianceDevs(hass, area).get(area), idx);
 }
 
+const devText = (hass, dev) => { const d = hass.devices?.[dev]; return `${d?.name_by_user || ""} ${d?.name || ""} ${d?.model || ""}`; };
+
+/**
+ * A home battery (#228, by @ysfce): its name says so, or it measures how full it is. Its status sensor and the time
+ * left until it is full or empty look like a washer's. A machine called washer, dryer or dishwasher stays one,
+ * also when a battery sensor sits on the same device.
+ */
+function homeBattery(hass, dev, idx) {
+  const text = devText(hass, dev);
+  if (/batter(y|ie)|akku|(strom|energie|solar|pv)[\s_-]?speicher|powerwall/i.test(text)) return true;
+  if (LAUNDRY.test(text)) return false;
+  const ents = idx ? devEntities(hass, dev, idx) : Object.values(hass.entities || {}).filter((e) => e.device_id === dev);
+  return ents.some((e) => e.entity_id.startsWith("sensor.") && !e.disabled_by && hass.states[e.entity_id]?.attributes?.device_class === "battery");
+}
+
+const LAUNDRY = /wash|wasch|dry|trock|dish|sp(ü|u|ue)l|geschirr/i;
+const KITCHEN_PLATFORMS = new Set(["home_connect", "home_connect_alt", "homeconnect", "homeconnect_ws"]);
+const KITCHEN = [["steam", /dampfgarer|steam.?cooker|steamer/i], ["coffee", /coffee|kaffee|koffie|caf[eé]|caff[eè]|kaffe|kahve|kawy|кофе|espresso/i],
+  ["oven", /oven|ofen|\bherd\b|\bfour\b|\bhorno\b|\bforno\b|piekarnik|\bugn\b|fırın|духов|rúra/i]];
+const NOT_KITCHEN = /cooktop|kochfeld|\bhob\b|hood|haube|pellet|kamin|kachel|heiz|fridge|k(ü|u|ue)hl|freezer/i;
+
+/**
+ * Oven, steamer or coffee machine (#244): "oven", "steam", "coffee" or null. The name or model says so, or what only
+ * such a machine from Home Connect reports: the temperature inside, or how many coffees it made.
+ */
+export function kitchenKind(hass, dev, idx) {
+  const ents = idx ? devEntities(hass, dev, idx) : Object.values(hass.entities || {}).filter((e) => e.device_id === dev);
+  if (ents.some((e) => e.translation_key === "oven_current_cavity_temperature")) return "oven";
+  if (ents.some((e) => ["coffee_counter", "bean_container_empty"].includes(e.translation_key))) return "coffee";
+  const text = devText(hass, dev);
+  return NOT_KITCHEN.test(text) || LAUNDRY.test(text) ? null : KITCHEN.find(([, re]) => re.test(text))?.[0] || null;
+}
+
+/** The ovens, steamers and coffee machines among a room's candidates: [{ dev, kind, state, … }]. */
+function kitchenList(hass, area, devs, idx) {
+  const out = [];
+  for (const dev of devs || []) {
+    const kind = kitchenKind(hass, dev, idx);
+    if (!kind) continue;
+    const a = { dev, kind, ...applianceSlots(hass, [dev], (e) => areaOf(hass, e.entity_id) === area, idx) };
+    // A smart plug called "Coffee machine" may have a status sensor too: only a known integration or a program counts.
+    if (a.state && (KITCHEN_PLATFORMS.has(hass.entities[a.state].platform) || a.program || a.progress || a.remaining || a.end)) out.push(a);
+  }
+  return out;
+}
+/** The same for one room, without a cache (tests). */
+export const kitchenIn = (hass, area, idx) => kitchenList(hass, area, applianceDevs(hass, area).get(area), idx);
+
 /** The machines of one room, from its candidate devices (see applianceDevs). */
 function applianceList(hass, area, devs, idx) {
   if (!devs?.size) return [];
@@ -255,6 +305,8 @@ function applianceList(hass, area, devs, idx) {
     const d = hass.devices?.[a.dev];
     // Pumps and filters (a pool) report a state too, but nobody waits for them like for a washer.
     if (/pump|pumpe|filter|pool/i.test(`${a.state} ${d?.name || ""} ${d?.model || ""}`)) return false;
+    // So does a solar battery (#228), and an oven or coffee machine is a kind of its own (#244).
+    if (homeBattery(hass, a.dev, idx) || kitchenKind(hass, a.dev, idx)) return false;
     return a.state && (a.progress || a.remaining || a.end) && !NOT_LAUNDRY.test(`${d?.name_by_user || ""} ${d?.name || ""} ${d?.model || ""} ${a.state}`);
   });
   // The same machine seen twice in a room (Home Connect and WashData): keep the one that tells more.
@@ -324,8 +376,8 @@ export function applianceFor(hass, entityId, powerId) {
   return null;
 }
 
-// WashData: starting, running, paused, ending; Home Connect: run, pause, delayedstart; Miele: in_use, rinse_hold, waiting_to_start (see applianceState).
-const RUNNING = new Set(["running", "run", "starting", "ending", "läuft", "on", "active", "washing", "drying", "spinning", "rinsing", "in_use"]);
+// WashData: starting, running, paused, ending; Home Connect: run, pause, delayedstart; Miele: in_use, autocleaning, rinse_hold, waiting_to_start (see applianceState).
+const RUNNING = new Set(["running", "run", "starting", "ending", "läuft", "on", "active", "washing", "drying", "spinning", "rinsing", "in_use", "autocleaning"]);
 const PAUSED = new Set(["paused", "pause", "interrupted", "program_interrupted", "rinse_hold"]);
 const LATER = new Set(["delay_wait", "delayedstart", "delayed_start", "waiting_to_start", "programmed"]);
 
@@ -594,6 +646,9 @@ export const applianceHide = (ctx) => hideMatcher(ctx.hass, ctx.settings?.s?.hid
 /** The machines of one room, every room from the one candidate list of the house (see applianceDevs). */
 export const roomAppliances = (ctx, area) => memo(ctx, `app:${area}`, () =>
   applianceList(ctx.hass, area, memo(ctx, "appDevs", () => applianceDevs(ctx.hass)).get(area), devIdx(ctx)));
+/** The ovens, steamers and coffee machines of one room (#244). */
+export const roomKitchen = (ctx, area) => memo(ctx, `kit:${area}`, () =>
+  kitchenList(ctx.hass, area, memo(ctx, "appDevs", () => applianceDevs(ctx.hass)).get(area), devIdx(ctx)));
 /** A socket's power and energy sensors (see meterSensors). */
 export const meterOf = (ctx, entityId) => memo(ctx, `meter:${entityId}`, () => meterSensors(ctx.hass, entityId, devIdx(ctx)));
 /** What the machines' tiles fold in (see linkedPlugEntities). */

@@ -384,3 +384,37 @@ test("wasteLinks belongs to the house", async () => {
   const { HOUSE_KEYS } = await import(LIB + "store.js");
   assert.ok(HOUSE_KEYS.includes("wasteLinks"));
 });
+test("A313: a sensor over all bins adds no name of its own next to the calendar's pickup (#227)", async () => {
+  const make = (cal, name) => fakeHass({ states: { ...(cal ? { "calendar.abfall": "off" } : {}), "sensor.abfall_x": { state: "1", attributes: { friendly_name: name, daysTo: 1 } } } });
+  const events = async () => [{ summary: "Gelber Sack", start: { date: day(10) } }];
+  const names = async (hass) => (await loadPickups(hass, events, { now: NOW })).map((p) => p.what);
+  assert.deepEqual(await names(make(true, "Abfallarten")), ["Gelber Sack"]);
+  assert.deepEqual(await names(make(false, "Abfallarten")), ["Abfallarten"]);
+  assert.deepEqual(await names(make(true, "Sperrmüll")), ["Gelber Sack", "Sperrmüll"]);
+});
+
+test("A329: the own name of a kind of waste shows instead of the uniform one of Waste Collection Schedule 3.0 (#242)", async () => {
+  const wcs = { platform: "waste_collection_schedule" };
+  const events = async () => [{ summary: "Wertstoffe", start: { date: day(10) } }, { summary: "Wertstoffe", start: { date: day(19) } }, { summary: "Restmüll", start: { date: day(10) } }];
+  const load = (name, attributes, { cal = true, text } = {}) => loadPickups(fakeHass({
+    entities: { "calendar.wcs": wcs, "sensor.x": { ...wcs, device_id: "d" }, ...(text ? { "text.x_name": { ...wcs, device_id: "d", translation_key: "name" } } : {}) },
+    devices: { d: { id: "d", name: "Gerät" } },
+    states: { ...(cal ? { "calendar.wcs": "off" } : {}), "sensor.x": { state: "1", attributes: { friendly_name: name, daysTo: 1, ...attributes } }, ...(text ? { "text.x_name": text } : {}) },
+  }), events, { now: NOW });
+  const short = (list) => list.map((p) => [p.key, p.what, p.kind]);
+  const both = [[day(10), "Leichtverpackungen", "yellow"], [day(10), "Restmüll", "rest"], [day(19), "Leichtverpackungen", "yellow"]];
+  assert.deepEqual(short(await load("Leichtverpackungen", { types: ["Wertstoffe"] })), both);
+  assert.deepEqual(short(await load("Leichtverpackungen", { next_types: ["Wertstoffe"] })), both);
+  assert.deepEqual(short(await load("Leichtverpackungen", { types: ["Wertstoffe"] }, { cal: false })), [[day(10), "Leichtverpackungen", "yellow"]]);
+  // The text field Name of the kind's own device comes first; an empty one says nothing.
+  assert.deepEqual(short(await load("Wertstoffe", { types: ["Wertstoffe"] }, { text: "Leichtverpackungen" })), both);
+  assert.equal((await load("Wertstoffe", { types: ["Wertstoffe"] }, { text: "unknown" }))[0].what, "Restmüll");
+  // A name that tells no bin keeps the colour of its kind.
+  assert.deepEqual(short(await load("Oskar", { types: ["Wertstoffe"] }))[0], [day(10), "Oskar", "yellow"]);
+  // Several kinds, a filler name or a name for any pickup name nothing.
+  const plain = [[day(10), "Restmüll", "rest"], [day(10), "Wertstoffe", "yellow"], [day(19), "Wertstoffe", "yellow"]];
+  assert.deepEqual(short(await load("Tonnen", { types: ["Wertstoffe", "Restmüll"] })), plain);
+  assert.deepEqual(short(await load("Abfall", { types: ["Wertstoffe"] })), plain);
+  assert.deepEqual(short(await load("Abfallarten", { next_types: ["Wertstoffe"] })), plain);
+  assert.deepEqual(short(await load("Abfuhrplan", { next_types: ["Wertstoffe"], upcoming: [{ type: "Wertstoffe" }, { type: "Restmüll" }] })), plain);
+});

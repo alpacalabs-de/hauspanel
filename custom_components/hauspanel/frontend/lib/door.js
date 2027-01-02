@@ -3,7 +3,7 @@
 import { h, icon, domainOf, formatDate } from "./util.js";
 import { openSheet } from "./dialogs.js";
 import { liveVideo, snapshotUrl } from "./camera.js";
-import { doorbells, bellCamera, bellOpener } from "./doorbell.js";
+import { doorbells, bellCamera, bellOpener, pressOpener } from "./doorbell.js";
 import { t } from "./i18n.js";
 import { btn, twoTap, ago, clock } from "./popkit.js";
 import { openVisitors } from "./visitors.js";
@@ -53,12 +53,7 @@ export function openDoor(ctx, bell) {
   const foot = h("div", { class: "hp-sheet-actions hp-app-foot hp-pr-foot" });
   if (opener) {
     const isLock = domainOf(opener) === "lock";
-    const b = twoTap(btn(isLock ? "mdi:lock-open-variant-outline" : domainOf(opener) === "cover" ? "mdi:gate-open" : "mdi:door-open", t("doorbell_buzzer"), "primary"), () => {
-      const d = domainOf(opener);
-      if (d === "cover") ctx.hass.callService("cover", "open_cover", { entity_id: opener });
-      else if (d === "lock") ctx.hass.callService("lock", "unlock", { entity_id: opener });
-      else ctx.hass.callService("button", "press", { entity_id: opener });
-    }, t("doorbell_open_confirm"));
+    const b = twoTap(btn(isLock ? "mdi:lock-open-variant-outline" : domainOf(opener) === "cover" ? "mdi:gate-open" : "mdi:door-open", t("doorbell_buzzer"), "primary"), () => pressOpener(ctx.hass, opener), t("doorbell_open_confirm"));
     foot.append(b);
   }
   const visBtn = btn("mdi:account-search-outline", t("vis_title"));

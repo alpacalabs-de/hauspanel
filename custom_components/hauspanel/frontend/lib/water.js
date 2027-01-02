@@ -9,13 +9,20 @@ import { stat } from "./popkit.js";
 const LITRES = { "m³": 1000, m3: 1000, L: 1, l: 1, gal: 3.78541, "ft³": 28.3168, ft3: 28.3168, CCF: 2831.68, MCF: 28316.8 };
 export const toLitres = (v, unit) => v * (LITRES[unit] ?? 1);
 
-/** Water meters from the energy settings: [{ from, unit, priceEntity, priceNumber }]. */
-export function waterSources(hass, prefs) {
+/**
+ * The unit a meter's statistic comes in: its sensor's, else, for a statistic that is no sensor (#241), what the
+ * recorder says (`units`, from recorder/get_statistics_metadata). Null when neither knows.
+ */
+export const statUnit = (hass, id, units) => hass.states[id]?.attributes.unit_of_measurement || units?.[id] || null;
+
+/** Water meters from the energy settings: [{ from, unit, priceEntity, priceNumber, statCost }]. */
+export function waterSources(hass, prefs, units = null) {
   return (prefs?.energy_sources || []).filter((x) => x.type === "water" && x.stat_energy_from).map((s) => ({
     from: s.stat_energy_from,
-    unit: hass.states[s.stat_energy_from]?.attributes.unit_of_measurement || "m³",
+    unit: statUnit(hass, s.stat_energy_from, units) || "m³",
     priceEntity: s.entity_energy_price || null,
     priceNumber: s.number_energy_price ?? null,
+    statCost: s.stat_cost || null,
   }));
 }
 

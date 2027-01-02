@@ -38,6 +38,33 @@ export function sensorWhat(hass, id) {
   return rest && !ONLY_FILLER.test(rest) ? rest.charAt(0).toUpperCase() + rest.slice(1) : name;
 }
 
+// Names that stand for any pickup, not for one kind of bin.
+const ANY_BIN = /^(abfall|m(ü|ue)ll)?(arten|termine?|abholung(en)?|abfuhr|leerung(en)?)$|^(waste )?(types?|collections?|pickups?|days?( to)?|dates?|tage|termine?)$/i;
+const plain = (s) => String(s ?? "").trim().toLowerCase();
+
+/**
+ * The name someone gave one kind of waste (#242): { type, name }, or null. Waste Collection Schedule 3.0 calls the
+ * kinds the same for every town ("Wertstoffe"); what the sensor's device has in its text field "Name" (device
+ * controls on), or what the sensor is called in Home Assistant, is what people know. Only for a sensor about exactly
+ * one kind, and only when the name says something else than that kind.
+ */
+export function wasteAlias(hass, id) {
+  const a = hass.states[id]?.attributes || {};
+  if (hass.entities?.[id]?.platform !== "waste_collection_schedule") return null;
+  const all = [...(Array.isArray(a.types) ? a.types : []), ...(Array.isArray(a.next_types) ? a.next_types : []),
+    ...(Array.isArray(a.upcoming) ? a.upcoming.map((c) => c?.type) : [])].filter((x) => typeof x === "string" && x.trim());
+  if (new Set(all.map(plain)).size !== 1) return null;
+  const dev = hass.entities?.[id]?.device_id;
+  const field = dev && Object.values(hass.entities).find((e) => e.device_id === dev && e.entity_id.startsWith("text.")
+    && e.platform === "waste_collection_schedule" && e.translation_key === "name");
+  const own = field ? String(hass.states[field.entity_id]?.state || "").trim() : "";
+  const name = own && !["unknown", "unavailable"].includes(own) ? own : sensorWhat(hass, id);
+  const type = all[0].trim();
+  // "Wertstoffe in Townname" is still the kind's own name.
+  if (!name || ANY_BIN.test(name) || ONLY_FILLER.test(name) || plain(name).includes(plain(type))) return null;
+  return { type, name };
+}
+
 /** A sensor's kinds for its next pickup: `types` (only for the format "generic") narrowed down by `upcoming`. */
 function sensorTypes(hass, id, nextDay) {
   const a = hass.states[id].attributes;
@@ -85,13 +112,23 @@ export async function loadPickups(hass, fetchEvents, { days = 14, now = new Date
   const end = addDays(start, days);
   const out = [];
   const seen = new Set();
+  // The names given to single kinds of waste, for the sensors and for the calendars' entries of the same kind.
+  const alias = new Map();
+  for (const id of sensors) {
+    const x = wasteAlias(hass, id);
+    if (x && !alias.has(plain(x.type))) alias.set(plain(x.type), x.name);
+  }
   const add = (day, what, src) => {
     if (!day || day < start || day >= end) return;
     const key = dayKey(day);
-    const label = String(what || "").trim() || t("waste");
+    const said = String(what || "").trim() || t("waste");
+    const own = alias.get(plain(said));
+    const label = own || said;
     if (seen.has(`${key}|${label.toLowerCase()}`)) return;
     seen.add(`${key}|${label.toLowerCase()}`);
-    out.push({ day, key, what: label, src, ...wasteKind(label) });
+    // The colour goes by the own name when it tells the bin, else by the kind behind it.
+    const look = wasteKind(label);
+    out.push({ day, key, what: label, src, ...(own && look.kind === "other" ? wasteKind(said) : look), ...(own ? { named: true } : {}) });
   };
   for (const cal of calendars) {
     try {
@@ -104,7 +141,8 @@ export async function loadPickups(hass, fetchEvents, { days = 14, now = new Date
     const n = Number(a.daysTo);
     if (!Number.isFinite(n)) continue;
     const day = addDays(start, n);
-    for (const what of sensorTypes(hass, id, day)) add(day, what, "sensor");
+    const one = wasteAlias(hass, id);
+    for (const what of one ? [one.type] : sensorTypes(hass, id, day)) add(day, what, "sensor");
   }
   return samePickups(out);
 }
@@ -114,12 +152,13 @@ export async function loadPickups(hass, fetchEvents, { days = 14, now = new Date
  * for the same town ("Biotonne" and "Biotonne in Townname"), or from a sensor and the calendar ("Collection
  * Schedule Biomüll" and "Biomüll"). On one day, an entry that contains another one as whole words is that one;
  * and a sensor's entry goes when the calendar has the same kind of bin that day ("Gelber Sack" for "Gelbe
- * Tonne"): the calendar's name wins. Sorted by day, then name.
+ * Tonne"): the calendar's name wins. A sensor that counts the days to any pickup ("Waste types") says nothing new
+ * on a day the calendar already has one (#227). Sorted by day, then name.
  */
 export function samePickups(out) {
   const words = (p) => ` ${p.what.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(" ")} `;
   const kept = out.filter((p) => !out.some((o) => o !== p && o.key === p.key && words(o).length < words(p).length && words(p).includes(words(o))))
-    .filter((p, _, all) => !(p.src === "sensor" && p.kind !== "other" && all.some((o) => o.src === "cal" && o.key === p.key && o.kind === p.kind)));
+    .filter((p, _, all) => !(p.src === "sensor" && all.some((o) => o.src === "cal" && o.key === p.key && (o.kind === p.kind || (p.kind === "other" && !p.named)))));
   return kept.sort((x, y) => x.day - y.day || x.what.localeCompare(y.what));
 }
 

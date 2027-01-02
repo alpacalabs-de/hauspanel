@@ -77,3 +77,12 @@ test("A145: a tilted window counts as open while the heating runs, and counts on
   // Shut: nothing to say, even though one contact is still on (the contacts alone used to decide).
   assert.deepEqual(windowHeatRooms(mk("closed")), []);
 });
+test("A311: an open laptop in a heated room raises no notice (#223)", () => {
+  const make = (platform) => fakeHass({
+    areas: { office: { area_id: "office", name: "Office" } },
+    entities: { "binary_sensor.lid": { area_id: "office", platform }, "climate.office": { area_id: "office" } },
+    states: { "binary_sensor.lid": { state: "on", attributes: { device_class: "opening" } }, "climate.office": { state: "heat", attributes: { hvac_action: "heating" } } },
+  });
+  assert.equal(windowHeatRooms(make("mobile_app")).length, 0);
+  assert.equal(windowHeatRooms(make("zha")).length, 1);
+});

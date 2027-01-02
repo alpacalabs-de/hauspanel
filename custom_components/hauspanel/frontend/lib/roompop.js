@@ -1,13 +1,14 @@
 // Room popup: a glowing card with the temperature ring on top, big control tiles (light, shades, music, switches),
 // the room's own devices, scenes, and closed sections with every lamp, shade, switch and player.
-import { h, icon, domainOf, slider, toggleSwitch, lightColor, entityName, fmtState } from "./util.js";
-import { isOn, roomPresence, dedupeGroups, countedLights, trackedOf, camerasOf, presenceSkip, presenceSources, tooHot, hideMatcher } from "./model.js";
+import { h, icon, domainOf, slider, toggleSwitch, lampGlow, entityName, fmtState } from "./util.js";
+import { isOn, roomPresence, roomVibration, dedupeGroups, countedLights, trackedOf, camerasOf, presenceSkip, presenceSources, tooHot, hideMatcher } from "./model.js";
 import { roomDoors, doorsOpen } from "./doors.js";
 import { PRESENCE_LOOK } from "./layouts.js";
 import { liveVideo } from "./camera.js";
 import { extraCameras } from "./securityview.js";
 import { entityIcon, tapAction, isShade, canAskBeforeSwitch, confirmFirst } from "./domains.js";
 import { openSheet } from "./dialogs.js";
+import { guarded, showChangeButtons } from "./editlock.js";
 import { sortable } from "./drag.js";
 import { openThermostat } from "./climate.js";
 import { t } from "./i18n.js";
@@ -15,6 +16,7 @@ import { airLimits } from "./notices.js";
 import { num, fmt, svgEl, since } from "./popkit.js";
 import { openGate, isGate } from "./gate.js";
 import { WIFI_KEY, wifiCard, wifiInfo } from "./wifi.js";
+import { isHaCard, haCardOf, haCardName, haCardTile } from "./hacard.js";
 import { deviceKeyTile, deviceKeyInfo, roomItems, machineParts } from "./layouts.js";
 import { createTile, editToggle, editChip, canTapSwitch } from "./tile.js";
 import { withTimer, withSince, groupTimerText } from "./timers.js";
@@ -58,6 +60,12 @@ export function climateTiles(hass, climates, pick) {
   return { ring, tiles: rest.map((id) => ({ id, heat: heatOnly(hass, id), named: rest.length > 1 || heatOnly(hass, id) })) };
 }
 
+const isSpecial = (k) => /^(app|prn|car|pol|bel|hpu|net|bby|wbx):|^card:(wifi$|ha:)/.test(k);
+/** A robot vacuum or mower. */
+const isRobot = (id) => ["vacuum", "lawn_mower"].includes(domainOf(id));
+/** What stands in the grid of devices at the top, in the room's order: machines, power sensors shown as a device and robots (#235). */
+export const devGridKeys = (arranged, powerDevs = new Set()) => arranged.filter((k) => isSpecial(k) || powerDevs.has(k) || isRobot(k));
+
 export function openRoomPopup(ctx, areaId) {
   const hass = ctx.hass;
   const area = ctx.model.areaById.get(areaId);
@@ -67,7 +75,7 @@ export function openRoomPopup(ctx, areaId) {
   // A part added to the room by hand (one outlet of a machine's power strip) stays.
   const parts = machineParts(ctx);
   const added = new Set(ctx.settings.cont(`room:${areaId}`).added || []);
-  const arranged = ctx.settings.arrange(`room:${areaId}`, roomItems(ctx, area), (k) => !!hass.states[k] || /^(app|prn|car|pol|bel|hpu|net|bby|wbx):|^card:wifi$/.test(k)).items.filter((k) => !parts.has(k) || added.has(k));
+  const arranged = ctx.settings.arrange(`room:${areaId}`, roomItems(ctx, area), (k) => !!hass.states[k] || /^(app|prn|car|pol|bel|hpu|net|bby|wbx):|^card:(wifi$|ha:)/.test(k)).items.filter((k) => !parts.has(k) || added.has(k));
   const tiles = arranged.filter((id) => hass.states[id]);
   // The light, shade and switch groups of the popup take every device once: a group helper added by hand
   // stands for one device, but not while its own members are in the room. A group next to its members is
@@ -108,7 +116,10 @@ export function openRoomPopup(ctx, areaId) {
   };
   const live = [];
   const stopCams = () => { for (const c of live.splice(0)) c.stop(); };
-  const sheet = openSheet(ctx, { title: area.name, subtitle: area.floor?.name || "", cls: "appliance roompop", onClose: stopCams, duo: { page: true, cols: true, hero: ".hp-rp-hero2:not(.noring) > .hp-rp-dial" } });
+  // Customise: show, hide and add the room's devices right here (the room page may be switched off). A small pencil in
+  // the head (#243), and like Edit only for those who may change things.
+  const editB = showChangeButtons(ctx) ? h("button", { class: "hp-round ghost", "aria-label": t("rp_customise"), title: t("rp_customise") }, icon("mdi:pencil-outline")) : null;
+  const sheet = openSheet(ctx, { title: area.name, subtitle: area.floor?.name || "", cls: "appliance roompop", ...(editB ? { actions: editB } : {}), onClose: stopCams, duo: { page: true, cols: true, hero: ".hp-rp-hero2:not(.noring) > .hp-rp-dial" } });
   const updaters = [];
 
   // ---- the cameras of this room (A208): small, live, and only the ones you kept
@@ -268,14 +279,13 @@ export function openRoomPopup(ctx, areaId) {
   // One loop over the stored order, not two. In two loops the machines came first and the power
   // devices after them, whatever order they had been dragged into, so swapping the oven and the
   // fridge left the dishwasher standing where it was (#44).
-  const isSpecial = (k) => /^(app|prn|car|pol|bel|hpu|net|bby|wbx):|^card:wifi$/.test(k);
   const powerDevs = new Set(tiles.filter((id) => powerDeviceOf(ctx, id)));
   const devGrid = h("div", { class: "hp-rp-devgrid" });
-  for (const key of arranged) {
+  for (const key of devGridKeys(arranged, powerDevs)) {
     const special = isSpecial(key);
-    if (!special && !powerDevs.has(key)) continue;
     if (key === WIFI_KEY && !wifiInfo(ctx.hass, ctx.settings.s.guestWifi)) continue;
-    const el = key === WIFI_KEY ? wifiCard(ctx)
+    if (isHaCard(key) && !haCardOf(ctx.settings.s, key)) continue;
+    const el = key === WIFI_KEY ? wifiCard(ctx) : isHaCard(key) ? haCardTile(ctx, key)
       : special ? deviceKeyTile(ctx, key, { container: `room:${areaId}`, variant: "tile" })
       : createTile(ctx, key, { size: 1, areaName: area.name, variant: "tile", container: `room:${areaId}` });
     devGrid.append(el);
@@ -340,7 +350,7 @@ export function openRoomPopup(ctx, areaId) {
         const on = isOn(st);
         row.classList.toggle("on", on);
         sw.classList.toggle("on", on);
-        const col = on ? lightColor(st) : null;
+        const col = lampGlow(st);
         icBox.style.background = col || "";
         icBox.style.boxShadow = col ? `0 0 14px ${col}` : "";
         ic.icon = on ? "mdi:lightbulb-on" : "mdi:lightbulb-outline";
@@ -449,7 +459,7 @@ export function openRoomPopup(ctx, areaId) {
   }
 
   // ---- everything else the room page shows (vacuum, valves, locks, sensors …) as its normal tiles
-  const known = new Set([...lights, ...lightGroups, ...shades, ...covers, ...switches, ...locks, ...players, ...powerDevs, ...boilers, ...(climate ? [climate] : [])]);
+  const known = new Set([...lights, ...lightGroups, ...shades, ...covers, ...switches, ...locks, ...players, ...powerDevs, ...tiles.filter(isRobot), ...boilers, ...(climate ? [climate] : [])]);
   // The room's own temperature is already the big number on top.
   const rest = tiles.filter((id) => !known.has(id) && domainOf(id) !== "climate" && id !== area.temperature);
   if (rest.length) {
@@ -511,7 +521,7 @@ export function openRoomPopup(ctx, areaId) {
       const on = lights.filter((id) => isOn(hs.states[id]));
       const avg = on.length ? Math.round(on.reduce((a, id) => a + pctOf(hs.states[id]), 0) / on.length) : 0;
       c.el.classList.toggle("on", on.length > 0);
-      c.el.style.setProperty("--lc", on.length ? lightColor(hs.states[on[0]]) || "#ffc46e" : "transparent");
+      c.el.style.setProperty("--lc", lampGlow(hs.states[on[0]]) || "transparent");
       c.el.style.setProperty("--lv", String(avg / 100));
       const timer = on.length ? groupTimerText(ctx, on) : "";
       c.val.textContent = on.length ? `${on.length}/${lights.length} · ${timer || `${avg} %`}` : t("off");
@@ -648,11 +658,9 @@ export function openRoomPopup(ctx, areaId) {
     sec.setOpen(open || (!tile && OPEN.get(sec.key) === true));
   }
 
-  // Customise: show, hide and add the room's devices right here (the room page may be switched off).
-  const goRoom = h("button", { class: "hp-btn ghost" }, icon("mdi:pencil-outline"), h("span", {}, t("rp_customise")));
   const cats = sections.map((x) => ({ cat: x.cat, label: x.key.slice(areaId.length + 1) }));
-  goRoom.addEventListener("click", () => openRoomEdit(ctx, areaId, cats, () => { sheet.close(); setTimeout(() => openRoomPopup(ctx, areaId), 250); }));
-  sheet.body.append(hero, camRow, body, h("div", { class: "hp-sheet-actions hp-app-foot" }, goRoom));
+  editB?.addEventListener("click", () => guarded(ctx, () => openRoomEdit(ctx, areaId, cats, () => { sheet.close(); setTimeout(() => openRoomPopup(ctx, areaId), 250); })));
+  sheet.body.append(hero, camRow, body);
 
   // "Motion now" or "empty for 2 h" (since the last sensor went quiet).
   const motionFact = (hs) => {
@@ -661,6 +669,11 @@ export function openRoomPopup(ctx, areaId) {
     const [ic, word] = PRESENCE_LOOK[p.kind] || PRESENCE_LOOK.person;
     return h("div", { class: `hp-rp-fact ${p.on ? "live" : ""}` }, icon(p.on ? ic : "mdi:account-off-outline"),
       h("div", {}, h("b", {}, p.on ? t(word) : t("rp_motion_empty", { t: since(p.since) })), h("small", {}, t("rp_motion"))));
+  };
+  // Only while one of the room's vibration sensors is triggered (#220).
+  const vibrationFact = (hs) => {
+    const v = showPresence ? roomVibration(hs, area, presenceSkip(ctx, area.id)) : null;
+    return v?.on ? h("div", { class: "hp-rp-fact warn" }, icon("mdi:vibrate"), h("div", {}, h("b", {}, t("vibration")), h("small", {}, t("pe_since", { time: since(v.since) })))) : null;
   };
   const update = (hs) => {
     const tv = num(hs, area.temperature) ?? (climate ? hs.states[climate]?.attributes.current_temperature : null);
@@ -684,7 +697,7 @@ export function openRoomPopup(ctx, areaId) {
       if (psub.textContent !== p.sub) psub.textContent = p.sub;
     }
     const lit = lights.filter((id) => isOn(hs.states[id]));
-    hero.style.setProperty("--glow", lit.length ? lightColor(hs.states[lit[0]]) || "#ffc46e" : "rgba(120,140,220,.5)");
+    hero.style.setProperty("--glow", lampGlow(hs.states[lit[0]]) || "rgba(120,140,220,.5)");
     const doorFact = (st) => {
       const open = doorsOpen(st, doors);
       const txt = open ? t("th_n_open", { n: open }) : t(doors.length === 1 ? "rp_door_closed" : "rp_doors_closed");
@@ -702,7 +715,7 @@ export function openRoomPopup(ctx, areaId) {
       icon(windowIcon(!openWin ? "closed" : tiltWin === openWin ? "tilted" : "open")),
       h("div", {}, h("b", {}, winTxt), h("small", {}, t("th_windows"))))] : []),
       ...(doors.length ? [doorFact(hs)] : []),
-      ...(motionFact(hs) ? [motionFact(hs)] : []));
+      ...(motionFact(hs) ? [motionFact(hs)] : []), ...(vibrationFact(hs) ? [vibrationFact(hs)] : []));
     // A room without temperature, humidity or heating (a utility room) skips the top card.
     hero.hidden = tv == null && hv == null && !climate && !pills.childElementCount && !powerBox;
     updaters.forEach((u) => u(hs));
@@ -728,7 +741,7 @@ function openRoomEdit(ctx, areaId, cats, onDone) {
   const hass = ctx.hass;
   const area = ctx.model.areaById.get(areaId);
   const C = `room:${areaId}`;
-  const SPECIAL = /^(app|prn|car|pol|bel|hpu|net|bby|wbx):|^card:wifi$/;
+  const SPECIAL = /^(app|prn|car|pol|bel|hpu|net|bby|wbx):|^card:(wifi$|ha:)/;
   let changed = false;
   const sheet = openSheet(ctx, { title: t("rp_customise"), subtitle: area.name, cls: "qsheet ov-room-edit", onClose: () => { if (changed) onDone(); } });
   const list = h("div", { class: "hp-qlist" });
@@ -784,9 +797,12 @@ function openRoomEdit(ctx, areaId, cats, onDone) {
   const presBox = h("div", { class: "hp-qlist" });
   const presIds = presenceSources(ctx.hass, area);
   const presRows = byDevice(presIds, "mdi:account-eye-outline");
-  if (presRows.length > 1) eyeList(presBox, `room:${areaId}:pres`, presRows);
+  // A vibration sensor can be switched off on its own; a single presence sensor has nothing to choose from.
+  const presPick = presRows.length > 1 || presIds.some((id) => ctx.hass.states[id]?.attributes.device_class === "vibration");
+  if (presPick) eyeList(presBox, `room:${areaId}:pres`, presRows);
 
   const label = (key) => {
+    if (isHaCard(key)) return { ic: "mdi:home-assistant", name: haCardName(haCardOf(ctx.settings.s, key)) || t("hacard"), sub: t("hacard") };
     if (key === WIFI_KEY) return { ic: "mdi:wifi", name: t("wifi_guest"), sub: ctx.settings.s.guestWifi?.ssid || "" };
     if (SPECIAL.test(key)) {
       const i = deviceKeyInfo(ctx, key);
@@ -919,7 +935,7 @@ function openRoomEdit(ctx, areaId, cats, onDone) {
     h("div", { class: "hp-label hp-ov-label" }, t("rp_power")), h("p", { class: "hp-muted small" }, t("rp_power_hint")), powerBox,
     ...(climates.length > 1 ? [h("div", { class: "hp-label hp-ov-label" }, t("room_climate")), h("p", { class: "hp-muted small" }, t("room_climate_hint")), climBox] : []),
     ...(camIds.length ? [h("div", { class: "hp-label hp-ov-label" }, t("cameras")), h("p", { class: "hp-muted small" }, t("rp_cams_hint")), camBox] : []),
-    ...(presRows.length > 1 ? [h("div", { class: "hp-label hp-ov-label" }, t("rp_motion")), h("p", { class: "hp-muted small" }, t("rp_pres_hint")), presBox] : []),
+    ...(presPick ? [h("div", { class: "hp-label hp-ov-label" }, t("rp_motion")), h("p", { class: "hp-muted small" }, t("rp_pres_hint")), presBox] : []),
     list, h("div", { class: "hp-sheet-actions hp-app-foot" }, add, done));
   draw();
   // Devices added through the add dialog show up here as soon as the settings change.

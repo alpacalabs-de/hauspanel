@@ -72,3 +72,31 @@ test("A266: what a calendar allows and the fields for creating, changing and del
   assert.deepEqual(deleteEventMsg("calendar.family", { uid: "abc" }), { type: "calendar/event/delete", entity_id: "calendar.family", uid: "abc" });
   assert.equal(deleteEventMsg("calendar.family", ev).recurrence_id, "20261224", "only this one of a series");
 });
+test("A305: the week view can start today (#219)", async () => {
+  const { weekRange, dayKey } = await import(LIB + "agenda.js");
+  const wed = new Date(2027, 0, 6, 15, 0);
+  const keys = (r) => [dayKey(r.start), dayKey(r.end), r.days.length];
+  assert.deepEqual(keys(weekRange(wed, 1)), ["2027-01-04", "2027-01-11", 7]);
+  assert.deepEqual(keys(weekRange(wed, 1, true)), ["2027-01-06", "2027-01-13", 7]);
+  assert.deepEqual(keys(weekRange(wed, 0)), ["2027-01-03", "2027-01-10", 7]);
+  assert.deepEqual(keys(weekRange(wed, 0, true)), ["2027-01-06", "2027-01-13", 7]);
+});
+
+test("A306: today's birthdays out of a calendar, with the age when one year of birth is there (#193)", async () => {
+  const { birthdaysToday } = await import(LIB + "agenda.js");
+  const { birthdayText } = await import(LIB + "notices.js");
+  const today = new Date(2027, 0, 6, 9, 30);
+  const ev = (summary, description, o = {}) => ({ summary, description, allDay: true, start: new Date(2027, 0, 6), end: new Date(2027, 0, 7), ...o });
+  assert.deepEqual(birthdaysToday([ev("Mia", "born 1987")], today), [{ name: "Mia", age: 40 }]);
+  assert.deepEqual(birthdaysToday([ev("Tom (2015)")], today), [{ name: "Tom (2015)", age: 12 }]);
+  assert.equal(birthdaysToday([ev("Mia")], today)[0].age, null);
+  assert.equal(birthdaysToday([ev("Mia", "2031")], today)[0].age, null, "a year to come");
+  assert.equal(birthdaysToday([ev("Mia", "1987 or 1988")], today)[0].age, null, "two years");
+  // A trip over several days, a date with a time and somebody else's day are no birthday today.
+  assert.deepEqual(birthdaysToday([ev("Trip", "", { end: new Date(2027, 0, 9) }), ev("Dinner", "", { allDay: false }), ev("Ben", "", { start: new Date(2027, 0, 7), end: new Date(2027, 0, 8) })], today), []);
+  const two = birthdaysToday([ev("Mia", "1987"), ev("Ben")], today);
+  assert.equal(two.length, 2);
+  assert.deepEqual(birthdayText(two), ["Birthdays", "Mia (40), Ben"]);
+  assert.deepEqual(birthdayText([two[0]]), ["Mia", "Birthday today · turns 40"]);
+  assert.deepEqual(birthdaysToday(null, today), []);
+});

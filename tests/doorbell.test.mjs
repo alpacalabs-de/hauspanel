@@ -61,3 +61,24 @@ test("an event doorbell still rings by the time in its state", () => {
   // A state that is no date at all must not count as a ring (it used to, as NaN).
   assert.equal(rangAt("event.chime", ev("on"), "off"), null);
 });
+test("A325: the open button offers scripts and any button, but picks only the bell's own by itself (#238)", async () => {
+  const { openers, autoOpener, pressOpener } = await import(LIB + "doorbell.js");
+  const st = (friendly_name, a = {}) => ({ state: "x", attributes: { friendly_name, ...a } });
+  const hass = {
+    entities: { "event.bell": { device_id: "bell" }, "button.bell_relay_1": { device_id: "bell" }, "button.bell_reset_favourites": { device_id: "bell" }, "button.other_restart": { device_id: "o", entity_category: "config" }, "button.other_push": { device_id: "o" }, "cover.gate": { area_id: "yard" } },
+    devices: {}, areas: {},
+    states: { "event.bell": st("Bell"), "script.open_door": st("Open the door"), "input_button.buzz": st("Buzz"), "button.other_push": st("Push"), "button.other_restart": st("Restart"), "button.bell_relay_1": st("Relay 1"),
+      "button.bell_reset_favourites": st("Reset favourites"), "lock.front": st("Front"), "cover.gate": st("Gate", { device_class: "gate" }), "cover.blind": st("Blind", { device_class: "shutter" }) },
+  };
+  assert.deepEqual(openers(hass), ["lock.front", "cover.gate", "input_button.buzz", "button.other_push", "button.bell_relay_1", "button.bell_reset_favourites", "script.open_door"]);
+  assert.equal(autoOpener(hass, "event.bell"), "button.bell_relay_1");
+  delete hass.states["button.bell_relay_1"];
+  assert.equal(autoOpener(hass, "event.bell"), null, "never a script or someone else's button");
+  hass.entities["event.bell"].area_id = "yard";
+  assert.equal(autoOpener(hass, "event.bell"), "cover.gate");
+  const calls = [];
+  hass.callService = (...a) => calls.push(a);
+  for (const id of ["cover.gate", "lock.front", "button.a", "input_button.b", "script.c", "light.d"]) pressOpener(hass, id);
+  assert.deepEqual(calls.map((c) => c.slice(0, 2).join(".")), ["cover.open_cover", "lock.unlock", "button.press", "input_button.press", "script.turn_on"]);
+  assert.deepEqual(calls[4][2], { entity_id: "script.c" });
+});

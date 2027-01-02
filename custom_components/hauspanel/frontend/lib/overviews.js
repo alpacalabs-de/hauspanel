@@ -3,7 +3,7 @@
 // and Settings → Look can switch back to the classic popups altogether.
 import { ruleOff } from "./rules.js";
 import { h, icon, domainOf, slider, toggleSwitch, entityName, formatTime, sensorCelsius, climateCelsius, fmtState, bindTapHold } from "./util.js";
-import { isOn, hideMatcher, roomClimate, shownAreas, isOutsideArea, lightsToTurnOn } from "./model.js";
+import { isOn, hideMatcher, windowVibration, presenceSkip, roomClimate, shownAreas, isOutsideArea, lightsToTurnOn } from "./model.js";
 import { openClimateSheet } from "./catsheets.js";
 import { openSheet } from "./dialogs.js";
 import { hazardInfo, entityIcon, confirmFirst } from "./domains.js";
@@ -115,6 +115,9 @@ export function openCountText(total, tilted) {
   return t("n_open_tilted", { n: total - tilted, k: tilted });
 }
 
+/** How long something has been open, in the right word: a lock is unlocked, its door may well be shut (#233, by @THE-BATMAN-089). */
+export const openForKey = (id, tilted) => (tilted ? "ov_tilted_for" : domainOf(id) === "lock" ? "ov_unlocked_for" : "ov_open_for");
+
 export function openSecurityOverview(ctx, openClassic) {
   const hass = ctx.hass;
   const s = statusItems(ctx);
@@ -132,13 +135,14 @@ export function openSecurityOverview(ctx, openClassic) {
   let watch = byOrder([...new Set([...s.doors, ...s.gates, ...s.locks])].filter(shown));
   const blocking = new Set();
   // The head button arranges the popup (the classic list is still in Settings → Look).
-  const editB = h("button", { class: "hp-round ghost", "aria-label": t("rp_customise"), title: t("rp_customise") }, icon("mdi:pencil-outline"));
-  const sheet = openSheet(ctx, { title: t("security"), subtitle: "", cls: "appliance ov-sec", actions: editB, duo: { page: true, hero: ".hp-sec-ring" } });
+  // Like Edit it only shows for those who may change things (#243).
+  const editB = showChangeButtons(ctx) ? h("button", { class: "hp-round ghost", "aria-label": t("rp_customise"), title: t("rp_customise") }, icon("mdi:pencil-outline")) : null;
+  const sheet = openSheet(ctx, { title: t("security"), subtitle: "", cls: "appliance ov-sec", ...(editB ? { actions: editB } : {}), duo: { page: true, hero: ".hp-sec-ring" } });
   // iPhone Duo (A201): a ring with how many doors, gates and locks are closed, next to the status bar only.
   const secRing = ring("hp-app-ring hp-ov-ring");
   const secFrac = h("b");
   const secDial = h("div", { class: "hp-pr-dial hp-sec-ring duo-only" }, secRing.svg, h("div", { class: "hp-app-center hp-ov-mid" }, secFrac, h("small", {}, t("ov_closed_short"))));
-  editB.addEventListener("click", () => openSecurityEdit(ctx, watchAll, () => { sheet.close(); setTimeout(() => openSecurityOverview(ctx, openClassic), 250); }));
+  editB?.addEventListener("click", () => guarded(ctx, () => openSecurityEdit(ctx, watchAll, () => { sheet.close(); setTimeout(() => openSecurityOverview(ctx, openClassic), 250); })));
 
   // ---- the alarm panel
   const aIc = icon("mdi:shield-off-outline");
@@ -171,6 +175,10 @@ export function openSecurityOverview(ctx, openClassic) {
 
   // ---- open and closed
   const openBox = h("div", { class: "hp-ov-list-rows" });
+  // Vibration sensors (#220): the window they belong to says so while they are triggered; without one, a row of their own.
+  const shakers = Object.keys(hass.states).filter((id) => id.startsWith("binary_sensor.") && hass.states[id].attributes.device_class === "vibration"
+    && !hass.entities?.[id]?.hidden && !hiddenRule(id) && !presenceSkip(ctx, ctx.model.areaOf?.[id]).has(id));
+  const vibBox = h("div", { class: "hp-ov-list-rows" });
   const closedHead = h("div", { class: "hp-label hp-ov-label" });
   const closedBox = h("div", { class: "hp-ov-closed" });
   const smokeRow = s.smoke.length ? row({ ic: hazardInfo(ctx.hass, s.smoke).icon, onClick: () => openSmoke(ctx, s.smoke) }) : null;
@@ -194,7 +202,7 @@ export function openSecurityOverview(ctx, openClassic) {
   const recent = (frigateCams(ctx.hass).length || clipSources(ctx.settings?.s).length) && lay.on.has("recent") ? recentMotions(ctx, cams) : null;
   const parts = {
     alarm: alarmId ? [aCard, modeBox, blockers] : [],
-    doors: [openBox, closedHead, closedBox],
+    doors: [openBox, vibBox, closedHead, closedBox],
     smoke: smokeRow ? [smokeRow] : [],
     recent: recent ? [recent] : [],
     leave: [foot],
@@ -227,6 +235,17 @@ export function openSecurityOverview(ctx, openClassic) {
     // Open first, as red rows; the closed ones as a calm list.
     const open = watch.filter((id) => isAlert(hs, id));
     const closed = watch.filter((id) => !isAlert(hs, id));
+    const vib = windowVibration(hs, shakers, watch.filter((id) => windowState(hs, id)), ctx.model.areaOf);
+    vibBox.replaceChildren(...vib.alone.map((id) => {
+      const r = row({ ic: "mdi:vibrate", onClick: () => ctx.openDetails(id) });
+      r.classList.add("bad", "tilt");
+      const lbl = secLabel(hs, ctx.model, id);
+      r.name.textContent = lbl.room || lbl.name;
+      r.sub.textContent = [lbl.room ? lbl.name : null, t("pe_since", { time: since(hs.states[id].last_changed) })].filter(Boolean).join(" · ");
+      r.right.replaceChildren(h("span", { class: "hp-ov-tag tilt" }, t("vibration")));
+      return r;
+    }));
+    vibBox.hidden = !vib.alone.length;
     openBox.replaceChildren(...open.map((id) => {
       const d = domainOf(id);
       // A tilted window says so, in a calmer colour, like in the room popup (#95).
@@ -237,8 +256,8 @@ export function openSecurityOverview(ctx, openClassic) {
       // Room on top, name and how long it has been open under it (like the detectors).
       const lbl = secLabel(hs, ctx.model, id);
       r.name.textContent = lbl.room || lbl.name;
-      r.sub.textContent = [lbl.room ? lbl.name : null, t(tilted ? "ov_tilted_for" : "ov_open_for", { when: since(hs.states[id].last_changed) }),
-        blocking.has(id) ? t("ov_blocks_short") : null].filter(Boolean).join(" · ");
+      r.sub.textContent = [lbl.room ? lbl.name : null, t(openForKey(id, tilted), { when: since(hs.states[id].last_changed) }),
+        vib.windows.has(id) ? t("vibration") : null, blocking.has(id) ? t("ov_blocks_short") : null].filter(Boolean).join(" · ");
       r.right.replaceChildren(h("span", { class: `hp-ov-tag ${tilted ? "tilt" : "bad"}` }, d === "lock" ? t("ov_unlocked") : tilted ? windowText("tilted") : t("ov_open_short")));
       return r;
     }));
@@ -259,6 +278,10 @@ export function openSecurityOverview(ctx, openClassic) {
           h("span", {}, nameOf(hs, id)), h("small", {}, t("sec_allowed_until", { t: allowRule(id).to })))
         : h("button", { class: "hp-ov-ok" }, icon(secIcon(hs, id, false)),
           h("span", {}, nameOf(hs, id)));
+      if (vib.windows.has(id)) {
+        el.classList.add("vib");
+        el.append(h("em", {}, icon("mdi:vibrate"), t("vibration")));
+      }
       el.addEventListener("click", () => ctx.openDetails(id));
       return el;
     }));

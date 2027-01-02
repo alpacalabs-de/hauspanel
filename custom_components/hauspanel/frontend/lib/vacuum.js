@@ -31,6 +31,8 @@ const SLOTS = [
 const KEYED = {
   roborock: { status: "status", area: "cleaning_area", time: "cleaning_time" },
   ecovacs: { area: "stats_area", time: "stats_time", filter: "lifespan_filter", brush: "lifespan_brush", side: "lifespan_side_brush" },
+  // JONR (moriceh/jonr-vac), keys from @sl199416 (#235).
+  jonr_vac: { status: "status", area: "session_clean_area", time: "session_clean_time", filter: "filter_life", brush: "main_brush_life", side: "side_brush_life", mop: "mop_life", bag: "dust_bag_life" },
 };
 
 /** The sensors and buttons of a robot's device: { slot: entity_id }, by key first, English endings as before. */
@@ -57,6 +59,7 @@ export function vacuumSlots(hass, dev) {
  * - Ecovacs (A258; HA core ecovacs/select.py): work mode (vacuum, mop, both), water amount.
  * - Matter (HA core matter/select.py, RVC Clean Mode cluster): the clean mode, whatever the maker (Ecovacs, Roborock,
  *   Dreame …) calls its modes. Only the vacuum's own device is looked at, so a washer's mode on Matter stays out.
+ * - JONR (#235; moriceh/jonr-vac): cleaning mode, water level.
  * Fan speed is not here: the vacuum entity's own fan_speed chips cover it.
  */
 export const VACUUM_SELECTS = {
@@ -64,7 +67,18 @@ export const VACUUM_SELECTS = {
   dreame_vacuum: ["cleaning_mode", "water_volume"],
   ecovacs: ["work_mode", "water_amount"],
   matter: ["clean_mode"],
+  jonr_vac: ["mode", "water_level"],
 };
+/** What a robot's station does on its own, as switches that start and stop it: { key: icon } per integration (#235). */
+export const VACUUM_SWITCHES = {
+  jonr_vac: { dry_mop: "mdi:weather-windy", wash_mop: "mdi:water-sync", collect_dust: "mdi:delete-empty-outline" },
+};
+/** The station's switches of a robot's own device: [{ id, icon }], in the order above. */
+export function vacuumSwitches(hass, dev) {
+  const mine = Object.values(hass.entities || {}).filter((e) => dev && e.device_id === dev && e.entity_id.startsWith("switch.") && !e.disabled_by && VACUUM_SWITCHES[e.platform] && hass.states[e.entity_id]);
+  const known = VACUUM_SWITCHES[mine[0]?.platform] || {};
+  return Object.entries(known).map(([key, ic]) => ({ id: mine.find((e) => e.translation_key === key)?.entity_id, icon: ic })).filter((x) => x.id);
+}
 export const ROBOROCK_SELECTS = VACUUM_SELECTS.roborock;
 export function vacuumSelects(hass, dev) {
   const ents = Object.values(hass.entities || {}).filter((e) => e.device_id === dev && VACUUM_SELECTS[e.platform] && !e.disabled_by
@@ -282,7 +296,22 @@ export function openVacuum(ctx, entityId) {
     };
     return row;
   });
-  sheet.body.append(hero, mapped?.chips || "", stats, roomBox, fanList.length ? fans : "", ...pickRows, wear.length ? wearBox : "", hints, foot);
+  // The station: dry or wash the mops, empty the dust bin; what runs is marked and a tap stops it (#235).
+  const station = vacuumSwitches(hass, dev).map(({ id, icon: ic }) => {
+    const label = entityName(hass, id, name);
+    const txt = h("span", {}, label);
+    const b = h("button", { class: "hp-chip" }, icon(ic), txt);
+    b.addEventListener("click", () => ctx.hass.callService("switch", ctx.hass.states[id]?.state === "on" ? "turn_off" : "turn_on", { entity_id: id }));
+    b.update = (hs) => {
+      const now = hs.states[id]?.state;
+      b.classList.toggle("active", now === "on");
+      b.disabled = !now || now === "unavailable";
+      txt.textContent = now === "on" ? t("vac_stop", { name: label }) : label;
+    };
+    return b;
+  });
+  const stationRow = station.length ? h("div", { class: "hp-vac-pick" }, h("div", { class: "hp-label" }, t("vac_station")), h("div", { class: "hp-modes hp-pk-chips" }, ...station)) : "";
+  sheet.body.append(hero, mapped?.chips || "", stats, roomBox, fanList.length ? fans : "", ...pickRows, stationRow, wear.length ? wearBox : "", hints, foot);
 
   const update = (hs) => {
     const v = hs.states[entityId];
@@ -309,6 +338,7 @@ export function openVacuum(ctx, entityId) {
     sFan.set(a.fan_speed ? fanLabel(ctx.hass, ctx.hass.states[entityId], a.fan_speed) : "–");
     fanBtns.forEach((fb, i) => fb.classList.toggle("active", fanList[i] === a.fan_speed));
     for (const r of pickRows) r.update(hs);
+    for (const b of station) b.update(hs);
     const list = [];
     for (const w of wear) {
       const p = num(hs, s[w.k]);

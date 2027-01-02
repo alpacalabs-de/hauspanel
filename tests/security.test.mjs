@@ -260,3 +260,10 @@ test("A145: the counting names tilted windows apart, and keeps them among the op
   assert.equal(sv.openText({ unlocked: [], open: ["c"], tilted: ["c"] }), "1 tilted", "nothing wide open");
   assert.equal(sv.openText({}), "");
 });
+test("A318: an unlocked lock reads unlocked for, an open door open for (#233)", async () => {
+  const { openForKey } = await import(LIB + "overviews.js");
+  const { t } = await import(LIB + "i18n.js");
+  assert.equal(t(openForKey("lock.front", false), { when: "2 h" }), "unlocked for 2 h");
+  assert.equal(openForKey("binary_sensor.front_lock", false), "ov_open_for");
+  assert.equal(openForKey("binary_sensor.window", true), "ov_tilted_for");
+});

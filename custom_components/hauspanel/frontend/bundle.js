@@ -42,15 +42,15 @@ function debounce(fn, ms) {
     t2 = setTimeout(() => fn(...a), ms);
   };
 }
-function memo(ctx, key, build) {
+function memo(ctx, key, build2) {
   const box = ctx?._memo;
   const states = ctx?.hass?.states;
-  if (!box || !states) return build();
+  if (!box || !states) return build2();
   if (box.states !== states) {
     box.states = states;
     box.map.clear();
   }
-  if (!box.map.has(key)) box.map.set(key, build());
+  if (!box.map.has(key)) box.map.set(key, build2());
   return box.map.get(key);
 }
 function devIndex(hass) {
@@ -186,13 +186,13 @@ function swallowTap(e, win = typeof window !== "undefined" ? window : null) {
   const timer = setTimeout(() => stop(), SWALLOW_MS);
   const stop = () => {
     clearTimeout(timer);
-    win.removeEventListener("click", eat, true);
-    win.removeEventListener("pointerdown", stop, true);
+    win.removeEventListener("click", eat, { capture: true });
+    win.removeEventListener("pointerdown", stop, { capture: true });
     if (stopSwallow === stop) stopSwallow = null;
   };
   stopSwallow = stop;
-  win.addEventListener("click", eat, true);
-  win.addEventListener("pointerdown", stop, true);
+  win.addEventListener("click", eat, { capture: true });
+  win.addEventListener("pointerdown", stop, { capture: true });
   return true;
 }
 function bindTapHold(el, { tap, hold, canStart }) {
@@ -333,7 +333,7 @@ function fmtState(hass, st) {
     return void 0;
   }
 }
-var icon, domainOf, memoBox, NO_ENTITIES, devEntities, devIdx, linkCache, uid, STATELESS, DAYS, SUNDAY_FIRST, browserWeekInfo, zoneFmts, zoneFmt, haZone, hsCss, lampTint, tzOf, SWALLOW_MS, lateClick, stopSwallow, tempUnit, sensorCelsius, climateCelsius;
+var icon, domainOf, memoBox, NO_ENTITIES, devEntities, devIdx, linkCache, uid, STATELESS, DAYS, SUNDAY_FIRST, browserWeekInfo, zoneFmts, zoneFmt, haZone, hsCss, lampTint, lampGlow, tzOf, SWALLOW_MS, lateClick, stopSwallow, tempUnit, sensorCelsius, climateCelsius;
 var init_util = __esm({
   "custom_components/hauspanel/frontend/lib/util.js"() {
     icon = (name, cls) => h("ha-icon", { icon: name, class: cls ? `hp-ic ${cls}` : "hp-ic" });
@@ -371,6 +371,7 @@ var init_util = __esm({
     haZone = (hass) => zoneFmt(hass?.config?.time_zone) ? hass.config.time_zone : null;
     hsCss = (hs, l = 60) => `hsl(${hs[0]}, ${Math.max(hs[1], 30)}%, ${l}%)`;
     lampTint = (st) => st?.state === "on" ? lightColor(st) : null;
+    lampGlow = (st) => st?.state === "on" ? lightColor(st) || "#ffc46e" : null;
     tzOf = (hass) => hass?.locale?.time_zone === "server" && hass?.config?.time_zone ? { timeZone: hass.config.time_zone } : {};
     SWALLOW_MS = 400;
     lateClick = (pointerType) => !!pointerType && pointerType !== "mouse";
@@ -2636,7 +2637,56 @@ var init_i18n = __esm({
       assist_ask: "Ask or tell the house something",
       assist_send: "Send",
       assist_done: "Done.",
-      assist_failed: "Assist did not answer."
+      assist_failed: "Assist did not answer.",
+      cal_week_from: "Week view starts",
+      cal_week_start: "With the week",
+      birthdays: "Birthdays",
+      bday_today: "Birthday today",
+      bday_turns: "turns {n}",
+      bday_hint: "Pick the calendar with the birthdays. On the day a notice shows whose it is, with the age when the year of birth is in the event.",
+      ov_unlocked_for: "unlocked for {when}",
+      kit_temp: "Inside",
+      kit_target: "Target",
+      kit_door: "Door",
+      kit_light: "Light inside",
+      side_order: "Order",
+      side_wx_view: "Forecast",
+      side_wx_hours: "Hours",
+      side_wx_days: "Days",
+      side_wx_both: "Both",
+      side_handle: "Handle to fold",
+      side_handle_hint: "Off: the sidebar always stays open on this screen.",
+      vibration: "Vibration",
+      fold: "Collapse",
+      unfold: "Expand",
+      room_sort_presence: "Sort rooms by presence",
+      room_sort_presence_hint: "On Home, rooms with someone in them come first, then by the last motion. Rooms without a sensor follow in their usual order.",
+      vac_station: "Station",
+      vac_stop: "Stop: {name}",
+      sol_total: "In total",
+      sol_paid_pct: "{n} % paid off",
+      sol_paid_years: "{n} % paid off, about {y} years to go",
+      sol_paid_soon: "{n} % paid off, less than a year to go",
+      sol_paid_off: "Paid off",
+      sol_paid_of: "{a} of {b}",
+      sol_cost_title: "Solar payback",
+      sol_cost_hint: "With the cost entered, the solar popup shows how much of the system is paid off: energy used at home at your grid price plus what you earn for feeding in.",
+      sol_cost: "Cost of the system",
+      sol_cost_start: "Running since (optional)",
+      sol_cost_kwh: "Yield before Home Assistant (optional)",
+      sol_cost_kwh_hint: "What the system had already made when Home Assistant started counting.",
+      intg_home_connect: "Ovens, coffee machines, washers and dishwashers from Bosch, Siemens and others, with program and time left.",
+      intg_jonr_vac: "JONR robot vacuums with mode, water level, wear and the station's jobs in the vacuum popup.",
+      hacard: "Home Assistant card",
+      hacards: "Home Assistant cards",
+      hacard_sub: "Any dashboard card, as YAML",
+      hacard_hint: "Paste the YAML of a card, as in a Home Assistant dashboard (Edit card \u2192 Show code editor). Cards from HACS work too.",
+      hacard_bad: "This is not valid YAML for a card.",
+      hacard_no_type: "The type is missing, like type: entities.",
+      hacard_failed: "The card could not be loaded.",
+      hacard_json: "Home Assistant's YAML editor is not available here, so the card shows as JSON.",
+      hacard_delete: "Delete card",
+      hacard_preview: "Preview"
     };
     DE = {
       cal_month: "Monat",
@@ -3799,12 +3849,61 @@ var init_i18n = __esm({
       assist_ask: "Frag oder sag dem Haus etwas",
       assist_send: "Senden",
       assist_done: "Erledigt.",
-      assist_failed: "Assist hat nicht geantwortet."
+      assist_failed: "Assist hat nicht geantwortet.",
+      cal_week_from: "Wochenansicht beginnt",
+      cal_week_start: "Am Wochenanfang",
+      birthdays: "Geburtstage",
+      bday_today: "Hat heute Geburtstag",
+      bday_turns: "wird {n}",
+      bday_hint: "W\xE4hl den Kalender mit den Geburtstagen. Am Tag selbst zeigt eine Meldung, wer Geburtstag hat, mit Alter, wenn das Geburtsjahr im Termin steht.",
+      ov_unlocked_for: "aufgeschlossen seit {when}",
+      kit_temp: "Im Garraum",
+      kit_target: "Solltemperatur",
+      kit_door: "T\xFCr",
+      kit_light: "Licht innen",
+      side_order: "Reihenfolge",
+      side_wx_view: "Vorhersage",
+      side_wx_hours: "Stunden",
+      side_wx_days: "Tage",
+      side_wx_both: "Beides",
+      side_handle: "Griff zum Einklappen",
+      side_handle_hint: "Aus: Die Seitenleiste bleibt auf diesem Bildschirm immer offen.",
+      vibration: "Ersch\xFCtterung",
+      fold: "Einklappen",
+      unfold: "Ausklappen",
+      room_sort_presence: "R\xE4ume nach Pr\xE4senz sortieren",
+      room_sort_presence_hint: "Auf der Startseite stehen R\xE4ume mit jemandem darin zuerst, dann nach der letzten Bewegung. R\xE4ume ohne Melder folgen in der gewohnten Reihenfolge.",
+      vac_station: "Station",
+      vac_stop: "Stoppen: {name}",
+      sol_total: "Gesamt",
+      sol_paid_pct: "{n} % abbezahlt",
+      sol_paid_years: "{n} % abbezahlt, noch etwa {y} Jahre",
+      sol_paid_soon: "{n} % abbezahlt, noch weniger als ein Jahr",
+      sol_paid_off: "Abbezahlt",
+      sol_paid_of: "{a} von {b}",
+      sol_cost_title: "Amortisierung der Solaranlage",
+      sol_cost_hint: "Mit eingetragenen Kosten zeigt das Solar-Popup, wie viel der Anlage abbezahlt ist: selbst verbrauchter Strom zu deinem Strompreis plus Einspeiseverg\xFCtung.",
+      sol_cost: "Kosten der Anlage",
+      sol_cost_start: "In Betrieb seit (optional)",
+      sol_cost_kwh: "Ertrag vor Home Assistant (optional)",
+      sol_cost_kwh_hint: "Was die Anlage schon erzeugt hatte, als Home Assistant mit dem Z\xE4hlen begann.",
+      intg_home_connect: "Back\xF6fen, Kaffeevollautomaten, Wasch- und Sp\xFClmaschinen von Bosch, Siemens und anderen, mit Programm und Restzeit.",
+      intg_jonr_vac: "JONR-Saugroboter mit Modus, Wasserstufe, Verschlei\xDF und den Aufgaben der Station im Saugroboter-Popup.",
+      hacard: "Home Assistant Karte",
+      hacards: "Home Assistant Karten",
+      hacard_sub: "Jede Dashboard-Karte, per YAML",
+      hacard_hint: "F\xFCge das YAML einer Karte ein, wie in einem Home Assistant Dashboard (Karte bearbeiten \u2192 Code-Editor anzeigen). Karten aus HACS gehen auch.",
+      hacard_bad: "Das ist kein g\xFCltiges YAML f\xFCr eine Karte.",
+      hacard_no_type: "Es fehlt der Typ, etwa type: entities.",
+      hacard_failed: "Die Karte konnte nicht geladen werden.",
+      hacard_json: "Der YAML-Editor von Home Assistant ist hier nicht verf\xFCgbar, deshalb steht die Karte als JSON da.",
+      hacard_delete: "Karte l\xF6schen",
+      hacard_preview: "Vorschau"
     };
     Object.assign(EN, EN_POP);
     Object.assign(DE, DE_POP);
     dict = EN;
-    LANGS = ["fr", "nl", "es", "it", "pl", "pt", "ru", "sv", "tr"];
+    LANGS = ["fr", "nl", "es", "it", "pl", "pt", "ru", "sk", "sv", "tr"];
     loaded = {};
     langBase = "./lang/";
     setLangBase = (url) => {
@@ -4236,7 +4335,11 @@ var init_windows = __esm({
     init_i18n();
     WINDOW_WORDS = ["closed", "tilted", "open"];
     deviceOf = (hass, id) => (hass && hass.entities && hass.entities[id] ? hass.entities[id].device_id : null) || null;
-    isWindowContact = (hass, id) => typeof id === "string" && id.startsWith("binary_sensor.") && ["window", "opening"].includes(hass?.states?.[id]?.attributes?.device_class);
+    isWindowContact = (hass, id) => {
+      if (typeof id !== "string" || !id.startsWith("binary_sensor.") || !["window", "opening"].includes(hass?.states?.[id]?.attributes?.device_class)) return false;
+      const reg = hass.entities?.[id];
+      return !reg?.entity_category && !["mobile_app", "browser_mod"].includes(reg?.platform);
+    };
     contactDevices = (hass) => new Set(Object.keys(hass?.states || {}).filter((id) => isWindowContact(hass, id)).map((id) => deviceOf(hass, id)).filter(Boolean));
     windowAjar = (state) => state === "open" || state === "tilted";
     windowIcon = (state) => state === "tilted" ? "mdi:window-open" : state === "open" ? "mdi:window-open-variant" : "mdi:window-closed-variant";
@@ -4529,7 +4632,7 @@ function homeRoomKeys(model, s) {
   return keys;
 }
 function presenceSources(hass, area) {
-  return (area?.all || []).filter((id) => id.startsWith("binary_sensor.") && ["occupancy", "presence", "motion"].includes(hass.states[id]?.attributes.device_class));
+  return (area?.all || []).filter((id) => id.startsWith("binary_sensor.") && ["occupancy", "presence", "motion", "vibration"].includes(hass.states[id]?.attributes.device_class));
 }
 function detectKind(id) {
   if (/_(person|people|human)(_|$)/.test(id)) return "person";
@@ -4552,6 +4655,58 @@ function roomPresence(hass, area, tracked, cameras, skip) {
   const seen = new Set(ids.filter((id) => hass.states[id].state === "on" && cams.has(hass.entities?.[id]?.device_id)).map((id) => detectKind(id)).filter(Boolean));
   const what = on ? KIND_ORDER.find((k) => seen.has(k)) || "person" : null;
   return { on, since: since2, ids, kind: what };
+}
+function roomVibration(hass, area, skip) {
+  const ids = (area?.all || []).filter((id) => id.startsWith("binary_sensor.") && hass.states[id]?.attributes.device_class === "vibration" && !skip?.has(id) && !["unavailable", "unknown"].includes(hass.states[id].state));
+  if (!ids.length) return null;
+  const on = ids.filter((id) => hass.states[id].state === "on");
+  const since2 = Math.max(...(on.length ? on : ids).map((id) => Date.parse(hass.states[id].last_changed || "") || 0));
+  return { on: on.length > 0, since: since2, ids };
+}
+function windowVibration(hass, sensors, windows, areaOf3) {
+  const out = { windows: /* @__PURE__ */ new Set(), alone: [] };
+  const dev = (id) => hass.entities?.[id]?.device_id;
+  for (const id of sensors) {
+    if (hass.states[id]?.state !== "on") continue;
+    const same = windows.filter((w) => dev(w) && dev(w) === dev(id));
+    const near = same.length ? same : windows.filter((w) => areaOf3?.[id] && areaOf3[w] === areaOf3[id]);
+    if (near.length) near.forEach((w) => out.windows.add(w));
+    else out.alone.push(id);
+  }
+  return out;
+}
+function presenceOrder(keys, presence) {
+  const out = [...keys];
+  const sortPart = (from2, to) => {
+    const at = [];
+    for (let i = from2; i < to; i++) if (String(keys[i]).startsWith("room:")) at.push(i);
+    const rank = (p) => !p ? 2 : p.on ? 0 : 1;
+    const list = at.map((i, n) => ({ k: keys[i], n, p: presence(keys[i]) })).sort((a, b) => rank(a.p) - rank(b.p) || (a.p && b.p ? b.p.since - a.p.since : 0) || a.n - b.n);
+    at.forEach((i, n) => {
+      out[i] = list[n].k;
+    });
+  };
+  let from = 0;
+  for (let i = 0; i <= keys.length; i++) {
+    if (i < keys.length && !String(keys[i]).startsWith("sep:")) continue;
+    sortPart(from, i);
+    from = i + 1;
+  }
+  return out;
+}
+function foldItems(items, folded) {
+  const count = {};
+  let under = null;
+  const out = items.filter((k) => {
+    if (String(k).startsWith("sep:")) {
+      under = folded(k) ? k : null;
+      if (under) count[k] = 0;
+      return true;
+    }
+    if (under) count[under]++;
+    return !under;
+  });
+  return { items: out, count };
 }
 function linkMusicAssistant(hass, model, areas) {
   const reg = (id) => hass.entities?.[id];
@@ -5697,8 +5852,8 @@ function linkedLock(hass, entityId, st, cache = {}) {
     const same = devEntities(hass, dev, cache.idx ||= devIndex(hass)).find((e) => e.entity_id.startsWith("lock.") && hass.states[e.entity_id]);
     if (same) return same.entity_id;
   }
-  const known = remembered()[entityId];
-  if (known && hass.states[known]) return known;
+  const known2 = remembered()[entityId];
+  if (known2 && hass.states[known2]) return known2;
   const on = st.state === "on";
   const t0 = new Date(st.last_changed).getTime();
   const name = (st.attributes.friendly_name || "").toLowerCase();
@@ -6229,9 +6384,10 @@ function applianceLeft(hass, a) {
 function applianceDevs(hass, only, hidden) {
   const stateRe = APPLIANCE_SLOTS[0][2];
   const printers = printerDevices(hass);
+  const robots = new Set(Object.values(hass.entities).filter((e) => e.device_id && /^(vacuum|lawn_mower)\./.test(e.entity_id) && !e.disabled_by).map((e) => e.device_id));
   const out = /* @__PURE__ */ new Map();
   for (const e of Object.values(hass.entities)) {
-    if (!e.device_id || !e.entity_id.startsWith("sensor.") || e.disabled_by) continue;
+    if (!e.device_id || !e.entity_id.startsWith("sensor.") || e.disabled_by || robots.has(e.device_id)) continue;
     if (e.hidden || e.hidden_by || hidden?.(e.entity_id)) continue;
     if (!(stateRe.test(e.entity_id) || APPLIANCE_SLOTS[0][3].includes(e.translation_key) || mieleStatus(hass, e))) continue;
     if (NOT_SLOT.state.test(e.entity_id) || printers.has(e.device_id)) continue;
@@ -6245,6 +6401,30 @@ function applianceDevs(hass, only, hidden) {
 function appliancesIn(hass, area, idx) {
   return applianceList(hass, area, applianceDevs(hass, area).get(area), idx);
 }
+function homeBattery(hass, dev, idx) {
+  const text = devText(hass, dev);
+  if (/batter(y|ie)|akku|(strom|energie|solar|pv)[\s_-]?speicher|powerwall/i.test(text)) return true;
+  if (LAUNDRY.test(text)) return false;
+  const ents = idx ? devEntities(hass, dev, idx) : Object.values(hass.entities || {}).filter((e) => e.device_id === dev);
+  return ents.some((e) => e.entity_id.startsWith("sensor.") && !e.disabled_by && hass.states[e.entity_id]?.attributes?.device_class === "battery");
+}
+function kitchenKind(hass, dev, idx) {
+  const ents = idx ? devEntities(hass, dev, idx) : Object.values(hass.entities || {}).filter((e) => e.device_id === dev);
+  if (ents.some((e) => e.translation_key === "oven_current_cavity_temperature")) return "oven";
+  if (ents.some((e) => ["coffee_counter", "bean_container_empty"].includes(e.translation_key))) return "coffee";
+  const text = devText(hass, dev);
+  return NOT_KITCHEN.test(text) || LAUNDRY.test(text) ? null : KITCHEN.find(([, re]) => re.test(text))?.[0] || null;
+}
+function kitchenList(hass, area, devs, idx) {
+  const out = [];
+  for (const dev of devs || []) {
+    const kind = kitchenKind(hass, dev, idx);
+    if (!kind) continue;
+    const a = { dev, kind, ...applianceSlots(hass, [dev], (e) => areaOf(hass, e.entity_id) === area, idx) };
+    if (a.state && (KITCHEN_PLATFORMS.has(hass.entities[a.state].platform) || a.program || a.progress || a.remaining || a.end)) out.push(a);
+  }
+  return out;
+}
 function applianceList(hass, area, devs, idx) {
   if (!devs?.size) return [];
   const byDev = /* @__PURE__ */ new Map();
@@ -6253,6 +6433,7 @@ function applianceList(hass, area, devs, idx) {
   const machines = [...byDev.values()].filter((a) => {
     const d = hass.devices?.[a.dev];
     if (/pump|pumpe|filter|pool/i.test(`${a.state} ${d?.name || ""} ${d?.model || ""}`)) return false;
+    if (homeBattery(hass, a.dev, idx) || kitchenKind(hass, a.dev, idx)) return false;
     return a.state && (a.progress || a.remaining || a.end) && !NOT_LAUNDRY.test(`${d?.name_by_user || ""} ${d?.name || ""} ${d?.model || ""} ${a.state}`);
   });
   const name = (a) => (hass.devices?.[a.dev]?.name_by_user || hass.devices?.[a.dev]?.name || a.dev).toLowerCase();
@@ -6290,12 +6471,12 @@ function runningAppliances(hass, idx, hidden) {
   return out;
 }
 function applianceFor(hass, entityId, powerId) {
-  const known = remembered2()[entityId];
+  const known2 = remembered2()[entityId];
   const area = areaOf(hass, entityId);
   if (!area) return null;
   const list = appliancesIn(hass, area);
-  if (known) {
-    const k = list.find((a) => a.dev === known);
+  if (known2) {
+    const k = list.find((a) => a.dev === known2);
     if (k) return k;
   }
   if (list.length === 1) return list[0];
@@ -6513,7 +6694,7 @@ function plugEntityFor(hass, dev, pick = {}, idx) {
   if (!link) return null;
   return link.switch || link.sensors.find((id) => hass.states[id]?.attributes.device_class === "power") || null;
 }
-var MEASURE, stem, PART, LINKS_KEY2, links2, remembered2, APPLIANCE_SLOTS, NOT_SLOT, PRINT_STATUS, printerDevices, mieleStatus, inMinutes, untilMin, RUNNING, PAUSED, LATER, wdPower, wdLoading, PRINTER_PLUG, devName, entName, HK_ACC, HK_SVC, hkIds, nowRunning, applianceHide, roomAppliances, meterOf, foldedPlugs;
+var MEASURE, stem, PART, LINKS_KEY2, links2, remembered2, APPLIANCE_SLOTS, NOT_SLOT, PRINT_STATUS, printerDevices, mieleStatus, inMinutes, untilMin, devText, LAUNDRY, KITCHEN_PLATFORMS, KITCHEN, NOT_KITCHEN, RUNNING, PAUSED, LATER, wdPower, wdLoading, PRINTER_PLUG, devName, entName, HK_ACC, HK_SVC, hkIds, nowRunning, applianceHide, roomAppliances, roomKitchen, meterOf, foldedPlugs;
 var init_usage = __esm({
   "custom_components/hauspanel/frontend/lib/usage.js"() {
     init_util();
@@ -6574,7 +6755,19 @@ var init_usage = __esm({
       const e = (Date.parse(st?.state) - Date.now()) / 6e4;
       return Number.isFinite(e) ? e : null;
     };
-    RUNNING = /* @__PURE__ */ new Set(["running", "run", "starting", "ending", "l\xE4uft", "on", "active", "washing", "drying", "spinning", "rinsing", "in_use"]);
+    devText = (hass, dev) => {
+      const d = hass.devices?.[dev];
+      return `${d?.name_by_user || ""} ${d?.name || ""} ${d?.model || ""}`;
+    };
+    LAUNDRY = /wash|wasch|dry|trock|dish|sp(ü|u|ue)l|geschirr/i;
+    KITCHEN_PLATFORMS = /* @__PURE__ */ new Set(["home_connect", "home_connect_alt", "homeconnect", "homeconnect_ws"]);
+    KITCHEN = [
+      ["steam", /dampfgarer|steam.?cooker|steamer/i],
+      ["coffee", /coffee|kaffee|koffie|caf[eé]|caff[eè]|kaffe|kahve|kawy|кофе|espresso/i],
+      ["oven", /oven|ofen|\bherd\b|\bfour\b|\bhorno\b|\bforno\b|piekarnik|\bugn\b|fırın|духов|rúra/i]
+    ];
+    NOT_KITCHEN = /cooktop|kochfeld|\bhob\b|hood|haube|pellet|kamin|kachel|heiz|fridge|k(ü|u|ue)hl|freezer/i;
+    RUNNING = /* @__PURE__ */ new Set(["running", "run", "starting", "ending", "l\xE4uft", "on", "active", "washing", "drying", "spinning", "rinsing", "in_use", "autocleaning"]);
     PAUSED = /* @__PURE__ */ new Set(["paused", "pause", "interrupted", "program_interrupted", "rinse_hold"]);
     LATER = /* @__PURE__ */ new Set(["delay_wait", "delayedstart", "delayed_start", "waiting_to_start", "programmed"]);
     wdPower = null;
@@ -6588,6 +6781,7 @@ var init_usage = __esm({
     nowRunning = (ctx) => memo(ctx, "running", () => runningAppliances(ctx.hass, devIdx(ctx), applianceHide(ctx)));
     applianceHide = (ctx) => hideMatcher(ctx.hass, ctx.settings?.s?.hide);
     roomAppliances = (ctx, area) => memo(ctx, `app:${area}`, () => applianceList(ctx.hass, area, memo(ctx, "appDevs", () => applianceDevs(ctx.hass)).get(area), devIdx(ctx)));
+    roomKitchen = (ctx, area) => memo(ctx, `kit:${area}`, () => kitchenList(ctx.hass, area, memo(ctx, "appDevs", () => applianceDevs(ctx.hass)).get(area), devIdx(ctx)));
     meterOf = (ctx, entityId) => memo(ctx, `meter:${entityId}`, () => meterSensors2(ctx.hass, entityId, devIdx(ctx)));
     foldedPlugs = (ctx) => memo(ctx, "plugFold", () => linkedPlugEntities(ctx.hass, ctx.settings?.s?.plugPick, devIdx(ctx)));
   }
@@ -6871,13 +7065,13 @@ function openClimateSheet(ctx, climates, { title = null } = {}) {
     return row3;
   });
   const list = h("div", { class: "hp-qlist" }, rows);
-  const num5 = (v) => Number.isFinite(Number(v)) && v !== null ? formatNumber(ctx.hass, Number(v), 1) : null;
+  const num6 = (v) => Number.isFinite(Number(v)) && v !== null ? formatNumber(ctx.hass, Number(v), 1) : null;
   const draw = (hass) => {
     rows.forEach((row3, i) => {
       const id = ids[i];
       const a = hass.states[id]?.attributes || {};
-      const cur = num5(a.current_temperature);
-      const target = num5(a.temperature ?? a.target_temp_low);
+      const cur = num6(a.current_temperature);
+      const target = num6(a.temperature ?? a.target_temp_low);
       row3.temp.textContent = [cur ? `${cur}\xB0` : null, target ? `\u2192 ${target}\xB0` : null].filter(Boolean).join(" ");
       row3.sub.textContent = [roomOf(ctx, id), heats(hass, id) ? t("heating_now") : cools(hass, id) ? t("cooling_now") : hass.states[id]?.state === "off" ? t("off") : null].filter(Boolean).join(" \xB7 ");
       row3.classList.toggle("heating", heats(hass, id));
@@ -8534,7 +8728,7 @@ function cableIn(hass, id) {
 function carOpenings(hass, dev) {
   const open = /* @__PURE__ */ new Set();
   const tesla = TESLA.includes(carPlatform(hass, dev));
-  const plain = [];
+  const plain2 = [];
   const diag = [];
   for (const e of Object.values(hass.entities || {})) {
     if (e.device_id !== dev) continue;
@@ -8545,13 +8739,13 @@ function carOpenings(hass, dev) {
     const dc = st?.attributes?.device_class;
     const what = `${e.translation_key || ""} ${e.entity_id}`;
     if (dc === "lock") {
-      if (!BONNET.test(what)) (e.entity_category ? diag : plain).push(st);
+      if (!BONNET.test(what)) (e.entity_category ? diag : plain2).push(st);
     } else if ((!e.entity_category || tesla) && st?.state === "on") {
       if (dc === "door") open.add(TRUNK.test(what) ? "car_trunk" : BONNET.test(what) ? "car_bonnet" : "car_door");
       else if (dc === "window") open.add("car_window");
     }
   }
-  const locks = plain.length ? plain : diag;
+  const locks = plain2.length ? plain2 : diag;
   return { open: [...open], locks: locks.length, unlocked: locks.filter((st) => st.state === "on").length };
 }
 function carHasContacts(hass, dev, s) {
@@ -8570,11 +8764,11 @@ function carDevices(hass) {
   const seen = /* @__PURE__ */ new Set();
   for (const e of Object.values(hass.entities || {})) {
     if (!e.device_id || seen.has(e.device_id)) continue;
-    const known = !!KNOWN[e.platform];
-    if (!known && !/^sensor\..*_(reichweite|range)$/.test(e.entity_id)) continue;
+    const known2 = !!KNOWN[e.platform];
+    if (!known2 && !/^sensor\..*_(reichweite|range)$/.test(e.entity_id)) continue;
     seen.add(e.device_id);
     const s = carSlots(hass, e.device_id);
-    if (known ? (s.battery || s.fuel || s.tracker) && (s.range || s.erange || s.frange) : s.tracker && (s.battery || s.fuel)) {
+    if (known2 ? (s.battery || s.fuel || s.tracker) && (s.range || s.erange || s.frange) : s.tracker && (s.battery || s.fuel)) {
       out.push(e.device_id);
     }
   }
@@ -8602,7 +8796,7 @@ function openCar(ctx, dev) {
   const own = ctx.settings?.s?.carPick?.[dev] || {};
   const s = withCarPick(hass, carSlots(hass, dev), own);
   const ownImg = carImageUrl(own.image);
-  const known = isKnownCar(hass, dev);
+  const known2 = isKnownCar(hass, dev);
   const name = carName(hass, dev);
   const area = ctx.model.areaById.get(hass.devices?.[dev]?.area_id)?.name;
   const pic = h("img", { class: "hp-car-pic", alt: "" });
@@ -8694,7 +8888,7 @@ function openCar(ctx, dev) {
     const locked = con ? con.unlocked === 0 : hs.states[s.lock]?.state === "locked";
     sLock.set(hasLock ? locked ? t("car_yes") : t("car_no") : "\u2013");
     sLock.classList.toggle("warn", hasLock && !locked);
-    const opens = known && con ? con.open.map((k) => t(k)) : [["doors", "car_door"], ["windows", "car_window"], ["trunk", "car_trunk"], ["bonnet", "car_bonnet"]].filter(([k]) => hs.states[s[k]]?.state === "on" && hs.states[s[k]].attributes?.device_class !== "lock").map(([, l]) => t(l));
+    const opens = known2 && con ? con.open.map((k) => t(k)) : [["doors", "car_door"], ["windows", "car_window"], ["trunk", "car_trunk"], ["bonnet", "car_bonnet"]].filter(([k]) => hs.states[s[k]]?.state === "on" && hs.states[s[k]].attributes?.device_class !== "lock").map(([, l]) => t(l));
     sOpen.set(opens.length ? opens.join(", ") : t("car_all_closed"));
     sOpen.classList.toggle("warn", opens.length > 0);
     const km = num(hs, s.mileage);
@@ -8942,12 +9136,13 @@ var init_car = __esm({
 });
 
 // custom_components/hauspanel/frontend/lib/water.js
-function waterSources(hass, prefs) {
+function waterSources(hass, prefs, units = null) {
   return (prefs?.energy_sources || []).filter((x) => x.type === "water" && x.stat_energy_from).map((s) => ({
     from: s.stat_energy_from,
-    unit: hass.states[s.stat_energy_from]?.attributes.unit_of_measurement || "m\xB3",
+    unit: statUnit(hass, s.stat_energy_from, units) || "m\xB3",
     priceEntity: s.entity_energy_price || null,
-    priceNumber: s.number_energy_price ?? null
+    priceNumber: s.number_energy_price ?? null,
+    statCost: s.stat_cost || null
   }));
 }
 function priceOf2(hass, w) {
@@ -9037,7 +9232,7 @@ function openWater(ctx, w) {
     });
   }
 }
-var LITRES, toLitres;
+var LITRES, toLitres, statUnit;
 var init_water = __esm({
   "custom_components/hauspanel/frontend/lib/water.js"() {
     init_util();
@@ -9046,6 +9241,7 @@ var init_water = __esm({
     init_popkit();
     LITRES = { "m\xB3": 1e3, m3: 1e3, L: 1, l: 1, gal: 3.78541, "ft\xB3": 28.3168, ft3: 28.3168, CCF: 2831.68, MCF: 28316.8 };
     toLitres = (v, unit) => v * (LITRES[unit] ?? 1);
+    statUnit = (hass, id, units) => hass.states[id]?.attributes.unit_of_measurement || units?.[id] || null;
   }
 });
 
@@ -9173,6 +9369,116 @@ var init_battery = __esm({
   }
 });
 
+// custom_components/hauspanel/frontend/lib/solarbook.js
+function solarStats(hass, prefs, info) {
+  const src = prefs?.energy_sources || [];
+  const priceOf3 = (number, entity) => num3(number) ?? num3(hass?.states?.[entity]?.state);
+  const solar = src.filter((x) => x.type === "solar" && x.stat_energy_from).map((x) => x.stat_energy_from);
+  const imp = gridMeters(prefs).map((m) => ({ id: m.from, cost: costStatOf(info, m.flow.stat_cost, m.from), price: priceOf3(m.priceNumber, m.priceEntity) }));
+  const exp = [];
+  for (const s of src.filter((x) => x.type === "grid")) {
+    const flows = s.flow_to?.length ? s.flow_to.map((f) => ({ id: f.stat_energy_to, comp: f.stat_compensation, n: f.number_energy_price, e: f.entity_energy_price })) : [{ id: s.stat_energy_to, comp: s.stat_compensation, n: s.number_energy_price_export, e: s.entity_energy_price_export }];
+    for (const f of flows) if (f.id) exp.push({ id: f.id, cost: f.comp || info?.cost_sensors?.[f.id] || null, price: priceOf3(f.n, f.e) });
+  }
+  const batt = src.filter((x) => x.type === "battery");
+  const charge = batt.map((b) => b.stat_energy_to).filter(Boolean);
+  const discharge = batt.map((b) => b.stat_energy_from).filter(Boolean);
+  const energy = [.../* @__PURE__ */ new Set([...solar, ...imp.map((x) => x.id), ...exp.map((x) => x.id), ...charge, ...discharge])];
+  const money3 = [...new Set([...imp, ...exp].map((x) => x.cost).filter(Boolean))];
+  return { solar, imp, exp, charge, discharge, energy, money: money3 };
+}
+function solarLines(raw, stats) {
+  const at = /* @__PURE__ */ new Map();
+  const put = (id, kind) => {
+    for (const row3 of raw?.[id] || []) {
+      const ts = new Date(row3.start).getTime();
+      const v = num3(row3.change);
+      if (!Number.isFinite(ts) || v == null) continue;
+      if (!at.has(ts)) at.set(ts, {});
+      const line = at.get(ts);
+      line[kind] = (line[kind] || 0) + (kind.startsWith("$") ? v : Math.max(0, v));
+    }
+  };
+  for (const id of stats.solar) put(id, "sol");
+  stats.imp.forEach((m, i) => {
+    put(m.id, `imp${i}`);
+    if (m.cost) put(m.cost, `$imp${i}`);
+  });
+  stats.exp.forEach((m, i) => {
+    put(m.id, `exp${i}`);
+    if (m.cost) put(m.cost, `$exp${i}`);
+  });
+  for (const id of stats.charge) put(id, "charge");
+  for (const id of stats.discharge) put(id, "discharge");
+  const lines = [...at.entries()].sort((a, b) => a[0] - b[0]).map(([t2, x]) => ({ t: t2, x }));
+  const paid = (x) => {
+    let cost = 0;
+    let kwh2 = 0;
+    stats.imp.forEach((m, i) => {
+      const e = x[`imp${i}`] || 0;
+      const c = x[`$imp${i}`];
+      if (c != null) {
+        cost += c;
+        kwh2 += e;
+      } else if (m.price != null && e > 0) {
+        cost += e * m.price;
+        kwh2 += e;
+      }
+    });
+    return { cost, kwh: kwh2 };
+  };
+  const all = lines.map(({ x }) => paid(x)).reduce((a, b) => ({ cost: a.cost + b.cost, kwh: a.kwh + b.kwh }), { cost: 0, kwh: 0 });
+  const fallback = all.kwh > 1 ? all.cost / all.kwh : stats.imp.find((m) => m.price != null)?.price ?? null;
+  return lines.map(({ t: t2, x }) => {
+    const sumOf = (list, key) => list.reduce((a, _, i) => a + (x[`${key}${i}`] || 0), 0);
+    const exp = sumOf(stats.exp, "exp");
+    const sol = x.sol || 0;
+    const charge = x.charge || 0;
+    const discharge = x.discharge || 0;
+    const use = houseUse({ imp: sumOf(stats.imp, "imp"), sol, exp, charge, discharge });
+    const self = use.solar + discharge * (charge > 0 ? (charge - use.gridToBattery) / charge : 1);
+    const p = paid(x);
+    const price2 = p.kwh > 1 ? p.cost / p.kwh : fallback;
+    let earned = null;
+    stats.exp.forEach((m, i) => {
+      const c = x[`$exp${i}`] ?? (m.price != null ? (x[`exp${i}`] || 0) * m.price : null);
+      if (c != null) earned = (earned || 0) + c;
+    });
+    return { t: t2, sol, self, exp, saved: price2 == null && earned == null ? null : (price2 ?? 0) * self + (earned || 0) };
+  });
+}
+function solarSum(lines) {
+  return lines.reduce((a, l) => ({ sol: a.sol + l.sol, self: a.self + l.self, saved: l.saved == null ? a.saved : (a.saved || 0) + l.saved }), { sol: 0, self: 0, saved: null });
+}
+function payback(lines, setup, now = /* @__PURE__ */ new Date()) {
+  const cost = num3(setup?.cost);
+  const all = solarSum(lines);
+  if (!(cost > 0) || all.saved == null) return null;
+  const before = Math.max(0, num3(setup.kwh) || 0);
+  const paid = all.saved + (all.sol > 0 ? before * all.saved / all.sol : 0);
+  const left = Math.max(0, cost - paid);
+  const full = lines.filter((l) => l.t < new Date(now.getFullYear(), now.getMonth(), 1).getTime()).slice(-12);
+  const start = setup.start ? (/* @__PURE__ */ new Date(`${setup.start}T00:00:00`)).getTime() : NaN;
+  const age = (now.getTime() - start) / (365.25 * 864e5);
+  let year = null;
+  if (full.length === 12) year = solarSum(full).saved;
+  else if (age >= 1 && before > 0) year = paid / age;
+  return { paid, pct: Math.min(100, Math.max(0, paid / cost * 100)), years: left === 0 ? 0 : year > 0 ? left / year : null };
+}
+function solarDay(raw, stats) {
+  const one = {};
+  for (const [id, rows] of Object.entries(raw || {})) if (rows?.length) one[id] = [{ start: 0, change: rows.reduce((a, r) => a + (Number(r.change) || 0), 0) }];
+  const lines = solarLines(one, stats);
+  return lines.length ? solarSum(lines) : null;
+}
+var num3;
+var init_solarbook = __esm({
+  "custom_components/hauspanel/frontend/lib/solarbook.js"() {
+    init_energy();
+    num3 = (v) => v === "" || v == null || !Number.isFinite(Number(v)) ? null : Number(v);
+  }
+});
+
 // custom_components/hauspanel/frontend/lib/solar.js
 function sumSeries(lists) {
   const have = (lists || []).filter((l) => l?.length);
@@ -9187,6 +9493,29 @@ function sumSeries(lists) {
     });
     return { t: tm, v };
   });
+}
+async function loadBook(ctx) {
+  const st = solarStats(ctx.hass, ctx.energyPrefs, ctx.energyInfo);
+  if (!st.solar.length) return null;
+  const setup = ctx.settings?.s?.solarCost || null;
+  const ask = (statistic_ids, start, period, units) => statistic_ids.length ? ctx.hass.callWS({ type: "recorder/statistics_during_period", start_time: start.toISOString(), statistic_ids, period, types: ["change"], ...units ? { units } : {} }) : Promise.resolve({});
+  const tz = haZone(ctx.hass);
+  const p = zoneParts(tz, /* @__PURE__ */ new Date());
+  const today2 = zoneDate(tz, p.y, p.m, p.d);
+  const kWh = { energy: "kWh" };
+  const both = async (start, period) => {
+    const [a, b] = await Promise.all([ask(st.energy, start, period, kWh), ask(st.money, start, period).catch(() => ({}))]);
+    return { ...a || {}, ...b || {} };
+  };
+  const [months, now] = await Promise.all([both(new Date(Date.UTC(2e3, 0, 1)), "month"), both(today2, "5minute").catch(() => ({}))]);
+  const lines = solarLines(months, st);
+  if (!lines.length) return null;
+  const from = (d) => lines.filter((l) => l.t >= d.getTime());
+  const all = solarSum(lines);
+  const before = Math.max(0, Number(setup?.kwh) || 0);
+  if (before && all.saved != null && all.sol > 0) all.saved += before * all.saved / all.sol;
+  all.sol += before;
+  return { day: solarDay(now, st), month: solarSum(from(zoneDate(tz, p.y, p.m, 1))), year: solarSum(from(zoneDate(tz, p.y, 0, 1))), all, pay: payback(lines, setup) };
 }
 function openSolar(ctx) {
   const hass = ctx.hass;
@@ -9228,14 +9557,19 @@ function openSolar(ctx) {
   const sYear = stat("mdi:calendar", t("sol_year"));
   const sPeak = stat("mdi:chart-bell-curve", t("sol_peak"));
   const sYest = stat("mdi:history", t("sol_vs_yesterday"));
-  const stats = h("div", { class: "hp-app-stats hp-pr-stats" }, sDay, sSave, sPeak, sYest, sMonth, sYear);
+  const sTotal = stat("mdi:sigma", t("sol_total"));
+  const stats = h("div", { class: "hp-app-stats hp-pr-stats" }, sDay, sSave, sPeak, sYest, sMonth, sYear, sTotal);
+  const payTxt = h("b");
+  const paySub = h("small");
+  const payBar = h("i");
+  const pay = h("div", { class: "hp-sol-pay", hidden: true }, icon("mdi:piggy-bank-outline"), h("div", {}, payTxt, h("div", { class: "hp-bar" }, payBar), paySub));
   const sheet = openSheet(ctx, { title: srcs.length === 1 ? srcs[0].name || t("solar") : t("solar"), subtitle: "", cls: "appliance solar" });
   const invRows = srcs.length > 1 ? srcs.map((s) => {
     const val = h("b", {}, "\u2013");
     const share = h("span", {}, "");
     return { s, val, share, el: h("div", { class: "hp-water-row" }, h("span", {}, nameOf2(s)), val, share) };
   }) : [];
-  sheet.body.append(stage, stats, ...invRows.length ? [h("div", { class: "hp-water-rows" }, ...invRows.map((x) => x.el))] : []);
+  sheet.body.append(stage, stats, pay, ...invRows.length ? [h("div", { class: "hp-water-rows" }, ...invRows.map((x) => x.el))] : []);
   let today2 = [];
   let yesterday = [];
   const day0 = /* @__PURE__ */ new Date();
@@ -9267,6 +9601,7 @@ function openSolar(ctx) {
     const tSum = sumOf(today2);
     sYest.set(yUntilNow > 0.05 ? `${tSum >= yUntilNow ? "+" : "\u2212"}${fmt(hs, Math.abs((tSum / yUntilNow - 1) * 100))} %` : "\u2013");
   };
+  let book = {};
   const update = (hs) => {
     const w = sunWatts(hs);
     big.textContent = w != null ? formatWatts(hs, w) : "\u2013";
@@ -9288,11 +9623,15 @@ function openSolar(ctx) {
     sunDot.setAttribute("cx", x);
     sunDot.setAttribute("cy", up2 ? y : 150);
     const kwh2 = (id) => live2(hs, id) ? `${fmt(hs, num(hs, id), 1)} kWh` : null;
-    const eur = (id) => live2(hs, id) ? `${fmt(hs, num(hs, id), 2)} \u20AC` : null;
-    sDay.set(kwh2(ids.day) || "\u2013");
-    sSave.set(eur(ids.saveDay) || "\u2013");
-    sMonth.set([kwh2(ids.month), eur(ids.saveMonth)].filter(Boolean).join(" \xB7 ") || "\u2013");
-    sYear.set([kwh2(ids.year), eur(ids.saveYear)].filter(Boolean).join(" \xB7 ") || "\u2013");
+    const eur = (id) => live2(hs, id) ? money2(ctx, num(hs, id)) : null;
+    const made = (id, b) => kwh2(id) || (b ? `${fmt(hs, b.sol, b.sol < 100 ? 1 : 0)} kWh` : null);
+    const won = (id, b) => eur(id) || (b?.saved != null ? money2(ctx, b.saved) : null);
+    sDay.set(made(ids.day, book.day) || "\u2013");
+    sSave.set(won(ids.saveDay, book.day) || "\u2013");
+    sMonth.set([made(ids.month, book.month), won(ids.saveMonth, book.month)].filter(Boolean).join(" \xB7 ") || "\u2013");
+    sYear.set([made(ids.year, book.year), won(ids.saveYear, book.year)].filter(Boolean).join(" \xB7 ") || "\u2013");
+    sTotal.set([made(null, book.all), won(null, book.all)].filter(Boolean).join(" \xB7 "));
+    sTotal.hidden = !book.all;
     if (today2.length && w != null) {
       const last = today2[today2.length - 1];
       if (Date.now() - last.t > 6e4) {
@@ -9309,6 +9648,19 @@ function openSolar(ctx) {
   }));
   update(hass);
   sheet.updaters.push(update);
+  loadBook(ctx).then((b) => {
+    if (!b) return;
+    book = b;
+    update(ctx.hass);
+    const p = b.pay;
+    pay.hidden = !p;
+    if (!p) return;
+    const pct = fmt(ctx.hass, p.pct, 0);
+    payTxt.textContent = p.years === 0 ? t("sol_paid_off") : p.years == null ? t("sol_paid_pct", { n: pct }) : p.years < 1 ? t("sol_paid_soon", { n: pct }) : t("sol_paid_years", { n: pct, y: fmt(ctx.hass, p.years, 0) });
+    payBar.style.width = `${p.pct}%`;
+    paySub.textContent = t("sol_paid_of", { a: money2(ctx, p.paid), b: money2(ctx, Number(ctx.settings.s.solarCost.cost)) });
+  }).catch(() => {
+  });
   if (rates.length) {
     const start = new Date(day0.getTime() - 864e5);
     hass.callWS({ type: "history/history_during_period", start_time: start.toISOString(), entity_ids: rates, minimal_response: true, no_attributes: true, significant_changes_only: false }).then((r) => {
@@ -9332,15 +9684,16 @@ var init_solar = __esm({
     init_i18n();
     init_popkit();
     init_energy();
+    init_solarbook();
     find = (hass, re) => Object.keys(hass.states).find((id) => id.startsWith("sensor.") && re.test(id)) || null;
   }
 });
 
 // custom_components/hauspanel/frontend/lib/energyflow.js
-async function todayChange(hass, id) {
+async function todayChange(hass, id, units = { energy: "kWh" }) {
   if (!id) return null;
   try {
-    const r = await hass.callWS({ type: "recorder/statistic_during_period", statistic_id: id, calendar: { period: "day" }, types: ["change"], units: { energy: "kWh" } });
+    const r = await hass.callWS({ type: "recorder/statistic_during_period", statistic_id: id, calendar: { period: "day" }, types: ["change"], ...units ? { units } : {} });
     return Number.isFinite(r?.change) ? r.change : null;
   } catch {
     return null;
@@ -9489,8 +9842,13 @@ function openEnergyFlow(ctx, rate) {
       return ok.length ? ok.reduce((a, b) => a + b, 0) : null;
     });
     const gm = gridMeters(prefs);
-    const [changes2, sun] = await Promise.all([Promise.all(gm.map((m) => todayChange(hass, m.from))), sunToday]);
-    const today2 = gridToday(gm, changes2, (m) => m.priceEntity ? Number(hass.states[m.priceEntity]?.state) : m.priceNumber);
+    const [changes2, costs, sun] = await Promise.all([
+      Promise.all(gm.map((m) => todayChange(hass, m.from))),
+      // The money Home Assistant counted today, from the same cost sensors as the energy page (A304).
+      Promise.all(gm.map((m) => todayChange(hass, costStatOf(ctx.energyInfo, m.flow.stat_cost, m.from), null))),
+      sunToday
+    ]);
+    const today2 = gridToday(gm, changes2, (m) => m.priceEntity ? Number(hass.states[m.priceEntity]?.state) : m.priceNumber, costs);
     sUse.set(today2.kwh != null ? `${fmt(hass, today2.kwh, 1)} kWh` : "\u2013");
     sCost.set(today2.cost != null ? `${fmt(hass, today2.cost, 2)} \u20AC` : "\u2013");
     sSun?.set(sun != null ? `${fmt(hass, sun, 1)} kWh` : "\u2013");
@@ -9514,11 +9872,16 @@ var init_energyflow = __esm({
 
 // custom_components/hauspanel/frontend/lib/energy.js
 async function loadEnergyPrefs(ctx) {
-  try {
-    ctx.energyPrefsRaw = await ctx.hass.callWS({ type: "energy/get_prefs" });
-  } catch {
-    ctx.energyPrefsRaw = null;
-  }
+  const ask = async (type) => {
+    try {
+      return await ctx.hass.callWS({ type });
+    } catch {
+      return null;
+    }
+  };
+  const [prefs, info] = await Promise.all([ask("energy/get_prefs"), ask("energy/info")]);
+  ctx.energyPrefsRaw = prefs;
+  ctx.energyInfo = info || {};
 }
 function withEnergyPicks(raw, pick) {
   if (!raw || !pick) return raw;
@@ -9559,15 +9922,15 @@ function meterName(hass, m, n, several) {
   if (!several) return t("grid");
   return hass?.states?.[m.from]?.attributes?.friendly_name || t("meter_n", { n: n + 1 });
 }
-function gridToday(meters, changes2, priceOf3) {
+function gridToday(meters, changes2, priceOf3, costs = []) {
   let kwh2 = null;
   let cost = null;
   meters.forEach((m, i) => {
     const v = changes2[i];
     if (v == null) return;
     kwh2 = (kwh2 || 0) + v;
-    const p = priceOf3(m);
-    if (p != null && Number.isFinite(p)) cost = (cost || 0) + v * p;
+    const c = meterCost(costs[i] == null ? null : [costs[i]], [v], priceOf3(m)).cost;
+    if (c != null) cost = (cost || 0) + c;
   });
   return { kwh: kwh2, cost };
 }
@@ -9575,9 +9938,9 @@ function mergeGrid(meters, imp, costs, prices) {
   if (meters.length < 2) return null;
   const len = Math.max(0, ...imp.map((x) => x.length));
   const series2 = Array.from({ length: len }, (_, i) => imp.reduce((a, m) => a + (m[i] || 0), 0));
-  const parts = meters.map((m, i) => meterCost(costs[i], imp[i].reduce((a, b) => a + b, 0), prices[i]));
-  const cost = parts.some((c) => c != null) ? parts.reduce((a, c) => a + (c ?? 0), 0) : null;
-  return { meter: { ...meters[0], name: t("grid"), to: meters.find((m) => m.to)?.to || null, merged: meters.length }, imp: series2, cost };
+  const parts = meters.map((m, i) => meterCost(costs[i], imp[i], prices[i]));
+  const cost = parts.some((c) => c.cost != null) ? parts.reduce((a, c) => a + (c.cost ?? 0), 0) : null;
+  return { meter: { ...meters[0], name: t("grid"), to: meters.find((m) => m.to)?.to || null, merged: meters.length }, imp: series2, cost: { cost, stat: parts.some((c) => c.stat) } };
 }
 function forecastBuckets(forecasts, buckets, ids = null) {
   if (!forecasts || !buckets?.length) return null;
@@ -9599,7 +9962,7 @@ function forecastBuckets(forecasts, buckets, ids = null) {
   }
   return any ? out : null;
 }
-function sources(ctx) {
+function sources(ctx, units = null) {
   const prefs = ctx.energyPrefs;
   const all = gridMeters(prefs);
   const meters = [];
@@ -9614,9 +9977,7 @@ function sources(ctx) {
         to: i === 0 ? s.stat_energy_to || s.flow_to?.[0]?.stat_energy_to || null : null,
         priceEntity: f.entity_energy_price,
         priceNumber: f.number_energy_price,
-        // What Home Assistant counts as money for this meter (#67): its own cost entity, or the cost sensor it
-        // makes for the meter, "<meter>_cost" (homeassistant/components/energy/sensor.py).
-        costStat: f.stat_cost || `${f.stat_energy_from}_cost`,
+        costStat: costStatOf(ctx.energyInfo, f.stat_cost, f.stat_energy_from),
         rate: gridRate(s)
       });
     }
@@ -9626,8 +9987,8 @@ function sources(ctx) {
     from: s.stat_energy_from,
     priceEntity: s.entity_energy_price,
     priceNumber: s.number_energy_price,
-    costStat: s.stat_cost || `${s.stat_energy_from}_cost`,
-    unit: ctx.hass.states[s.stat_energy_from]?.attributes.unit_of_measurement || "kWh"
+    costStat: costStatOf(ctx.energyInfo, s.stat_cost, s.stat_energy_from),
+    unit: statUnit(ctx.hass, s.stat_energy_from, units) || "kWh"
   }));
   const battery = prefs.energy_sources.filter((x) => x.type === "battery" && (x.stat_energy_from || x.stat_energy_to)).map((s) => ({
     from: s.stat_energy_from || null,
@@ -9637,9 +9998,17 @@ function sources(ctx) {
   for (const m of meters) if (!m.rate) m.rate = devices.find((d) => d.stat_consumption === m.from)?.stat_rate || null;
   return { meters, solar, devices, gas, battery };
 }
-function meterCost(statCost, amount, priceNow) {
-  if (statCost != null && Number.isFinite(statCost)) return statCost;
-  return priceNow != null ? priceNow * amount : null;
+function meterCost(costs, amounts, priceNow) {
+  const p = priceNow != null && Number.isFinite(priceNow) ? priceNow : null;
+  let cost = null;
+  let stat2 = false;
+  amounts.forEach((v, i) => {
+    const c = costs?.[i];
+    const known2 = c != null && Number.isFinite(c);
+    if (known2) stat2 = true;
+    if (known2 || p != null) cost = (cost ?? 0) + (known2 ? c : p * v);
+  });
+  return { cost, stat: stat2 };
 }
 function price(ctx, m) {
   if (m.priceNumber != null) return Number(m.priceNumber);
@@ -9711,8 +10080,30 @@ function series(raw, id, buckets) {
   }
   return out;
 }
+function costSeries(raw, id, buckets) {
+  const out = new Array(buckets.length).fill(null);
+  let any = false;
+  for (const row3 of raw?.[id] || []) {
+    const i = bucketOf(buckets, new Date(row3.start).getTime());
+    if (i < 0 || !Number.isFinite(row3.change)) continue;
+    out[i] = (out[i] ?? 0) + row3.change;
+    any = true;
+  }
+  return any ? out : null;
+}
+async function statUnits(ctx, ids) {
+  const own = ids.filter((id) => !ctx.hass.states[id]);
+  if (!own.length) return {};
+  try {
+    const rows = await ctx.hass.callWS({ type: "recorder/get_statistics_metadata", statistic_ids: own });
+    return Object.fromEntries((rows || []).map((r) => [r.statistic_id, r.display_unit_of_measurement || r.statistics_unit_of_measurement || null]));
+  } catch {
+    return {};
+  }
+}
 async function loadData(ctx, range, offset) {
-  const src = sources(ctx);
+  const units = await statUnits(ctx, (ctx.energyPrefs?.energy_sources || []).filter((x) => x.type === "gas" || x.type === "water").map((x) => x.stat_energy_from).filter(Boolean));
+  const src = sources(ctx, units);
   const firstDay = firstWeekday(ctx.hass);
   const tz = haZone(ctx.hass);
   const sp = span(range, offset, firstDay, tz);
@@ -9732,9 +10123,9 @@ async function loadData(ctx, range, offset) {
     ...src.battery.flatMap((b) => [b.from, b.to]).filter(Boolean)
   ];
   const gasIds = src.gas.map((g) => g.from);
-  const water = waterSources(ctx.hass, ctx.energyPrefs);
+  const water = waterSources(ctx.hass, ctx.energyPrefs, units).map((w) => ({ ...w, costStat: costStatOf(ctx.energyInfo, w.statCost, w.from) }));
   const waterIds = water.map((w) => w.from);
-  const costIds = [...src.meters.map((m) => m.costStat), ...src.gas.map((g) => g.costStat)];
+  const costIds = [...src.meters.map((m) => m.costStat), ...src.gas.map((g) => g.costStat), ...water.map((w) => w.costStat)];
   const [raw, rawPrev, gasRaw, waterRaw, waterPrev, costRaw] = await Promise.all([
     fetchChanges(ctx, ids, sp.start, sp.end, sp.period),
     fetchChanges(ctx, mainIds, prev.start, prevEnd, sp.period),
@@ -9745,15 +10136,16 @@ async function loadData(ctx, range, offset) {
     // Money stays money: no unit conversion. A statistic that isn't there simply has no rows.
     fetchChanges(ctx, costIds, sp.start, sp.end, sp.period, false).catch(() => ({}))
   ]);
-  const costOf = (id) => costRaw[id]?.length ? sum(series(costRaw, id, sp.buckets)) : null;
+  const costOf = (id) => costSeries(costRaw, id, sp.buckets);
   const fIds = range === "day" ? forecastEntries(ctx.energyPrefs) : [];
   const forecast = fIds.length ? await ctx.hass.callWS({ type: "energy/solar_forecast" }).then((r) => forecastBuckets(r, sp.buckets, fIds), () => null) : null;
   const waterOf = (r, buckets) => {
     const native = water.map((w) => series(r, w.from, buckets));
+    const money3 = water.map((w, k) => meterCost(r === waterRaw ? costOf(w.costStat) : null, native[k].map((v) => toLitres(v, w.unit)), waterPricePerLitre(ctx.hass, w)).cost);
     return {
       litres: buckets.map((_, i) => sum(water.map((w, k) => toLitres(native[k][i], w.unit)))),
-      cost: sum(water.map((w, k) => (waterPricePerLitre(ctx.hass, w) ?? 0) * toLitres(sum(native[k]), w.unit))),
-      priced: water.some((w) => waterPricePerLitre(ctx.hass, w) != null)
+      cost: sum(money3),
+      priced: money3.some((c) => c != null)
     };
   };
   const waterCur = water.length ? waterOf(waterRaw, sp.buckets) : null;
@@ -9786,8 +10178,12 @@ async function loadData(ctx, range, offset) {
     parent: d.included_in_stat || null,
     kwh: sum(series(raw, d.stat_consumption, sp.buckets))
   })).filter((d) => d.kwh > 5e-3).sort((a, b) => b.kwh - a.kwh);
-  const costs = { meters: src.meters.map((m) => costOf(m.costStat)), gas: src.gas.map((g) => costOf(g.costStat)) };
-  const merged = ctx.settings?.s?.gridMerge ? mergeGrid(src.meters, cur.imp, costs.meters, src.meters.map((m) => price(ctx, m))) : null;
+  const rows = src.meters.map((m) => costOf(m.costStat));
+  const costs = {
+    meters: src.meters.map((m, i) => meterCost(rows[i], cur.imp[i], price(ctx, m))),
+    gas: src.gas.map((g, i) => meterCost(costOf(g.costStat), cur.gas[i], price(ctx, g)))
+  };
+  const merged = ctx.settings?.s?.gridMerge ? mergeGrid(src.meters, cur.imp, rows, src.meters.map((m) => price(ctx, m))) : null;
   if (merged) {
     const prevMerged = mergeGrid(src.meters, before.imp, [], src.meters.map(() => null));
     cur.imp = [merged.imp];
@@ -10130,10 +10526,10 @@ function energyView(ctx) {
     const { cur, before, src: s } = data;
     const mainPrice = s.meters.length ? price(ctx, s.meters[0]) : null;
     const meterKwh = cur.imp.map(sum);
-    const costs = data.costs || { meters: [], gas: [] };
-    const meterCosts = s.meters.map((m, i) => meterCost(costs.meters[i], meterKwh[i], price(ctx, m)));
+    const { costs } = data;
+    const meterCosts = costs.meters.map((c) => c.cost);
     const cost = sum(meterCosts.map((c) => c ?? 0));
-    const fromStats = costs.meters.some((c) => c != null);
+    const fromStats = costs.meters.some((c) => c.stat);
     const avgPaid = fromStats ? avgPrice(cost, sum(meterKwh)) : null;
     const avg = avgPaid ?? mainPrice;
     const priceLine = avg != null ? `${money2(ctx, avg)}/kWh${avgPaid != null && mainPrice != null ? ` \xB7 ${t("price_now", { p: money2(ctx, mainPrice) })}` : ""}` : null;
@@ -10155,7 +10551,7 @@ function energyView(ctx) {
       const g = s.gas[0];
       const gasTotal = sum(s.gas.flatMap((x, i) => x.unit === g.unit ? cur.gas[i] : []));
       const gasText = /kwh/i.test(g.unit) ? kwh(ctx, gasTotal) : `${formatNumber(ctx.hass, gasTotal, gasTotal < 10 ? 2 : 1)} ${g.unit}`;
-      const gasCost = sum(s.gas.map((x, i) => x.unit === g.unit ? meterCost(costs.gas[i], sum(cur.gas[i]), price(ctx, x)) ?? 0 : 0));
+      const gasCost = sum(s.gas.map((x, i) => x.unit === g.unit ? costs.gas[i].cost ?? 0 : 0));
       cards.push(card("gas", "mdi:fire", t("gas"), gasText, gasCost > 0 ? money2(ctx, gasCost) : null));
     }
     if (data.waterCur) {
@@ -10202,7 +10598,7 @@ function energyView(ctx) {
   const timer = setInterval(() => root.isConnected ? st.offset === 0 && draw() : clearInterval(timer), REFRESH_MS);
   return root;
 }
-var RANGES, REFRESH_MS, solarSources, solarRates, solarName, gridRate, powerSensors, hasEnergy, svgNode, forecastEntries, avgPrice, sum, COLORS, SOLAR, BATTERY, TOP_CONSUMERS;
+var RANGES, REFRESH_MS, costStatOf, solarSources, solarRates, solarName, gridRate, powerSensors, hasEnergy, svgNode, forecastEntries, avgPrice, sum, COLORS, SOLAR, BATTERY, TOP_CONSUMERS;
 var init_energy = __esm({
   "custom_components/hauspanel/frontend/lib/energy.js"() {
     init_util();
@@ -10214,6 +10610,7 @@ var init_energy = __esm({
     init_energyflow();
     RANGES = ["day", "week", "month", "year"];
     REFRESH_MS = 5 * 60 * 1e3;
+    costStatOf = (info, statCost, meter) => statCost || info?.cost_sensors?.[meter] || (meter ? `${meter}_cost` : null);
     solarSources = (prefs) => (prefs?.energy_sources || []).filter((x) => x.type === "solar").map((s) => ({ energy: s.stat_energy_from || null, rate: s.stat_rate || null, name: s.name || null }));
     solarRates = (prefs) => solarSources(prefs).map((s) => s.rate).filter(Boolean);
     solarName = (hass, s, several) => s.name || several && (hass?.states?.[s.energy]?.attributes?.friendly_name || hass?.states?.[s.rate]?.attributes?.friendly_name) || t("solar");
@@ -11682,7 +12079,7 @@ function openWeather(ctx) {
           const low = d.templow ?? d.temperature;
           const left = (low - lo) / (hi - lo || 1) * 100;
           const width = (d.temperature - low) / (hi - lo || 1) * 100;
-          const rain = d.precipitation_probability != null ? d.precipitation_probability >= 20 ? `${Math.round(d.precipitation_probability)} %` : "" : Number(d.precipitation) >= 0.5 ? `${formatNumber(hass, d.precipitation, 0)}mm` : "";
+          const rain = rainText(hass, d);
           return h(
             "div",
             { class: "hp-wx-day" },
@@ -11832,7 +12229,7 @@ function weatherWarningRow(ctx) {
   el.update();
   return el;
 }
-var Weather, MOON_PHASES, SVGNS2, sv, isNight;
+var Weather, MOON_PHASES, rainText, SVGNS2, sv, isNight;
 var init_weather = __esm({
   "custom_components/hauspanel/frontend/lib/weather.js"() {
     init_util();
@@ -11999,6 +12396,7 @@ var init_weather = __esm({
       last_quarter: ["mdi:moon-last-quarter", 0.75],
       waning_crescent: ["mdi:moon-waning-crescent", 0.85]
     };
+    rainText = (hass, d) => d.precipitation_probability != null ? d.precipitation_probability >= 20 ? `${Math.round(d.precipitation_probability)} %` : "" : Number(d.precipitation) >= 0.5 ? `${formatNumber(hass, d.precipitation, 0)}mm` : "";
     SVGNS2 = "http://www.w3.org/2000/svg";
     sv = (tag, attrs = {}) => {
       const el = document.createElementNS(SVGNS2, tag);
@@ -12229,19 +12627,668 @@ var init_hanotes = __esm({
   }
 });
 
+// custom_components/hauspanel/frontend/lib/agenda.js
+function haCalColor(v) {
+  if (typeof v !== "string") return null;
+  const c = v.trim().toLowerCase();
+  if (HA_COLORS[c]) return `var(--${c}-color, ${HA_COLORS[c]})`;
+  return /^#([0-9a-f]{3}|[0-9a-f]{6})$/.test(c) ? c : null;
+}
+function calColor(calId, { own = {}, ha = {}, calendars = [] } = {}) {
+  if (own[calId]) return own[calId];
+  const fromHa = haCalColor(ha[calId]);
+  if (fromHa) return fromHa;
+  const i = calendars.indexOf(calId);
+  return CAL_COLORS[(i < 0 ? 0 : i) % CAL_COLORS.length];
+}
+function parseCalDate(v) {
+  if (!v) return null;
+  if (v.dateTime) return { date: new Date(v.dateTime), allDay: false };
+  if (v.date) {
+    const [y, m, d] = v.date.split("-").map(Number);
+    return { date: new Date(y, m - 1, d), allDay: true };
+  }
+  return null;
+}
+function parseDue(due) {
+  if (!due) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(due)) {
+    const [y, m, d] = due.split("-").map(Number);
+    return { date: new Date(y, m - 1, d, 23, 59, 59), allDay: true };
+  }
+  return { date: new Date(due), allDay: false };
+}
+function birthdaysToday(events, today2 = /* @__PURE__ */ new Date()) {
+  const day3 = startOfDay(today2);
+  return (events || []).filter((e) => e.allDay && sameDay(e.start, day3) && e.end <= addDays(e.start, 1)).map((e) => {
+    const years = new Set((`${e.summary || ""} ${e.description || ""}`.match(/\b(?:19|20)\d\d\b/g) || []).map(Number).filter((y) => y < day3.getFullYear()));
+    return { name: e.summary || "", age: years.size === 1 ? day3.getFullYear() - [...years][0] : null };
+  });
+}
+function eventRow(ctx, ev, onTap) {
+  const hass = ctx.hass;
+  const time = ev.allDay ? t("all_day") : `${formatTime(hass, ev.start)} \u2013 ${formatTime(hass, ev.end)}`;
+  const el = h(
+    "div",
+    { class: `hp-ev${onTap ? " tap" : ""}`, ...onTap ? { role: "button", tabindex: "0" } : {} },
+    h("span", { class: "hp-ev-dot", style: { background: ctx.agenda.color(ev.cal) } }),
+    h("div", { class: "hp-ev-text" }, h("div", { class: "hp-ev-title" }, ev.summary), h("small", {}, [time, ev.location].filter(Boolean).join(" \xB7 ")))
+  );
+  if (onTap) el.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onTap(ev);
+  });
+  return el;
+}
+function weekRange(date, firstDay = 1, fromToday = false) {
+  const d = startOfDay(date);
+  const start = fromToday ? d : addDays(d, -((d.getDay() - firstDay + 7) % 7));
+  const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+  return { start, end: addDays(start, 7), days };
+}
+function calFeatures(st) {
+  const f = Number(st?.attributes?.supported_features) || 0;
+  return { add: !!(f & 1), del: !!(f & 2), edit: !!(f & 4) };
+}
+function createEventData({ summary, allDay, start, last, location: location2, description }) {
+  const out = { summary: String(summary || "").trim() };
+  if (allDay) Object.assign(out, { start_date: dayKey2(start), end_date: dayKey2(addDays(startOfDay(last < start ? start : last), 1)) });
+  else Object.assign(out, { start_date_time: localStamp(start), end_date_time: localStamp(last > start ? last : new Date(start.getTime() + 36e5)) });
+  if (location2?.trim()) out.location = location2.trim();
+  if (description?.trim()) out.description = description.trim();
+  return out;
+}
+function updateEventMsg(calId, ev, fields) {
+  const d = createEventData(fields);
+  const event = {
+    summary: d.summary,
+    dtstart: fields.allDay ? d.start_date : isoLocal(fields.start),
+    dtend: fields.allDay ? d.end_date : isoLocal(new Date(d.end_date_time.replace(" ", "T"))),
+    location: d.location || "",
+    description: d.description || ""
+  };
+  return { type: "calendar/event/update", entity_id: calId, uid: ev.uid, ...ev.recurrenceId ? { recurrence_id: ev.recurrenceId } : {}, event };
+}
+function openEventEditor(ctx, { ev = null, day: day3 = /* @__PURE__ */ new Date(), onDone = () => {
+} } = {}) {
+  const hass = ctx.hass;
+  const cals = ctx.agenda.calendars();
+  const canAdd2 = cals.filter((c) => calFeatures(hass.states[c]).add);
+  const feats = ev ? calFeatures(hass.states[ev.cal]) : { add: true, edit: true, del: false };
+  const editable = !ev || feats.edit;
+  const sheet = openSheet(ctx, { title: ev ? editable ? t("cal_edit_event") : ev.summary : t("cal_new_event"), subtitle: t("calendar"), cls: "tall" });
+  const start0 = ev ? ev.start : (() => {
+    const d = startOfDay(day3);
+    d.setHours((/* @__PURE__ */ new Date()).getHours() + 1);
+    return d;
+  })();
+  const last0 = ev ? ev.allDay ? addDays(ev.end, -1) : ev.end : new Date(start0.getTime() + 36e5);
+  let allDay = ev ? ev.allDay : false;
+  const title = h("input", { class: "hp-input", placeholder: t("cal_title"), value: ev?.summary || "" });
+  const calSel = h("select", { class: "hp-select" }, ...(ev ? [ev.cal] : canAdd2).map((c) => h("option", { value: c, selected: ev?.cal === c }, hass.states[c]?.attributes.friendly_name || c)));
+  if (ev) calSel.disabled = true;
+  const allBtn = h("button", { class: "hp-chip" }, t("all_day"));
+  const from = h("input", { class: "hp-input" });
+  const to = h("input", { class: "hp-input" });
+  const setKind = () => {
+    const keepS = from.value;
+    const keepE = to.value;
+    from.type = to.type = allDay ? "date" : "datetime-local";
+    allBtn.classList.toggle("active", allDay);
+    const sDay = keepS ? keepS.slice(0, 10) : dayKey2(start0);
+    const eDay = keepE ? keepE.slice(0, 10) : dayKey2(last0);
+    from.value = allDay ? sDay : `${sDay}T${keepS.slice(11, 16) || `${pad(start0.getHours())}:${pad(start0.getMinutes())}`}`;
+    to.value = allDay ? eDay : `${eDay}T${keepE.slice(11, 16) || `${pad(last0.getHours())}:${pad(last0.getMinutes())}`}`;
+  };
+  setKind();
+  allBtn.addEventListener("click", () => {
+    allDay = !allDay;
+    setKind();
+  });
+  const loc = h("input", { class: "hp-input", placeholder: t("cal_location"), value: ev?.location || "" });
+  const desc = h("textarea", { class: "hp-input hp-ev-desc", placeholder: t("cal_description"), rows: 3 }, ev?.description || "");
+  const err = h("div", { class: "hp-muted small hp-ev-err" });
+  const parse = (v) => allDay ? (() => {
+    const [y, m, d] = v.split("-").map(Number);
+    return new Date(y, m - 1, d);
+  })() : new Date(v);
+  const fields = () => ({ summary: title.value, allDay, start: parse(from.value), last: parse(to.value), location: loc.value, description: desc.value });
+  const label = (txt, el) => h("label", { class: "hp-ev-field" }, h("small", {}, txt), el);
+  const form = h(
+    "div",
+    { class: "hp-ev-form" },
+    title,
+    ...ev ? [] : [label(t("calendar"), calSel)],
+    h("div", { class: "hp-ev-allday" }, allBtn),
+    label(t("cal_from"), from),
+    label(t("cal_to"), to),
+    loc,
+    desc,
+    err
+  );
+  if (!editable) [title, from, to, loc, desc, allBtn].forEach((x) => {
+    x.disabled = true;
+  });
+  const save = btn("mdi:check", t("save"), "primary");
+  save.addEventListener("click", async () => {
+    const f = fields();
+    if (!f.summary.trim()) {
+      err.textContent = t("cal_need_title");
+      title.focus();
+      return;
+    }
+    if (Number.isNaN(f.start.getTime()) || Number.isNaN(f.last.getTime())) {
+      err.textContent = t("cal_need_time");
+      return;
+    }
+    save.disabled = true;
+    try {
+      if (ev) await hass.callWS(updateEventMsg(ev.cal, ev, f));
+      else await hass.callService("calendar", "create_event", { entity_id: calSel.value, ...createEventData(f) });
+      sheet.close();
+      ctx.agenda._refreshSoon?.();
+      onDone();
+    } catch (e) {
+      save.disabled = false;
+      err.textContent = e?.message || String(e);
+    }
+  });
+  const del = ev && feats.del ? btn("mdi:delete-outline", t("remove"), "danger") : null;
+  if (del) twoTap(del, async () => {
+    try {
+      await hass.callWS(deleteEventMsg(ev.cal, ev));
+      sheet.close();
+      ctx.agenda._refreshSoon?.();
+      onDone();
+    } catch (e) {
+      err.textContent = e?.message || String(e);
+    }
+  });
+  sheet.body.append(form, h("div", { class: "hp-sheet-actions" }, ...del ? [del] : [], ...editable ? [save] : []));
+  if (!ev) setTimeout(() => title.focus(), 50);
+  return sheet;
+}
+function itemRow(ctx, item, onDone) {
+  const hass = ctx.hass;
+  const now = /* @__PURE__ */ new Date();
+  const over = item.due && item.due < now && !(item.allDay && sameDay(item.due, now));
+  const when2 = item.due ? sameDay(item.due, now) ? item.allDay ? t("today") : formatTime(hass, item.due) : formatDate(hass, item.due, { day: "numeric", month: "short" }) : "";
+  const check = h("button", { class: "hp-check", "aria-label": t("done") }, icon("mdi:check"));
+  const row3 = h(
+    "div",
+    { class: `hp-item ${over ? "overdue" : ""}` },
+    check,
+    h(
+      "div",
+      { class: "hp-ev-text" },
+      h("div", { class: "hp-ev-title" }, item.summary),
+      h("small", {}, [when2, hass.states[item.list]?.attributes.friendly_name].filter(Boolean).join(" \xB7 "))
+    )
+  );
+  check.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    row3.classList.add("done");
+    await ctx.agenda.complete(item);
+    onDone?.();
+  });
+  return row3;
+}
+function openCalendar(ctx) {
+  const hass = ctx.hass;
+  let month = /* @__PURE__ */ new Date();
+  month.setDate(1);
+  month = startOfDay(month);
+  let selected = startOfDay(/* @__PURE__ */ new Date());
+  let events = [];
+  const grid = h("div", { class: "hp-month" });
+  const dayList = h("div", { class: "hp-day-list" });
+  const title = h("div", { class: "hp-month-title" });
+  const prev = h("button", { class: "hp-round ghost", "aria-label": t("previous") }, icon("mdi:chevron-left"));
+  const next = h("button", { class: "hp-round ghost", "aria-label": t("next") }, icon("mdi:chevron-right"));
+  const todayBtn = h("button", { class: "hp-chip" }, t("today"));
+  const firstDay = firstWeekday(hass);
+  let view = (() => {
+    try {
+      return localStorage.getItem(VIEW_KEY) === "week" ? "week" : "month";
+    } catch {
+      return "month";
+    }
+  })();
+  const viewChips = (cls) => {
+    const m = h("button", { class: "hp-chip", dataset: { v: "month" } }, t("cal_month"));
+    const w = h("button", { class: "hp-chip", dataset: { v: "week" } }, t("cal_week"));
+    m.addEventListener("click", () => setView("month"));
+    w.addEventListener("click", () => setView("week"));
+    return h("div", { class: `hp-modes hp-pk-chips hp-cal-views ${cls}` }, m, w);
+  };
+  const views = viewChips("head");
+  const viewsBody = viewChips("body");
+  const week = h("div", { class: "hp-week" });
+  const layout = h("div", { class: "hp-cal-layout" }, grid, dayList);
+  const canAdd2 = () => ctx.agenda.calendars().some((c) => calFeatures(hass.states[c]).add);
+  const canTouch = (e) => {
+    const f = calFeatures(hass.states[e.cal]);
+    return !!e.uid && (f.edit || f.del);
+  };
+  const reload = () => load2();
+  const tapEvent = (e) => canTouch(e) ? openEventEditor(ctx, { ev: e, onDone: reload }) : null;
+  const addOn = (day3) => openEventEditor(ctx, { day: day3, onDone: reload });
+  const plusBtn = (day3) => {
+    const b = h("button", { class: "hp-round ghost small hp-cal-add", "aria-label": t("cal_new_event") }, icon("mdi:plus"));
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      addOn(day3);
+    });
+    return b;
+  };
+  const fromToday = ctx.settings?.s?.agenda?.weekFrom === "today";
+  const weekOf = (d) => weekRange(d, firstDay, fromToday);
+  let weekStart = weekOf(/* @__PURE__ */ new Date()).start;
+  const drawWeek = () => {
+    const r = weekOf(weekStart);
+    title.textContent = `${formatDate(hass, r.start, { day: "numeric", month: "short" })} \u2013 ${formatDate(hass, addDays(r.end, -1), { day: "numeric", month: "short" })}`;
+    week.replaceChildren(...r.days.map((day3) => {
+      const evs = events.filter((e) => sameDay(e.start, day3) || e.start < day3 && e.end > day3);
+      return h(
+        "div",
+        { class: `hp-wk-day ${sameDay(day3, /* @__PURE__ */ new Date()) ? "today" : ""}` },
+        h("div", { class: "hp-wk-head" }, h("small", {}, formatDate(hass, day3, { weekday: "short" })), h("b", {}, String(day3.getDate())), ...canAdd2() ? [plusBtn(day3)] : []),
+        h("div", { class: "hp-wk-evs" }, ...evs.length ? evs.map((e) => eventRow(ctx, e, canTouch(e) ? tapEvent : null)) : [h("div", { class: "hp-wk-free" }, "\u2013")])
+      );
+    }));
+  };
+  const drawDay = () => {
+    dayList.replaceChildren(
+      h("div", { class: "hp-day-head" }, h("span", {}, formatDate(hass, selected, { weekday: "long", day: "numeric", month: "long" })), ...canAdd2() ? [plusBtn(selected)] : [])
+    );
+    const list = events.filter((e) => sameDay(e.start, selected) || e.start < selected && e.end > selected);
+    if (!list.length) dayList.append(h("div", { class: "hp-empty" }, t("no_events")));
+    list.forEach((e) => dayList.append(eventRow(ctx, e, canTouch(e) ? tapEvent : null)));
+  };
+  const draw = () => {
+    for (const b of [...views.children, ...viewsBody.children]) b.classList.toggle("active", b.dataset.v === view);
+    layout.hidden = view !== "month";
+    week.hidden = view !== "week";
+    if (view === "week") {
+      drawWeek();
+      return;
+    }
+    title.textContent = formatDate(hass, month, { month: "long", year: "numeric" });
+    grid.replaceChildren();
+    const base = new Date(2024, 0, 1 + (firstDay + 6) % 7);
+    for (let i = 0; i < 7; i++) grid.append(h("div", { class: "hp-wd" }, formatDate(hass, addDays(base, i), { weekday: "short" })));
+    const offset = (month.getDay() - firstDay + 7) % 7;
+    const start = addDays(month, -offset);
+    for (let i = 0; i < 42; i++) {
+      const day3 = addDays(start, i);
+      const evs = events.filter((e) => sameDay(e.start, day3) || e.start < day3 && e.end > day3);
+      const cell = h(
+        "button",
+        {
+          class: `hp-day ${day3.getMonth() !== month.getMonth() ? "other" : ""} ${sameDay(day3, /* @__PURE__ */ new Date()) ? "today" : ""} ${sameDay(day3, selected) ? "sel" : ""}`
+        },
+        h("span", {}, String(day3.getDate())),
+        h("div", { class: "hp-dots" }, evs.slice(0, 4).map((e) => h("i", { style: { background: ctx.agenda.color(e.cal) } })))
+      );
+      cell.addEventListener("click", () => {
+        selected = day3;
+        draw();
+      });
+      grid.append(cell);
+    }
+    drawDay();
+  };
+  let loadNo = 0;
+  const load2 = async () => {
+    const no = ++loadNo;
+    let start;
+    let end;
+    if (view === "week") ({ start, end } = weekOf(weekStart));
+    else {
+      start = addDays(month, -((month.getDay() - firstDay + 7) % 7));
+      end = addDays(start, 42);
+    }
+    const got = await ctx.agenda.fetchEvents(start, end);
+    if (no !== loadNo) return;
+    events = got;
+    draw();
+  };
+  prev.addEventListener("click", () => {
+    if (view === "week") weekStart = addDays(weekStart, -7);
+    else month = new Date(month.getFullYear(), month.getMonth() - 1, 1);
+    load2();
+  });
+  next.addEventListener("click", () => {
+    if (view === "week") weekStart = addDays(weekStart, 7);
+    else month = new Date(month.getFullYear(), month.getMonth() + 1, 1);
+    load2();
+  });
+  todayBtn.addEventListener("click", () => {
+    month = /* @__PURE__ */ new Date();
+    month.setDate(1);
+    month = startOfDay(month);
+    selected = startOfDay(/* @__PURE__ */ new Date());
+    weekStart = weekOf(/* @__PURE__ */ new Date()).start;
+    load2();
+  });
+  const setView = (v) => {
+    if (v === view) return;
+    view = v;
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {
+    }
+    if (v === "week") weekStart = weekOf(selected).start;
+    else {
+      month = new Date(weekStart.getFullYear(), weekStart.getMonth(), 1);
+    }
+    load2();
+  };
+  const sheet = openSheet(ctx, { title: t("calendar"), cls: "full calendar", actions: h("div", { class: "hp-month-nav" }, views, todayBtn, prev, title, next) });
+  if (!ctx.agenda.calendars().length) {
+    sheet.body.append(h("div", { class: "hp-empty" }, t("no_calendars")));
+    return;
+  }
+  sheet.body.append(viewsBody, layout, week);
+  draw();
+  load2();
+}
+function openReminders(ctx) {
+  const sheet = openSheet(ctx, { title: t("reminders"), cls: "tall" });
+  const lists = ctx.agenda.todoLists();
+  const draw = () => {
+    sheet.body.replaceChildren();
+    if (!lists.length) {
+      sheet.body.append(h("div", { class: "hp-empty" }, t("no_lists")));
+      return;
+    }
+    const input = h("input", { class: "hp-input", placeholder: t("new_reminder") });
+    const listSel = h("select", { class: "hp-select" }, lists.map((l) => h("option", { value: l }, ctx.hass.states[l]?.attributes.friendly_name || l)));
+    input.addEventListener("keydown", async (e) => {
+      if (e.key === "Enter" && input.value.trim()) {
+        await ctx.agenda.addItem(listSel.value, input.value.trim());
+        input.value = "";
+      }
+    });
+    sheet.body.append(h("div", { class: "hp-add-reminder" }, input, lists.length > 1 ? listSel : null));
+    const over = ctx.agenda.overdue();
+    const today2 = ctx.agenda.dueToday();
+    const rest = ctx.agenda.items.filter((i) => !over.includes(i) && !today2.includes(i));
+    const section2 = (label, items, cls) => {
+      if (!items.length) return;
+      sheet.body.append(h("div", { class: `hp-group-label ${cls || ""}` }, label));
+      items.forEach((i) => sheet.body.append(itemRow(ctx, i, draw)));
+    };
+    section2(t("overdue"), over, "red");
+    section2(t("today"), today2);
+    section2(t("later"), rest);
+    if (!ctx.agenda.items.length) sheet.body.append(h("div", { class: "hp-empty" }, t("all_done")));
+  };
+  draw();
+  sheet.updaters.push(() => {
+    if (sheet._items !== ctx.agenda.items) {
+      sheet._items = ctx.agenda.items;
+      if (!sheet.body.contains(document.activeElement)) draw();
+    }
+  });
+  sheet._items = ctx.agenda.items;
+}
+function todayShown(evs, items, max) {
+  const n = TODAY_MAX.includes(Number(max)) ? Number(max) : 3;
+  const cut = (list) => n ? list.slice(0, n) : [...list];
+  const e = cut(evs || []);
+  const i = cut(items || []);
+  return { evs: e, items: i, more: (evs || []).length + (items || []).length - e.length - i.length };
+}
+function todayCard(ctx) {
+  const el = h("div", { class: "hp-today", role: "button", tabindex: "0" });
+  el.addEventListener("click", (e) => {
+    if (ctx.editing) return;
+    if (e.target.closest(".hp-check")) return;
+    openCalendar(ctx);
+  });
+  el.update = () => {
+    const evs = ctx.agenda.remainingToday();
+    const items = [...ctx.agenda.overdue(), ...ctx.agenda.dueToday()];
+    el.replaceChildren(h("div", { class: "hp-today-head" }, icon("mdi:calendar-today"), t("today")));
+    if (!evs.length && !items.length) {
+      el.append(h("div", { class: "hp-muted" }, t("today_free")));
+      return;
+    }
+    const body = h("div", { class: "hp-today-body" });
+    const shown = todayShown(evs, items, ctx.settings?.s?.todayMax);
+    shown.evs.forEach((e) => body.append(eventRow(ctx, e)));
+    shown.items.forEach((i) => body.append(itemRow(ctx, i)));
+    const more = shown.more;
+    if (more > 0) body.append(h("div", { class: "hp-muted" }, t("and_more", { n: more })));
+    el.append(body);
+  };
+  el.update();
+  return el;
+}
+var CAL_COLORS, HA_COLORS, Agenda, pad, dayKey2, localStamp, isoLocal, deleteEventMsg, VIEW_KEY, TODAY_MAX;
+var init_agenda = __esm({
+  "custom_components/hauspanel/frontend/lib/agenda.js"() {
+    init_util();
+    init_dialogs();
+    init_popkit();
+    init_i18n();
+    init_conn();
+    CAL_COLORS = ["#ffb547", "#5ac8fa", "#ff6b8b", "#7bd88f", "#b48cff", "#ff8f4d", "#4dd4c6", "#f5d547"];
+    HA_COLORS = {
+      primary: "#03a9f4",
+      accent: "#ff9800",
+      red: "#f44336",
+      pink: "#e91e63",
+      purple: "#926bc7",
+      "deep-purple": "#6e41ab",
+      indigo: "#3f51b5",
+      blue: "#2196f3",
+      "light-blue": "#03a9f4",
+      cyan: "#00bcd4",
+      teal: "#009688",
+      green: "#4caf50",
+      "light-green": "#8bc34a",
+      lime: "#cddc39",
+      yellow: "#ffeb3b",
+      amber: "#ffc107",
+      orange: "#ff9800",
+      "deep-orange": "#ff6f22",
+      brown: "#795548",
+      "light-grey": "#bdbdbd",
+      grey: "#9e9e9e",
+      "dark-grey": "#606060",
+      "blue-grey": "#607d8b",
+      black: "#000000",
+      white: "#ffffff"
+    };
+    Agenda = class {
+      constructor(ctx, onChange) {
+        this.ctx = ctx;
+        this.onChange = onChange;
+        this.events = [];
+        this.items = [];
+        this.birthdays = [];
+        this._watch = /* @__PURE__ */ new Map();
+        this.haColors = {};
+        this._timer = setInterval(() => this.refresh(), 5 * 60 * 1e3);
+      }
+      destroy() {
+        clearInterval(this._timer);
+      }
+      calendars() {
+        const sel = this.ctx.settings.s.calendars;
+        return (sel ?? this.ctx.model.calendars).filter((id) => this.ctx.hass.states[id]);
+      }
+      todoLists() {
+        const sel = this.ctx.settings.s.todos;
+        return (sel ?? this.ctx.model.todos).filter((id) => this.ctx.hass.states[id]);
+      }
+      /** The calendar's colour: picked in HausPanel (house setting calColors), set in Home Assistant, otherwise one by its place. */
+      color(calId) {
+        return calColor(calId, { own: this.ctx.settings?.s?.calColors || {}, ha: this.haColors, calendars: this.ctx.model.calendars });
+      }
+      /** Reads the colours Home Assistant keeps for the calendars (entity registry options; needs no admin). */
+      async loadColors() {
+        const ids = this.ctx.model?.calendars || [];
+        if (!ids.length || !this.ctx.hass?.callWS) return;
+        try {
+          const res = await this.ctx.hass.callWS({ type: "config/entity_registry/get_entries", entity_ids: ids });
+          const out = {};
+          for (const [id, e] of Object.entries(res || {})) if (e?.options?.calendar?.color) out[id] = e.options.calendar.color;
+          this.haColors = out;
+        } catch {
+        }
+      }
+      /** Called on every hass update: refresh when a calendar or list changed. */
+      watch(hass) {
+        let changed = false;
+        for (const id of [...this.calendars(), ...this.todoLists()]) {
+          const st = hass.states[id];
+          if (this._watch.get(id) !== st?.last_updated + st?.state) {
+            this._watch.set(id, st?.last_updated + st?.state);
+            changed = true;
+          }
+        }
+        if (changed) this._refreshSoon();
+      }
+      _refreshSoon() {
+        clearTimeout(this._soon);
+        this._soon = setTimeout(() => this.refresh(), 300);
+      }
+      async fetchEvents(start, end, cals = this.calendars()) {
+        await whenReady2();
+        const hass = this.ctx.hass;
+        const out = [];
+        await Promise.all(
+          cals.map(async (cal) => {
+            try {
+              const res = await hass.callApi("GET", `calendars/${cal}?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`);
+              for (const ev of res) {
+                const s = parseCalDate(ev.start);
+                const e = parseCalDate(ev.end);
+                if (!s) continue;
+                out.push({
+                  cal,
+                  summary: ev.summary || "",
+                  location: ev.location,
+                  description: ev.description,
+                  uid: ev.uid,
+                  recurrenceId: ev.recurrence_id,
+                  rrule: ev.rrule,
+                  start: s.date,
+                  end: e?.date || s.date,
+                  allDay: s.allDay
+                });
+              }
+            } catch (err) {
+              console.warn("HausPanel: calendar", cal, err);
+            }
+          })
+        );
+        out.sort((a, b) => a.start - b.start);
+        return out;
+      }
+      async refresh() {
+        if (this._waiting) return;
+        this._waiting = true;
+        await whenReady2();
+        this._waiting = false;
+        const today2 = startOfDay(/* @__PURE__ */ new Date());
+        const [events, items] = await Promise.all([this.fetchEvents(today2, addDays(today2, 14)), this.fetchItems(), this.loadColors()]);
+        this.events = events;
+        this.items = items;
+        this.onChange();
+        await this.loadBirthdays(today2);
+      }
+      /** Today's events of the calendar with the birthdays (#193): asked for once a day, or taken from what is loaded anyway. */
+      async loadBirthdays(today2 = startOfDay(/* @__PURE__ */ new Date())) {
+        const cal = this.ctx.settings?.s?.birthdays?.cal;
+        let list = [];
+        if (cal && this.ctx.hass.states[cal]) {
+          const key = `${cal} ${dayKey2(today2)}`;
+          if (this.calendars().includes(cal)) list = this.events.filter((e) => e.cal === cal);
+          else {
+            const sig = `${key} ${this.ctx.hass.states[cal].last_updated}`;
+            if (this._bdaySig !== sig) {
+              this._bdayRaw = await this.fetchEvents(today2, addDays(today2, 1), [cal]);
+              this._bdaySig = sig;
+            }
+            list = this._bdayRaw;
+          }
+        }
+        this.birthdays = birthdaysToday(list, today2);
+        this.onBirthdays?.();
+      }
+      async fetchItems() {
+        const hass = this.ctx.hass;
+        const out = [];
+        await Promise.all(
+          this.todoLists().map(async (list) => {
+            try {
+              const res = await hass.callWS({ type: "todo/item/list", entity_id: list });
+              for (const it of res.items || []) {
+                if (it.status !== "needs_action") continue;
+                const due = parseDue(it.due);
+                out.push({ list, uid: it.uid, summary: it.summary, due: due?.date || null, allDay: due?.allDay ?? true });
+              }
+            } catch (err) {
+              console.warn("HausPanel: todo", list, err);
+            }
+          })
+        );
+        out.sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity));
+        return out;
+      }
+      todayEvents() {
+        const now = /* @__PURE__ */ new Date();
+        return this.events.filter((e) => e.allDay ? sameDay(e.start, now) || e.start <= now && e.end > now : sameDay(e.start, now) || e.start <= now && e.end > now);
+      }
+      remainingToday() {
+        const now = /* @__PURE__ */ new Date();
+        return this.todayEvents().filter((e) => e.allDay || e.end > now);
+      }
+      overdue() {
+        const now = /* @__PURE__ */ new Date();
+        return this.items.filter((i) => i.due && i.due < now && !(i.allDay && sameDay(i.due, now)));
+      }
+      dueToday() {
+        const now = /* @__PURE__ */ new Date();
+        return this.items.filter((i) => i.due && sameDay(i.due, now) && !(i.due < now && !i.allDay));
+      }
+      async complete(item) {
+        await this.ctx.hass.callService("todo", "update_item", { entity_id: item.list, item: item.uid, status: "completed" });
+        this.items = this.items.filter((i) => i !== item);
+        this.onChange();
+      }
+      async addItem(list, summary) {
+        await this.ctx.hass.callService("todo", "add_item", { entity_id: list, item: summary });
+        this._refreshSoon();
+      }
+    };
+    pad = (n) => String(n).padStart(2, "0");
+    dayKey2 = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    localStamp = (d) => `${dayKey2(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+    isoLocal = (d) => `${dayKey2(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
+    deleteEventMsg = (calId, ev) => ({ type: "calendar/event/delete", entity_id: calId, uid: ev.uid, ...ev.recurrenceId ? { recurrence_id: ev.recurrenceId } : {} });
+    VIEW_KEY = "hauspanel.calView";
+    TODAY_MAX = [3, 5, 8, 0];
+  }
+});
+
 // custom_components/hauspanel/frontend/lib/notices.js
 function noticeActive(st, n) {
   if (!st || st.state === "unavailable" || st.state === "unknown") return false;
   const when2 = (n?.when || []).map((s) => String(s).trim()).filter(Boolean);
   if (!when2.length) return isOnOff(st.entity_id) && st.state === "on";
   const state = String(st.state).toLowerCase();
-  const num5 = Number(st.state);
+  const num6 = Number(st.state);
   return when2.some((w) => {
     const m = /^([<>]=?)\s*(-?\d+(?:[.,]\d+)?)$/.exec(w);
     if (m) {
-      if (!Number.isFinite(num5) || st.state === "") return false;
+      if (!Number.isFinite(num6) || st.state === "") return false;
       const v = Number(m[2].replace(",", "."));
-      return m[1] === ">" ? num5 > v : m[1] === ">=" ? num5 >= v : m[1] === "<" ? num5 < v : num5 <= v;
+      return m[1] === ">" ? num6 > v : m[1] === ">=" ? num6 >= v : m[1] === "<" ? num6 < v : num6 <= v;
     }
     return w.toLowerCase() === state;
   });
@@ -12513,7 +13560,7 @@ function openNoticeGroup(ctx, entry) {
   sheet.body.append(list);
   const mine = (hass) => activeNotices(hass, ctx.settings.s.notices).filter((n) => groupKey(n) === entry.key).map((n) => n.id);
   let rows = [];
-  const build = (hass, ids) => {
+  const build2 = (hass, ids) => {
     rows = ids.map((id) => {
       const ic = icon("mdi:bell-outline");
       const name = h("b", {});
@@ -12553,7 +13600,7 @@ function openNoticeGroup(ctx, entry) {
     const next = ids.join();
     if (next !== sig) {
       sig = next;
-      build(hass, ids);
+      build2(hass, ids);
     }
     rows.forEach((r) => r.upd(hass));
   };
@@ -12584,6 +13631,27 @@ function groupPill2(ctx, entry) {
   el.update(ctx.hass);
   return el;
 }
+function birthdayText(list) {
+  const turns = (b) => b.age ? t("bday_turns", { n: b.age }) : "";
+  if (list.length === 1) return [list[0].name, [t("bday_today"), turns(list[0])].filter(Boolean).join(" \xB7 ")];
+  return [t("birthdays"), list.map((b) => b.age ? `${b.name} (${b.age})` : b.name).join(", ")];
+}
+function birthdayPill(ctx) {
+  const name = h("b", {});
+  const sub = h("small", {});
+  const el = h(
+    "div",
+    { class: "hp-onpill notice bday on", role: "button", tabindex: "0", dataset: { key: "birthdays" } },
+    h("span", { class: "hp-onpill-ic" }, icon("mdi:cake-variant")),
+    h("div", { class: "hp-onpill-text" }, name, sub)
+  );
+  bindTapHold(el, { canStart: () => !ctx.editing, tap: () => openCalendar(ctx), hold: () => openCalendar(ctx) });
+  el.update = () => {
+    [name.textContent, sub.textContent] = birthdayText(ctx.agenda.birthdays);
+  };
+  el.update();
+  return el;
+}
 function noticesBlock(ctx) {
   const box = h("div", { class: "hp-onnow" });
   const el = h("section", { class: "hp-onnow-sec hp-notices" }, h("div", { class: "hp-label hp-home-label" }, t("notices")), box);
@@ -12594,6 +13662,8 @@ function noticesBlock(ctx) {
   let hzPills = [];
   let hzbPills = [];
   let hnPill = null;
+  let bdPill = null;
+  if (ctx.agenda) ctx.agenda.onBirthdays = () => el.update(ctx.hass);
   if (haNotesOn(ctx)) haNotes(ctx).onChange = () => el.update(ctx.hass);
   el.update = (hass) => {
     const now = activeNotices(hass, ctx.settings.s.notices).map((n) => n.id);
@@ -12604,16 +13674,18 @@ function noticesBlock(ctx) {
     const hz = hazardOn(ctx) ? hazardAlarms(hass, secIds) : [];
     const hzb = hazardOn(ctx) ? hazardBatteries(hass, ctx.settings.s.maintIgnore || [], secIds, devIdx(ctx)) : [];
     const hn = haNotesOn(ctx) ? haNotes(ctx).list : [];
-    const next = `${hz}|${hzb.map((b) => b.id)}|${wh.map((r) => r.area)}|${air.map((r) => r.area)}|${groups.map((g) => g.ids ? `${g.key}=${g.ids}` : g.id)}|${hn.map((n) => n.notification_id)}`;
+    const bd = ctx.agenda?.birthdays || [];
+    const next = `${bd.map((b) => b.name)}|${hz}|${hzb.map((b) => b.id)}|${wh.map((r) => r.area)}|${air.map((r) => r.area)}|${groups.map((g) => g.ids ? `${g.key}=${g.ids}` : g.id)}|${hn.map((n) => n.notification_id)}`;
     if (next !== sig) {
       sig = next;
       hzPills = hz.map((id) => hazardPill2(ctx, id));
       hzbPills = hzb.map((b) => hazardBattPill(ctx, b));
       whPills = wh.map((r) => windowHeatPill(ctx, r));
       airPills = air.map((r) => airPill(ctx, r));
+      bdPill = bd.length ? birthdayPill(ctx) : null;
       hnPill = hn.length ? haNotesPill(ctx) : null;
       pills = groups.map((g) => g.ids ? groupPill2(ctx, g) : noticePill(ctx, g.id));
-      box.replaceChildren(...hzPills, ...hzbPills, ...whPills, ...airPills, ...hnPill ? [hnPill] : [], ...pills);
+      box.replaceChildren(...hzPills, ...hzbPills, ...whPills, ...airPills, ...bdPill ? [bdPill] : [], ...hnPill ? [hnPill] : [], ...pills);
     }
     hzPills.forEach((p) => p.update(hass));
     hzbPills.forEach((p, i) => p.update(hass, hzb[i]));
@@ -12621,7 +13693,8 @@ function noticesBlock(ctx) {
     airPills.forEach((p, i) => p.update(hass, air[i]));
     pills.forEach((p, i) => p.update(hass, groups[i]));
     hnPill?.update();
-    el.hidden = !now.length && !wh.length && !air.length && !hz.length && !hzb.length && !hn.length;
+    bdPill?.update();
+    el.hidden = !now.length && !wh.length && !air.length && !hz.length && !hzb.length && !hn.length && !bd.length;
   };
   el.update(ctx.hass);
   ctx.live.push(el);
@@ -12760,6 +13833,23 @@ function noticesSection(ctx, S, draw, state, { section: section2, row: row3 }) {
     });
     draw();
   }), t("ha_notes_hint"));
+  const cals = ctx.model?.calendars || [];
+  const bcal = S.s.birthdays?.cal || "";
+  const bsel = h(
+    "select",
+    { class: "hp-select", "aria-label": t("birthdays") },
+    h("option", { value: "" }, t("sec_summary_off")),
+    ...[.../* @__PURE__ */ new Set([...cals, ...bcal ? [bcal] : []])].map((id) => h("option", { value: id, selected: id === bcal }, hass.states[id]?.attributes.friendly_name || id))
+  );
+  bsel.addEventListener("change", () => {
+    S.update((x) => {
+      if (bsel.value) x.birthdays = { cal: bsel.value };
+      else delete x.birthdays;
+    });
+    ctx.agenda?.loadBirthdays?.();
+    draw();
+  });
+  const bd = cals.length || bcal ? row3(t("birthdays"), bsel, t("bday_hint")) : null;
   return section2(
     t("notices"),
     h("p", { class: "hp-muted small" }, t("notices_hint")),
@@ -12767,6 +13857,7 @@ function noticesSection(ctx, S, draw, state, { section: section2, row: row3 }) {
     wh,
     air,
     airLims,
+    bd,
     hn,
     ...rows.length ? rows : [h("div", { class: "hp-muted small" }, t("notices_none"))],
     search,
@@ -12783,6 +13874,7 @@ var init_notices = __esm({
     init_hanotes();
     init_dialogs();
     init_i18n();
+    init_agenda();
     init_windows();
     ON_OFF = /* @__PURE__ */ new Set(["input_boolean", "switch", "binary_sensor", "light", "fan", "siren", "humidifier", "automation"]);
     isOnOff = (id) => ON_OFF.has(domainOf(id));
@@ -14063,15 +15155,15 @@ function openSecurityOverview(ctx, openClassic) {
   const watchAll = () => byOrder([.../* @__PURE__ */ new Set([...s.doors, ...s.gates, ...s.locks])].filter((id) => !hiddenRule(id)));
   let watch = byOrder([.../* @__PURE__ */ new Set([...s.doors, ...s.gates, ...s.locks])].filter(shown));
   const blocking = /* @__PURE__ */ new Set();
-  const editB = h("button", { class: "hp-round ghost", "aria-label": t("rp_customise"), title: t("rp_customise") }, icon("mdi:pencil-outline"));
-  const sheet = openSheet(ctx, { title: t("security"), subtitle: "", cls: "appliance ov-sec", actions: editB, duo: { page: true, hero: ".hp-sec-ring" } });
+  const editB = showChangeButtons(ctx) ? h("button", { class: "hp-round ghost", "aria-label": t("rp_customise"), title: t("rp_customise") }, icon("mdi:pencil-outline")) : null;
+  const sheet = openSheet(ctx, { title: t("security"), subtitle: "", cls: "appliance ov-sec", ...editB ? { actions: editB } : {}, duo: { page: true, hero: ".hp-sec-ring" } });
   const secRing = ring("hp-app-ring hp-ov-ring");
   const secFrac = h("b");
   const secDial = h("div", { class: "hp-pr-dial hp-sec-ring duo-only" }, secRing.svg, h("div", { class: "hp-app-center hp-ov-mid" }, secFrac, h("small", {}, t("ov_closed_short"))));
-  editB.addEventListener("click", () => openSecurityEdit(ctx, watchAll, () => {
+  editB?.addEventListener("click", () => guarded(ctx, () => openSecurityEdit(ctx, watchAll, () => {
     sheet.close();
     setTimeout(() => openSecurityOverview(ctx, openClassic), 250);
-  }));
+  })));
   const aIc = icon("mdi:shield-off-outline");
   const aState = h("b");
   const aSub = h("small");
@@ -14104,6 +15196,8 @@ function openSecurityOverview(ctx, openClassic) {
   });
   modeBox.append(...modeBtns);
   const openBox = h("div", { class: "hp-ov-list-rows" });
+  const shakers = Object.keys(hass.states).filter((id) => id.startsWith("binary_sensor.") && hass.states[id].attributes.device_class === "vibration" && !hass.entities?.[id]?.hidden && !hiddenRule(id) && !presenceSkip(ctx, ctx.model.areaOf?.[id]).has(id));
+  const vibBox = h("div", { class: "hp-ov-list-rows" });
   const closedHead = h("div", { class: "hp-label hp-ov-label" });
   const closedBox = h("div", { class: "hp-ov-closed" });
   const smokeRow2 = s.smoke.length ? row({ ic: hazardInfo(ctx.hass, s.smoke).icon, onClick: () => openSmoke(ctx, s.smoke) }) : null;
@@ -14126,7 +15220,7 @@ function openSecurityOverview(ctx, openClassic) {
   const recent = (frigateCams(ctx.hass).length || clipSources(ctx.settings?.s).length) && lay.on.has("recent") ? recentMotions(ctx, cams) : null;
   const parts = {
     alarm: alarmId ? [aCard, modeBox, blockers] : [],
-    doors: [openBox, closedHead, closedBox],
+    doors: [openBox, vibBox, closedHead, closedBox],
     smoke: smokeRow2 ? [smokeRow2] : [],
     recent: recent ? [recent] : [],
     leave: [foot]
@@ -14153,6 +15247,17 @@ function openSecurityOverview(ctx, openClassic) {
     }
     const open = watch.filter((id) => isAlert(hs, id));
     const closed = watch.filter((id) => !isAlert(hs, id));
+    const vib = windowVibration(hs, shakers, watch.filter((id) => windowState(hs, id)), ctx.model.areaOf);
+    vibBox.replaceChildren(...vib.alone.map((id) => {
+      const r = row({ ic: "mdi:vibrate", onClick: () => ctx.openDetails(id) });
+      r.classList.add("bad", "tilt");
+      const lbl = secLabel(hs, ctx.model, id);
+      r.name.textContent = lbl.room || lbl.name;
+      r.sub.textContent = [lbl.room ? lbl.name : null, t("pe_since", { time: since(hs.states[id].last_changed) })].filter(Boolean).join(" \xB7 ");
+      r.right.replaceChildren(h("span", { class: "hp-ov-tag tilt" }, t("vibration")));
+      return r;
+    }));
+    vibBox.hidden = !vib.alone.length;
     openBox.replaceChildren(...open.map((id) => {
       const d = domainOf(id);
       const tilted = windowState(hs, id) === "tilted";
@@ -14163,7 +15268,8 @@ function openSecurityOverview(ctx, openClassic) {
       r.name.textContent = lbl.room || lbl.name;
       r.sub.textContent = [
         lbl.room ? lbl.name : null,
-        t(tilted ? "ov_tilted_for" : "ov_open_for", { when: since(hs.states[id].last_changed) }),
+        t(openForKey(id, tilted), { when: since(hs.states[id].last_changed) }),
+        vib.windows.has(id) ? t("vibration") : null,
         blocking.has(id) ? t("ov_blocks_short") : null
       ].filter(Boolean).join(" \xB7 ");
       r.right.replaceChildren(h("span", { class: `hp-ov-tag ${tilted ? "tilt" : "bad"}` }, d === "lock" ? t("ov_unlocked") : tilted ? windowText("tilted") : t("ov_open_short")));
@@ -14192,6 +15298,10 @@ function openSecurityOverview(ctx, openClassic) {
         icon(secIcon(hs, id, false)),
         h("span", {}, nameOf2(hs, id))
       );
+      if (vib.windows.has(id)) {
+        el.classList.add("vib");
+        el.append(h("em", {}, icon("mdi:vibrate"), t("vibration")));
+      }
       el.addEventListener("click", () => ctx.openDetails(id));
       return el;
     }));
@@ -14461,14 +15571,14 @@ function openLightOverview(ctx, lights, openClassic, byRoom) {
   const pct = (st) => isOn(st) ? st.attributes.brightness != null ? Math.round(st.attributes.brightness / 255 * 100) : 100 : 0;
   const rooms = (byRoom ? byRoom() : ctx.model.areas.map((a) => ({ a, ids: all.filter((id) => ctx.model.areaOf[id] === a.id) }))).filter((r) => r.ids.length).sort((x, y) => y.ids.some((id) => isOn(ctx.hass.states[id])) - x.ids.some((id) => isOn(ctx.hass.states[id])));
   let onlyOn = rooms.some((r) => r.ids.some((id) => isOn(ctx.hass.states[id])));
-  const num5 = (cls) => {
+  const num6 = (cls) => {
     const b = h("b");
     const s = h("span");
     return { el: h("div", { class: `hp-lc-num ${cls}` }, b, s), b, s };
   };
-  const nOn = num5("warm");
-  const nRooms = num5("");
-  const nAvg = num5("");
+  const nOn = num6("warm");
+  const nRooms = num6("");
+  const nAvg = num6("");
   nOn.s.textContent = t("lc_lamps_on");
   nRooms.s.textContent = t("lc_rooms");
   nAvg.s.textContent = t("lc_avg");
@@ -14832,7 +15942,7 @@ function openShadesOverview(ctx, { title, ids: all }, openClassic) {
   upd(hass);
   sheet.updaters.push(upd);
 }
-var classicPopups, isOutside, ALARM_LOOK, MODES, SEC_PARTS, DAY_ORDER, dayName, tempTone, roomClimateTap, posOf2;
+var classicPopups, isOutside, ALARM_LOOK, MODES, openForKey, SEC_PARTS, DAY_ORDER, dayName, tempTone, roomClimateTap, posOf2;
 var init_overviews = __esm({
   "custom_components/hauspanel/frontend/lib/overviews.js"() {
     init_rules();
@@ -14873,6 +15983,7 @@ var init_overviews = __esm({
       ["arm_away", "armed_away", "mdi:shield-lock", "ov_mode_away", 2],
       ["arm_night", "armed_night", "mdi:shield-moon", "ov_mode_night", 4]
     ];
+    openForKey = (id, tilted) => tilted ? "ov_tilted_for" : domainOf(id) === "lock" ? "ov_unlocked_for" : "ov_open_for";
     SEC_PARTS = [
       ["alarm", "mdi:shield-home-outline", "ov_sec_alarm"],
       ["doors", "mdi:door-closed", "ov_watched_label"],
@@ -14913,7 +16024,7 @@ function mayChange({ s, isAdmin, unlockedUntil = 0, now = Date.now() }) {
   if (mode === "pin") return unlockedUntil > now;
   return true;
 }
-function guarded(ctx, fn) {
+function guarded2(ctx, fn) {
   const s = ctx.settings.s;
   if (mayChange({ s, isAdmin: ctx.hass?.user?.is_admin, unlockedUntil: ctx._unlockedUntil })) return fn();
   if (lockMode(s) !== "pin") return ctx.toast(t("lock_admins_only"));
@@ -14947,13 +16058,13 @@ function choosePin(ctx, onHash) {
     }
   });
 }
-var UNLOCK_MS, showChangeButtons;
+var UNLOCK_MS, showChangeButtons2;
 var init_editlock = __esm({
   "custom_components/hauspanel/frontend/lib/editlock.js"() {
     init_i18n();
     init_overviews();
     UNLOCK_MS = 10 * 6e4;
-    showChangeButtons = (ctx) => lockMode(ctx.settings.s) !== "admins" || !!ctx.hass?.user?.is_admin;
+    showChangeButtons2 = (ctx) => lockMode(ctx.settings.s) !== "admins" || !!ctx.hass?.user?.is_admin;
   }
 });
 
@@ -15746,7 +16857,7 @@ function wifiCard(ctx, { minus } = {}) {
 }
 function openWifi(ctx) {
   const cfg = () => ctx.settings.s.guestWifi;
-  const gear = showChangeButtons(ctx) && ctx.hass?.user?.is_admin ? h("button", { class: "hp-round ghost", "aria-label": t("settings"), title: t("settings") }, icon("mdi:cog-outline")) : null;
+  const gear = showChangeButtons2(ctx) && ctx.hass?.user?.is_admin ? h("button", { class: "hp-round ghost", "aria-label": t("settings"), title: t("settings") }, icon("mdi:cog-outline")) : null;
   const sheet = openSheet(ctx, { title: t("wifi_guest"), subtitle: t("wifi_scan"), cls: "small wifi", actions: gear });
   gear?.addEventListener("click", () => {
     sheet.close();
@@ -15844,6 +16955,229 @@ var init_wifi = __esm({
   }
 });
 
+// custom_components/hauspanel/frontend/lib/hacard.js
+function haCardOf(s, key) {
+  const c = isHaCard(key) ? s?.haCards?.[idOf(key)] : null;
+  return c && typeof c === "object" && typeof c.type === "string" ? c : null;
+}
+function haCardError(config) {
+  if (!config || typeof config !== "object" || Array.isArray(config)) return "hacard_bad";
+  return typeof config.type === "string" && config.type.trim() ? null : "hacard_no_type";
+}
+function haCardName(c) {
+  const own = [c?.title, c?.name].find((x) => typeof x === "string" && x.trim());
+  return own || String(c?.type || "").replace(/^custom:/, "");
+}
+function haCardsWith(cards, id, config) {
+  const out = { ...cards || {} };
+  if (config) out[id] = config;
+  else delete out[id];
+  return out;
+}
+function loadResources(hass) {
+  resources ||= hass.callWS({ type: "lovelace/resources" }).then((list) => Promise.all((list || []).map((r) => {
+    if (r.type === "module") return import(r.url).catch(() => {
+    });
+    const el = r.type === "css" ? Object.assign(document.createElement("link"), { rel: "stylesheet", href: r.url }) : r.type === "js" ? Object.assign(document.createElement("script"), { src: r.url }) : null;
+    return el && new Promise((ok) => {
+      el.onload = el.onerror = ok;
+      document.head.append(el);
+    });
+  }))).catch(() => {
+    resources = null;
+  });
+  return resources;
+}
+async function cardHelpers() {
+  if (!window.loadCardHelpers && customElements.get("partial-panel-resolver")) {
+    try {
+      const p = document.createElement("partial-panel-resolver");
+      p.hass = { panels: { tmp: { url_path: "tmp", component_name: "lovelace" } }, config: {} };
+      p._updateRoutes();
+      await p.routerOptions.routes.tmp.load();
+    } catch {
+    }
+  }
+  return await window.loadCardHelpers?.() || null;
+}
+async function build(ctx, config) {
+  if (needsResources(config)) await loadResources(ctx.hass);
+  const helpers = await cardHelpers();
+  if (!helpers) return null;
+  const el = helpers.createCardElement(config);
+  el.hass = ctx.hass;
+  return el;
+}
+function haCardTile(ctx, key, { minus } = {}) {
+  const config = haCardOf(ctx.settings.s, key);
+  const body = h("div", { class: "hp-hacard-body" });
+  const el = h("div", { class: "hp-hacard", dataset: { key } }, body);
+  if (minus) el.append(minus);
+  if (ctx.editing && ctx.hass.user?.is_admin) {
+    const edit = h("button", { class: "hp-hacard-edit", "aria-label": t("edit"), title: t("edit") }, icon("mdi:pencil"));
+    edit.addEventListener("pointerdown", (e) => e.stopPropagation());
+    edit.addEventListener("click", (e) => {
+      e.stopPropagation();
+      editHaCard(ctx, key);
+    });
+    el.append(edit);
+  }
+  let card2 = null;
+  const fail = (msg) => body.replaceChildren(h("div", { class: "hp-hacard-err" }, icon("mdi:alert-circle-outline"), h("span", {}, msg)));
+  const make = () => build(ctx, config).then((c) => {
+    if (!c) return fail(t("hacard_failed"));
+    card2 = c;
+    c.addEventListener("ll-rebuild", (e) => {
+      e.stopPropagation();
+      make();
+    }, { once: true });
+    body.replaceChildren(c);
+  }).catch((e) => fail(e?.message || t("hacard_failed")));
+  make();
+  if (typeof ResizeObserver !== "undefined") {
+    let rows = 0;
+    const fit = () => {
+      const grid = el.parentElement;
+      if (!grid || !body.offsetHeight || getComputedStyle(grid).display !== "grid" || grid.classList.contains("hp-favgrid")) return;
+      const cs = getComputedStyle(grid);
+      const rowH = parseFloat(cs.gridAutoRows) || 0;
+      const gap = parseFloat(cs.rowGap) || 0;
+      if (!rowH) return;
+      const n = rowsNeeded(body.offsetHeight, rowH, gap);
+      if (n === rows) return;
+      rows = n;
+      el.style.gridRow = `span ${n}`;
+      ctx._fit?.();
+    };
+    new ResizeObserver(fit).observe(body);
+  }
+  el.update = (hass) => {
+    if (card2) card2.hass = hass;
+  };
+  return el;
+}
+async function yamlEditor() {
+  const have = () => customElements.get("ha-yaml-editor");
+  if (!have()) {
+    const wait = (p) => Promise.race([p, new Promise((_, no) => setTimeout(no, 5e3))]);
+    try {
+      const helpers = await cardHelpers();
+      helpers?.createCardElement({ type: "vertical-stack", cards: [] });
+      await wait(customElements.whenDefined("hui-vertical-stack-card"));
+      await wait(customElements.get("hui-vertical-stack-card").getConfigElement());
+      await wait(customElements.whenDefined("ha-yaml-editor"));
+    } catch {
+    }
+  }
+  return have() ? document.createElement("ha-yaml-editor") : null;
+}
+async function editHaCard(ctx, key = null, after = null) {
+  if (!ctx.hass.user?.is_admin) return ctx.toast?.(t("lock_admins_only"));
+  const before = key ? haCardOf(ctx.settings.s, key) : null;
+  const start = before || { type: "entities", entities: [Object.keys(ctx.hass.states).find((id) => id.startsWith("sun.")) || "sun.sun"] };
+  let value = start;
+  let bad = null;
+  const sheet = openSheet(ctx, { title: t("hacard"), subtitle: before ? haCardName(before) : "", cls: "hacard-edit" });
+  const box = h("div", { class: "hp-hacard-yaml" });
+  const msg = h("div", { class: "hp-hacard-err", hidden: true });
+  const say = (k) => {
+    msg.hidden = !k;
+    msg.textContent = k ? t(k) : "";
+  };
+  const prev = h("div", { class: "hp-hacard-prev" });
+  const show = async () => {
+    const err = bad || haCardError(value);
+    if (err) return say(err);
+    say(null);
+    try {
+      const c = await build(ctx, value);
+      prev.replaceChildren(...c ? [c] : []);
+    } catch (e) {
+      prev.replaceChildren(h("div", { class: "hp-hacard-err" }, e?.message || t("hacard_failed")));
+    }
+  };
+  let timer = null;
+  const changed = (v, ok) => {
+    value = v;
+    bad = ok ? null : "hacard_bad";
+    clearTimeout(timer);
+    timer = setTimeout(show, 600);
+  };
+  const save = h("button", { class: "hp-btn primary" }, icon("mdi:check"), h("span", {}, t("save")));
+  save.addEventListener("click", () => {
+    const err = bad || haCardError(value);
+    if (err) return say(err);
+    const id = key ? idOf(key) : newId();
+    ctx.settings.update((x) => {
+      x.haCards = haCardsWith(x.haCards, id, JSON.parse(JSON.stringify(value)));
+    });
+    sheet.close();
+    after?.(HACARD_PREFIX + id);
+    ctx.rerender?.();
+  });
+  const del = before ? h("button", { class: "hp-btn ghost" }, icon("mdi:delete-outline"), h("span", {}, t("hacard_delete"))) : null;
+  del?.addEventListener("click", () => {
+    ctx.settings.update((x) => {
+      x.haCards = haCardsWith(x.haCards, idOf(key), null);
+    });
+    sheet.close();
+    ctx.rerender?.();
+  });
+  sheet.body.append(
+    h("p", { class: "hp-muted small" }, t("hacard_hint")),
+    box,
+    msg,
+    h("div", { class: "hp-label" }, t("hacard_preview")),
+    prev,
+    h("div", { class: "hp-sheet-actions hp-app-foot" }, del, save)
+  );
+  const ed = await yamlEditor();
+  if (ed) {
+    ed.hass = ctx.hass;
+    ed.defaultValue = start;
+    ed.addEventListener("value-changed", (e) => {
+      e.stopPropagation();
+      changed(e.detail.value, e.detail.isValid !== false);
+    });
+    box.append(ed);
+    sheet.updaters.push((hs) => {
+      ed.hass = hs;
+    });
+  } else {
+    const area = h("textarea", { class: "hp-input", rows: "10", spellcheck: "false", autocapitalize: "off" });
+    area.value = JSON.stringify(start, null, 2);
+    area.addEventListener("input", () => {
+      try {
+        changed(JSON.parse(area.value), true);
+      } catch {
+        changed(null, false);
+      }
+    });
+    box.append(area, h("small", { class: "hp-muted" }, t("hacard_json")));
+  }
+  show();
+  return sheet;
+}
+var HACARD_PREFIX, isHaCard, idOf, haCardList, needsResources, resources, rowsNeeded, newId;
+var init_hacard = __esm({
+  "custom_components/hauspanel/frontend/lib/hacard.js"() {
+    init_util();
+    init_dialogs();
+    init_i18n();
+    HACARD_PREFIX = "card:ha:";
+    isHaCard = (key) => typeof key === "string" && key.startsWith(HACARD_PREFIX);
+    idOf = (key) => key.slice(HACARD_PREFIX.length);
+    haCardList = (s) => Object.keys(s?.haCards || {}).map((id) => HACARD_PREFIX + id).filter((k) => haCardOf(s, k)).map((key) => {
+      const c = haCardOf(s, key);
+      return { key, name: haCardName(c), sub: c.type };
+    });
+    needsResources = (config) => /"type":"custom:/.test(JSON.stringify(config || {}));
+    resources = null;
+    rowsNeeded = (height, rowH, gap) => Math.min(12, Math.max(1, Math.ceil((height + gap - 1) / (rowH + gap))));
+    newId = () => Math.random().toString(36).slice(2, 9);
+  }
+});
+
 // custom_components/hauspanel/frontend/lib/appliance.js
 function applianceKind(text) {
   return /dry|trock/i.test(text) ? "dryer" : /dish|spül|spul|geschirr/i.test(text) ? "dish" : "washer";
@@ -15869,7 +17203,7 @@ function readAppliance(hass, s) {
   const left = applianceLeft(hass, s);
   const elapsed = minutes(hass, s.elapsed);
   const total = minutes(hass, s.total);
-  let progress = num3(hass, s.progress);
+  let progress = num4(hass, s.progress);
   if (!(progress > 0) && elapsed && total) progress = Math.min(99, elapsed / total * 100);
   if (!(progress > 0) && elapsed && left) progress = elapsed / (elapsed + left) * 100;
   const active = phase === "run" || phase === "pause";
@@ -15883,7 +17217,7 @@ function readAppliance(hass, s) {
     elapsed: active && elapsed > 0 ? elapsed : null,
     progress: active && progress > 0 ? Math.min(100, progress) : null,
     power: watts(hass, s.power),
-    count: num3(hass, s.count)
+    count: num4(hass, s.count)
   };
 }
 function stateLabel2(r) {
@@ -16274,7 +17608,7 @@ function openAppliances(ctx) {
   sheet.updaters.push(draw);
   return sheet;
 }
-var RUN, PAUSE2, DONE, LATER2, NONE, num3, minutes, pretty, clock2, MAINT, DELAY_STEP, DELAY_MAX, SVGNS3;
+var RUN, PAUSE2, DONE, LATER2, NONE, num4, minutes, pretty, clock2, MAINT, DELAY_STEP, DELAY_MAX, SVGNS3;
 var init_appliance = __esm({
   "custom_components/hauspanel/frontend/lib/appliance.js"() {
     init_util();
@@ -16284,17 +17618,17 @@ var init_appliance = __esm({
     init_popkit();
     init_timers();
     init_i18n();
-    RUN = /* @__PURE__ */ new Set(["running", "run", "starting", "ending", "l\xE4uft", "active", "washing", "drying", "spinning", "rinsing", "in_use"]);
+    RUN = /* @__PURE__ */ new Set(["running", "run", "starting", "ending", "l\xE4uft", "active", "washing", "drying", "spinning", "rinsing", "in_use", "autocleaning"]);
     PAUSE2 = /* @__PURE__ */ new Set(["paused", "user_paused", "pause", "interrupted", "program_interrupted", "rinse_hold"]);
     DONE = /* @__PURE__ */ new Set(["finished", "clean", "anti_wrinkle", "program_ended"]);
     LATER2 = /* @__PURE__ */ new Set(["delay_wait", "delayedstart", "delayed_start", "waiting_to_start", "programmed"]);
     NONE = /* @__PURE__ */ new Set(["", "none", "off", "unknown", "unavailable", "detecting...", "auto_detect", "no_program", "not_running"]);
-    num3 = (hass, id) => {
+    num4 = (hass, id) => {
       const v = Number(hass.states[id]?.state);
       return id && Number.isFinite(v) ? v : null;
     };
     minutes = (hass, id) => {
-      const v = num3(hass, id);
+      const v = num4(hass, id);
       if (v == null) return null;
       const u = hass.states[id].attributes.unit_of_measurement;
       return u === "s" ? v / 60 : u === "h" ? v * 60 : v;
@@ -17195,16 +18529,16 @@ function readOnlyDialog(ctx, entityId) {
   band?.load(ctx.hass);
   sheet.body.append(h("div", { class: "hp-details-head" }, h("div", { class: "hp-tile-icon big" }, ic), h("div", {}, state, when2)), ...band ? [band] : [], h("div", { class: "hp-sheet-actions" }, more));
 }
-function detailsDialog(ctx, entityId, { plain = false, readOnly = false } = {}) {
+function detailsDialog(ctx, entityId, { plain: plain2 = false, readOnly = false } = {}) {
   if (readOnly) return readOnlyDialog(ctx, entityId);
   const hass = ctx.hass;
   const st = hass.states[entityId];
   if (!st) return;
   const d = domainOf(entityId);
   if (d === "media_player") return ctx.openPlayer(entityId);
-  if (!plain && powerDeviceOf(ctx, entityId)) return powerDeviceDialog(ctx, entityId);
+  if (!plain2 && powerDeviceOf(ctx, entityId)) return powerDeviceDialog(ctx, entityId);
   const meter = !!ctx.settings.s.meters?.[entityId];
-  if (meter && !plain) {
+  if (meter && !plain2) {
     const app = applianceFor(hass, entityId, meterSensors2(hass, entityId).power);
     if (app) return openAppliance(ctx, app.dev, { plug: entityId });
   }
@@ -17288,7 +18622,7 @@ function addDialog(ctx, { container, autoItems, onPick, domains, title, entities
   const hass = ctx.hass;
   const search = h("input", { class: "hp-input", type: "search", placeholder: t("search") });
   const list = h("div", { class: "hp-add-list" });
-  const SPECIAL = /^(app|prn|car|pol|bel|hpu|net|bby|wbx|lnk|todo):|^card:(meals|wifi)$/;
+  const SPECIAL = /^(app|prn|car|pol|bel|hpu|net|bby|wbx|lnk|todo):|^card:(meals$|wifi$|ha:)/;
   const current = new Set(ctx.settings.arrange(container, autoItems, (k) => !!hass.states[k] || k.startsWith("sep:") || SPECIAL.test(k)).items);
   const withLinks = !domains && !entitiesOnly;
   const links3 = withLinks ? linkList(ctx.settings.s).map((l) => ({ key: l.key, name: l.name, icon: l.icon, sub: linkSub(l.url), area: null })) : [];
@@ -17305,6 +18639,11 @@ function addDialog(ctx, { container, autoItems, onPick, domains, title, entities
   const todoCards = withLinks ? Object.keys(hass.states).filter((id) => id.startsWith("todo.")).map((id) => ({ key: `todo:${id}`, name: hass.states[id].attributes.friendly_name || id, icon: "mdi:format-list-checks", sub: t("todo_card_sub"), area: null })) : [];
   if (withLinks && mealCalendars(hass).length) todoCards.push({ key: MEALS_KEY, name: t("meal_plan"), icon: "mdi:silverware-fork-knife", sub: t("meals_card_sub"), area: null });
   if (withLinks) groups.unshift({ g: { id: "_cards", name: t("fav_cards"), icon: "mdi:card-outline" }, items: [{ id: WIFI_KEY, key: `${t("wifi_guest")} wifi wlan qr`.toLowerCase(), special: { key: WIFI_KEY, name: t("wifi_guest"), icon: "mdi:wifi", sub: t("wifi_card_sub"), area: null } }] });
+  if (withLinks) {
+    const mine = haCardList(ctx.settings.s).map((c) => ({ key: c.key, name: c.name, icon: "mdi:home-assistant", sub: `${t("hacard")} \xB7 ${c.sub}`, area: null }));
+    if (hass.user?.is_admin) mine.push({ key: NEW_HACARD, name: t("hacard"), icon: "mdi:home-assistant", sub: t("hacard_sub"), area: null });
+    groups[0].items.push(...mine.map((x) => ({ id: x.key, special: x, key: `${x.name} ${x.sub} yaml`.toLowerCase() })));
+  }
   if (todoCards.length) groups.unshift({ g: { id: "_todos", name: t("todo_cards"), icon: "mdi:format-list-checks" }, items: todoCards.map((x) => ({ id: x.key, special: x, key: `${x.name} ${x.sub}`.toLowerCase() })) });
   if (links3.length) groups.unshift({ g: { id: "_links", name: t("links"), icon: "mdi:link-variant" }, items: links3.map((x) => ({ id: x.key, special: x, key: `${x.name} ${x.sub}`.toLowerCase() })) });
   const open = /* @__PURE__ */ new Set();
@@ -17332,7 +18671,10 @@ function addDialog(ctx, { container, autoItems, onPick, domains, title, entities
       row3.disabled = true;
       row3.querySelector("small").textContent = t("already_here");
     };
-    row3.addEventListener("click", () => id === WIFI_KEY ? addWifi(ctx, add) : add());
+    row3.addEventListener("click", () => id === WIFI_KEY ? addWifi(ctx, add) : id === NEW_HACARD ? editHaCard(ctx, null, (key) => {
+      onPick(key);
+      current.add(key);
+    }) : add());
     return row3;
   };
   const render = () => {
@@ -17429,8 +18771,8 @@ function hiddenDialog(ctx, container, hidden, label, after) {
     const hz = hazardInfo(hass, Object.keys(hass.states).filter((e) => domainOf(e) === "binary_sensor" && HAZARD.includes(hass.states[e].attributes.device_class)));
     for (const id of keys) {
       const st = hass.states[id];
-      const name = container === "rooms" ? ctx.model.areaById.get(id)?.name || id : container === "dock" ? ctx.tabLabel(id) : CARDS[id] ? t(CARDS[id][0]) : id === "group:smoke" ? hz.label : entityName(hass, id);
-      const ic = container === "rooms" ? ctx.model.areaById.get(id)?.icon || "mdi:texture-box" : container === "dock" ? ctx.tabIcon(id) : CARDS[id] ? CARDS[id][1] : id === "group:smoke" ? hz.icon : entityIcon(hass, st);
+      const name = container === "rooms" ? ctx.model.areaById.get(id)?.name || id : container === "dock" ? ctx.tabLabel(id) : isHaCard(id) ? haCardName(haCardOf(ctx.settings.s, id)) : CARDS[id] ? t(CARDS[id][0]) : id === "group:smoke" ? hz.label : entityName(hass, id);
+      const ic = container === "rooms" ? ctx.model.areaById.get(id)?.icon || "mdi:texture-box" : container === "dock" ? ctx.tabIcon(id) : isHaCard(id) ? "mdi:home-assistant" : CARDS[id] ? CARDS[id][1] : id === "group:smoke" ? hz.icon : entityIcon(hass, st);
       const row3 = h("button", { class: "hp-add-row" }, h("div", { class: "hp-tile-icon" }, icon(ic)), h("div", { class: "hp-add-text" }, name), icon("mdi:eye"));
       row3.addEventListener("click", () => {
         ctx.settings.unhide(container, id);
@@ -17465,6 +18807,7 @@ function toast(ctx, text, { action, onAction, ms } = {}) {
   requestAnimationFrame(() => el.classList.add("show"));
   setTimeout(close, ms ?? 2600);
 }
+var NEW_HACARD;
 var init_dialogs = __esm({
   "custom_components/hauspanel/frontend/lib/dialogs.js"() {
     init_lightsheet();
@@ -17475,11 +18818,13 @@ var init_dialogs = __esm({
     init_i18n();
     init_meals();
     init_wifi();
+    init_hacard();
     init_timers();
     init_appliance();
     init_powerdevice();
     init_duo();
     init_popkit();
+    NEW_HACARD = "card:ha:";
   }
 });
 
@@ -17657,7 +19002,7 @@ var DEFAULT_SETTINGS = {
   // Hidden everywhere in HausPanel: single entities, device types, integrations and text rules.
   hide: { entities: [], domains: [], platforms: [], patterns: [] }
 };
-var HOUSE_KEYS = ["hide", "secAllow", "doorbell", "baby", "calendars", "calColors", "todayMax", "onNow", "onNowMax", "airLimits", "todos", "camControl", "headerPersons", "fuel", "links", "todoDone", "hueGroups", "weather", "meters", "maintIgnore", "nightCheck", "wasteDone", "wasteCleared", "wasteLinks", "wasteMark", "parcelMark", "wasteAlways", "appliancesAlways", "homeBlocks", "poolPick", "carPick", "secSummary", "camClips", "sceneConfirm", "energyPick", "gridMerge", "notices", "modes", "modeKids", "leaveSkip", "leaveAdd", "uncounted", "noTurnOn", "mediaByRoom", "tapToggle", "confirmSwitch", "windowHeat", "airHint", "hazardHint", "haNotes", "editLock", "editPin", "xmas", "plugPick", "powerDevices", "roomPower", "roomPowerEnergy", "weatherTemp", "roomClimate", "roomPics", "tilePics", "guestWifi", "vacPick", "personMap", "personTravel", "adminRules"];
+var HOUSE_KEYS = ["hide", "secAllow", "doorbell", "baby", "calendars", "calColors", "todayMax", "onNow", "onNowMax", "airLimits", "todos", "camControl", "headerPersons", "fuel", "links", "todoDone", "hueGroups", "weather", "meters", "maintIgnore", "nightCheck", "wasteDone", "wasteCleared", "wasteLinks", "wasteMark", "parcelMark", "wasteAlways", "appliancesAlways", "homeBlocks", "poolPick", "carPick", "secSummary", "camClips", "sceneConfirm", "energyPick", "gridMerge", "solarCost", "haCards", "notices", "birthdays", "agenda", "modes", "modeKids", "leaveSkip", "leaveAdd", "uncounted", "noTurnOn", "mediaByRoom", "tapToggle", "confirmSwitch", "windowHeat", "airHint", "hazardHint", "haNotes", "editLock", "editPin", "xmas", "plugPick", "powerDevices", "roomPower", "roomPowerEnergy", "weatherTemp", "roomClimate", "roomPics", "tilePics", "guestWifi", "vacPick", "personMap", "personTravel", "adminRules"];
 var houseContainer = (k) => k.startsWith("security:");
 function takeSettings(to, from, mode = "house") {
   const c = (o) => JSON.parse(JSON.stringify(o ?? null));
@@ -18193,6 +19538,7 @@ function todoCard(ctx, key, { container, minus } = {}) {
 // custom_components/hauspanel/frontend/lib/layouts.js
 init_meals();
 init_wifi();
+init_hacard();
 init_links();
 
 // custom_components/hauspanel/frontend/lib/fuel.js
@@ -18773,626 +20119,26 @@ init_util();
 init_camera();
 init_domains();
 init_weather();
-
-// custom_components/hauspanel/frontend/lib/agenda.js
-init_util();
-init_dialogs();
-init_popkit();
-init_i18n();
-init_conn();
-var CAL_COLORS = ["#ffb547", "#5ac8fa", "#ff6b8b", "#7bd88f", "#b48cff", "#ff8f4d", "#4dd4c6", "#f5d547"];
-var HA_COLORS = {
-  primary: "#03a9f4",
-  accent: "#ff9800",
-  red: "#f44336",
-  pink: "#e91e63",
-  purple: "#926bc7",
-  "deep-purple": "#6e41ab",
-  indigo: "#3f51b5",
-  blue: "#2196f3",
-  "light-blue": "#03a9f4",
-  cyan: "#00bcd4",
-  teal: "#009688",
-  green: "#4caf50",
-  "light-green": "#8bc34a",
-  lime: "#cddc39",
-  yellow: "#ffeb3b",
-  amber: "#ffc107",
-  orange: "#ff9800",
-  "deep-orange": "#ff6f22",
-  brown: "#795548",
-  "light-grey": "#bdbdbd",
-  grey: "#9e9e9e",
-  "dark-grey": "#606060",
-  "blue-grey": "#607d8b",
-  black: "#000000",
-  white: "#ffffff"
-};
-function haCalColor(v) {
-  if (typeof v !== "string") return null;
-  const c = v.trim().toLowerCase();
-  if (HA_COLORS[c]) return `var(--${c}-color, ${HA_COLORS[c]})`;
-  return /^#([0-9a-f]{3}|[0-9a-f]{6})$/.test(c) ? c : null;
-}
-function calColor(calId, { own = {}, ha = {}, calendars = [] } = {}) {
-  if (own[calId]) return own[calId];
-  const fromHa = haCalColor(ha[calId]);
-  if (fromHa) return fromHa;
-  const i = calendars.indexOf(calId);
-  return CAL_COLORS[(i < 0 ? 0 : i) % CAL_COLORS.length];
-}
-function parseCalDate(v) {
-  if (!v) return null;
-  if (v.dateTime) return { date: new Date(v.dateTime), allDay: false };
-  if (v.date) {
-    const [y, m, d] = v.date.split("-").map(Number);
-    return { date: new Date(y, m - 1, d), allDay: true };
-  }
-  return null;
-}
-function parseDue(due) {
-  if (!due) return null;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(due)) {
-    const [y, m, d] = due.split("-").map(Number);
-    return { date: new Date(y, m - 1, d, 23, 59, 59), allDay: true };
-  }
-  return { date: new Date(due), allDay: false };
-}
-var Agenda = class {
-  constructor(ctx, onChange) {
-    this.ctx = ctx;
-    this.onChange = onChange;
-    this.events = [];
-    this.items = [];
-    this._watch = /* @__PURE__ */ new Map();
-    this.haColors = {};
-    this._timer = setInterval(() => this.refresh(), 5 * 60 * 1e3);
-  }
-  destroy() {
-    clearInterval(this._timer);
-  }
-  calendars() {
-    const sel = this.ctx.settings.s.calendars;
-    return (sel ?? this.ctx.model.calendars).filter((id) => this.ctx.hass.states[id]);
-  }
-  todoLists() {
-    const sel = this.ctx.settings.s.todos;
-    return (sel ?? this.ctx.model.todos).filter((id) => this.ctx.hass.states[id]);
-  }
-  /** The calendar's colour: picked in HausPanel (house setting calColors), set in Home Assistant, otherwise one by its place. */
-  color(calId) {
-    return calColor(calId, { own: this.ctx.settings?.s?.calColors || {}, ha: this.haColors, calendars: this.ctx.model.calendars });
-  }
-  /** Reads the colours Home Assistant keeps for the calendars (entity registry options; needs no admin). */
-  async loadColors() {
-    const ids = this.ctx.model?.calendars || [];
-    if (!ids.length || !this.ctx.hass?.callWS) return;
-    try {
-      const res = await this.ctx.hass.callWS({ type: "config/entity_registry/get_entries", entity_ids: ids });
-      const out = {};
-      for (const [id, e] of Object.entries(res || {})) if (e?.options?.calendar?.color) out[id] = e.options.calendar.color;
-      this.haColors = out;
-    } catch {
-    }
-  }
-  /** Called on every hass update: refresh when a calendar or list changed. */
-  watch(hass) {
-    let changed = false;
-    for (const id of [...this.calendars(), ...this.todoLists()]) {
-      const st = hass.states[id];
-      if (this._watch.get(id) !== st?.last_updated + st?.state) {
-        this._watch.set(id, st?.last_updated + st?.state);
-        changed = true;
-      }
-    }
-    if (changed) this._refreshSoon();
-  }
-  _refreshSoon() {
-    clearTimeout(this._soon);
-    this._soon = setTimeout(() => this.refresh(), 300);
-  }
-  async fetchEvents(start, end, cals = this.calendars()) {
-    await whenReady2();
-    const hass = this.ctx.hass;
-    const out = [];
-    await Promise.all(
-      cals.map(async (cal) => {
-        try {
-          const res = await hass.callApi("GET", `calendars/${cal}?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}`);
-          for (const ev of res) {
-            const s = parseCalDate(ev.start);
-            const e = parseCalDate(ev.end);
-            if (!s) continue;
-            out.push({
-              cal,
-              summary: ev.summary || "",
-              location: ev.location,
-              description: ev.description,
-              uid: ev.uid,
-              recurrenceId: ev.recurrence_id,
-              rrule: ev.rrule,
-              start: s.date,
-              end: e?.date || s.date,
-              allDay: s.allDay
-            });
-          }
-        } catch (err) {
-          console.warn("HausPanel: calendar", cal, err);
-        }
-      })
-    );
-    out.sort((a, b) => a.start - b.start);
-    return out;
-  }
-  async refresh() {
-    if (this._waiting) return;
-    this._waiting = true;
-    await whenReady2();
-    this._waiting = false;
-    const today2 = startOfDay(/* @__PURE__ */ new Date());
-    const [events, items] = await Promise.all([this.fetchEvents(today2, addDays(today2, 14)), this.fetchItems(), this.loadColors()]);
-    this.events = events;
-    this.items = items;
-    this.onChange();
-  }
-  async fetchItems() {
-    const hass = this.ctx.hass;
-    const out = [];
-    await Promise.all(
-      this.todoLists().map(async (list) => {
-        try {
-          const res = await hass.callWS({ type: "todo/item/list", entity_id: list });
-          for (const it of res.items || []) {
-            if (it.status !== "needs_action") continue;
-            const due = parseDue(it.due);
-            out.push({ list, uid: it.uid, summary: it.summary, due: due?.date || null, allDay: due?.allDay ?? true });
-          }
-        } catch (err) {
-          console.warn("HausPanel: todo", list, err);
-        }
-      })
-    );
-    out.sort((a, b) => (a.due ?? Infinity) - (b.due ?? Infinity));
-    return out;
-  }
-  todayEvents() {
-    const now = /* @__PURE__ */ new Date();
-    return this.events.filter((e) => e.allDay ? sameDay(e.start, now) || e.start <= now && e.end > now : sameDay(e.start, now) || e.start <= now && e.end > now);
-  }
-  remainingToday() {
-    const now = /* @__PURE__ */ new Date();
-    return this.todayEvents().filter((e) => e.allDay || e.end > now);
-  }
-  overdue() {
-    const now = /* @__PURE__ */ new Date();
-    return this.items.filter((i) => i.due && i.due < now && !(i.allDay && sameDay(i.due, now)));
-  }
-  dueToday() {
-    const now = /* @__PURE__ */ new Date();
-    return this.items.filter((i) => i.due && sameDay(i.due, now) && !(i.due < now && !i.allDay));
-  }
-  async complete(item) {
-    await this.ctx.hass.callService("todo", "update_item", { entity_id: item.list, item: item.uid, status: "completed" });
-    this.items = this.items.filter((i) => i !== item);
-    this.onChange();
-  }
-  async addItem(list, summary) {
-    await this.ctx.hass.callService("todo", "add_item", { entity_id: list, item: summary });
-    this._refreshSoon();
-  }
-};
-function eventRow(ctx, ev, onTap) {
-  const hass = ctx.hass;
-  const time = ev.allDay ? t("all_day") : `${formatTime(hass, ev.start)} \u2013 ${formatTime(hass, ev.end)}`;
-  const el = h(
-    "div",
-    { class: `hp-ev${onTap ? " tap" : ""}`, ...onTap ? { role: "button", tabindex: "0" } : {} },
-    h("span", { class: "hp-ev-dot", style: { background: ctx.agenda.color(ev.cal) } }),
-    h("div", { class: "hp-ev-text" }, h("div", { class: "hp-ev-title" }, ev.summary), h("small", {}, [time, ev.location].filter(Boolean).join(" \xB7 ")))
-  );
-  if (onTap) el.addEventListener("click", (e) => {
-    e.stopPropagation();
-    onTap(ev);
-  });
-  return el;
-}
-function weekRange(date, firstDay = 1) {
-  const d = startOfDay(date);
-  const start = addDays(d, -((d.getDay() - firstDay + 7) % 7));
-  const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
-  return { start, end: addDays(start, 7), days };
-}
-function calFeatures(st) {
-  const f = Number(st?.attributes?.supported_features) || 0;
-  return { add: !!(f & 1), del: !!(f & 2), edit: !!(f & 4) };
-}
-var pad = (n) => String(n).padStart(2, "0");
-var dayKey2 = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-var localStamp = (d) => `${dayKey2(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
-var isoLocal = (d) => `${dayKey2(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:00`;
-function createEventData({ summary, allDay, start, last, location: location2, description }) {
-  const out = { summary: String(summary || "").trim() };
-  if (allDay) Object.assign(out, { start_date: dayKey2(start), end_date: dayKey2(addDays(startOfDay(last < start ? start : last), 1)) });
-  else Object.assign(out, { start_date_time: localStamp(start), end_date_time: localStamp(last > start ? last : new Date(start.getTime() + 36e5)) });
-  if (location2?.trim()) out.location = location2.trim();
-  if (description?.trim()) out.description = description.trim();
-  return out;
-}
-function updateEventMsg(calId, ev, fields) {
-  const d = createEventData(fields);
-  const event = {
-    summary: d.summary,
-    dtstart: fields.allDay ? d.start_date : isoLocal(fields.start),
-    dtend: fields.allDay ? d.end_date : isoLocal(new Date(d.end_date_time.replace(" ", "T"))),
-    location: d.location || "",
-    description: d.description || ""
-  };
-  return { type: "calendar/event/update", entity_id: calId, uid: ev.uid, ...ev.recurrenceId ? { recurrence_id: ev.recurrenceId } : {}, event };
-}
-var deleteEventMsg = (calId, ev) => ({ type: "calendar/event/delete", entity_id: calId, uid: ev.uid, ...ev.recurrenceId ? { recurrence_id: ev.recurrenceId } : {} });
-function openEventEditor(ctx, { ev = null, day: day3 = /* @__PURE__ */ new Date(), onDone = () => {
-} } = {}) {
-  const hass = ctx.hass;
-  const cals = ctx.agenda.calendars();
-  const canAdd2 = cals.filter((c) => calFeatures(hass.states[c]).add);
-  const feats = ev ? calFeatures(hass.states[ev.cal]) : { add: true, edit: true, del: false };
-  const editable = !ev || feats.edit;
-  const sheet = openSheet(ctx, { title: ev ? editable ? t("cal_edit_event") : ev.summary : t("cal_new_event"), subtitle: t("calendar"), cls: "tall" });
-  const start0 = ev ? ev.start : (() => {
-    const d = startOfDay(day3);
-    d.setHours((/* @__PURE__ */ new Date()).getHours() + 1);
-    return d;
-  })();
-  const last0 = ev ? ev.allDay ? addDays(ev.end, -1) : ev.end : new Date(start0.getTime() + 36e5);
-  let allDay = ev ? ev.allDay : false;
-  const title = h("input", { class: "hp-input", placeholder: t("cal_title"), value: ev?.summary || "" });
-  const calSel = h("select", { class: "hp-select" }, ...(ev ? [ev.cal] : canAdd2).map((c) => h("option", { value: c, selected: ev?.cal === c }, hass.states[c]?.attributes.friendly_name || c)));
-  if (ev) calSel.disabled = true;
-  const allBtn = h("button", { class: "hp-chip" }, t("all_day"));
-  const from = h("input", { class: "hp-input" });
-  const to = h("input", { class: "hp-input" });
-  const setKind = () => {
-    const keepS = from.value;
-    const keepE = to.value;
-    from.type = to.type = allDay ? "date" : "datetime-local";
-    allBtn.classList.toggle("active", allDay);
-    const sDay = keepS ? keepS.slice(0, 10) : dayKey2(start0);
-    const eDay = keepE ? keepE.slice(0, 10) : dayKey2(last0);
-    from.value = allDay ? sDay : `${sDay}T${keepS.slice(11, 16) || `${pad(start0.getHours())}:${pad(start0.getMinutes())}`}`;
-    to.value = allDay ? eDay : `${eDay}T${keepE.slice(11, 16) || `${pad(last0.getHours())}:${pad(last0.getMinutes())}`}`;
-  };
-  setKind();
-  allBtn.addEventListener("click", () => {
-    allDay = !allDay;
-    setKind();
-  });
-  const loc = h("input", { class: "hp-input", placeholder: t("cal_location"), value: ev?.location || "" });
-  const desc = h("textarea", { class: "hp-input hp-ev-desc", placeholder: t("cal_description"), rows: 3 }, ev?.description || "");
-  const err = h("div", { class: "hp-muted small hp-ev-err" });
-  const parse = (v) => allDay ? (() => {
-    const [y, m, d] = v.split("-").map(Number);
-    return new Date(y, m - 1, d);
-  })() : new Date(v);
-  const fields = () => ({ summary: title.value, allDay, start: parse(from.value), last: parse(to.value), location: loc.value, description: desc.value });
-  const label = (txt, el) => h("label", { class: "hp-ev-field" }, h("small", {}, txt), el);
-  const form = h(
-    "div",
-    { class: "hp-ev-form" },
-    title,
-    ...ev ? [] : [label(t("calendar"), calSel)],
-    h("div", { class: "hp-ev-allday" }, allBtn),
-    label(t("cal_from"), from),
-    label(t("cal_to"), to),
-    loc,
-    desc,
-    err
-  );
-  if (!editable) [title, from, to, loc, desc, allBtn].forEach((x) => {
-    x.disabled = true;
-  });
-  const save = btn("mdi:check", t("save"), "primary");
-  save.addEventListener("click", async () => {
-    const f = fields();
-    if (!f.summary.trim()) {
-      err.textContent = t("cal_need_title");
-      title.focus();
-      return;
-    }
-    if (Number.isNaN(f.start.getTime()) || Number.isNaN(f.last.getTime())) {
-      err.textContent = t("cal_need_time");
-      return;
-    }
-    save.disabled = true;
-    try {
-      if (ev) await hass.callWS(updateEventMsg(ev.cal, ev, f));
-      else await hass.callService("calendar", "create_event", { entity_id: calSel.value, ...createEventData(f) });
-      sheet.close();
-      ctx.agenda._refreshSoon?.();
-      onDone();
-    } catch (e) {
-      save.disabled = false;
-      err.textContent = e?.message || String(e);
-    }
-  });
-  const del = ev && feats.del ? btn("mdi:delete-outline", t("remove"), "danger") : null;
-  if (del) twoTap(del, async () => {
-    try {
-      await hass.callWS(deleteEventMsg(ev.cal, ev));
-      sheet.close();
-      ctx.agenda._refreshSoon?.();
-      onDone();
-    } catch (e) {
-      err.textContent = e?.message || String(e);
-    }
-  });
-  sheet.body.append(form, h("div", { class: "hp-sheet-actions" }, ...del ? [del] : [], ...editable ? [save] : []));
-  if (!ev) setTimeout(() => title.focus(), 50);
-  return sheet;
-}
-function itemRow(ctx, item, onDone) {
-  const hass = ctx.hass;
-  const now = /* @__PURE__ */ new Date();
-  const over = item.due && item.due < now && !(item.allDay && sameDay(item.due, now));
-  const when2 = item.due ? sameDay(item.due, now) ? item.allDay ? t("today") : formatTime(hass, item.due) : formatDate(hass, item.due, { day: "numeric", month: "short" }) : "";
-  const check = h("button", { class: "hp-check", "aria-label": t("done") }, icon("mdi:check"));
-  const row3 = h(
-    "div",
-    { class: `hp-item ${over ? "overdue" : ""}` },
-    check,
-    h(
-      "div",
-      { class: "hp-ev-text" },
-      h("div", { class: "hp-ev-title" }, item.summary),
-      h("small", {}, [when2, hass.states[item.list]?.attributes.friendly_name].filter(Boolean).join(" \xB7 "))
-    )
-  );
-  check.addEventListener("click", async (e) => {
-    e.stopPropagation();
-    row3.classList.add("done");
-    await ctx.agenda.complete(item);
-    onDone?.();
-  });
-  return row3;
-}
-var VIEW_KEY = "hauspanel.calView";
-function openCalendar(ctx) {
-  const hass = ctx.hass;
-  let month = /* @__PURE__ */ new Date();
-  month.setDate(1);
-  month = startOfDay(month);
-  let selected = startOfDay(/* @__PURE__ */ new Date());
-  let events = [];
-  const grid = h("div", { class: "hp-month" });
-  const dayList = h("div", { class: "hp-day-list" });
-  const title = h("div", { class: "hp-month-title" });
-  const prev = h("button", { class: "hp-round ghost", "aria-label": t("previous") }, icon("mdi:chevron-left"));
-  const next = h("button", { class: "hp-round ghost", "aria-label": t("next") }, icon("mdi:chevron-right"));
-  const todayBtn = h("button", { class: "hp-chip" }, t("today"));
-  const firstDay = firstWeekday(hass);
-  let view = (() => {
-    try {
-      return localStorage.getItem(VIEW_KEY) === "week" ? "week" : "month";
-    } catch {
-      return "month";
-    }
-  })();
-  const viewChips = (cls) => {
-    const m = h("button", { class: "hp-chip", dataset: { v: "month" } }, t("cal_month"));
-    const w = h("button", { class: "hp-chip", dataset: { v: "week" } }, t("cal_week"));
-    m.addEventListener("click", () => setView("month"));
-    w.addEventListener("click", () => setView("week"));
-    return h("div", { class: `hp-modes hp-pk-chips hp-cal-views ${cls}` }, m, w);
-  };
-  const views = viewChips("head");
-  const viewsBody = viewChips("body");
-  const week = h("div", { class: "hp-week" });
-  const layout = h("div", { class: "hp-cal-layout" }, grid, dayList);
-  const canAdd2 = () => ctx.agenda.calendars().some((c) => calFeatures(hass.states[c]).add);
-  const canTouch = (e) => {
-    const f = calFeatures(hass.states[e.cal]);
-    return !!e.uid && (f.edit || f.del);
-  };
-  const reload = () => load2();
-  const tapEvent = (e) => canTouch(e) ? openEventEditor(ctx, { ev: e, onDone: reload }) : null;
-  const addOn = (day3) => openEventEditor(ctx, { day: day3, onDone: reload });
-  const plusBtn = (day3) => {
-    const b = h("button", { class: "hp-round ghost small hp-cal-add", "aria-label": t("cal_new_event") }, icon("mdi:plus"));
-    b.addEventListener("click", (e) => {
-      e.stopPropagation();
-      addOn(day3);
-    });
-    return b;
-  };
-  let weekStart = weekRange(/* @__PURE__ */ new Date(), firstDay).start;
-  const drawWeek = () => {
-    const r = weekRange(weekStart, firstDay);
-    title.textContent = `${formatDate(hass, r.start, { day: "numeric", month: "short" })} \u2013 ${formatDate(hass, addDays(r.end, -1), { day: "numeric", month: "short" })}`;
-    week.replaceChildren(...r.days.map((day3) => {
-      const evs = events.filter((e) => sameDay(e.start, day3) || e.start < day3 && e.end > day3);
-      return h(
-        "div",
-        { class: `hp-wk-day ${sameDay(day3, /* @__PURE__ */ new Date()) ? "today" : ""}` },
-        h("div", { class: "hp-wk-head" }, h("small", {}, formatDate(hass, day3, { weekday: "short" })), h("b", {}, String(day3.getDate())), ...canAdd2() ? [plusBtn(day3)] : []),
-        h("div", { class: "hp-wk-evs" }, ...evs.length ? evs.map((e) => eventRow(ctx, e, canTouch(e) ? tapEvent : null)) : [h("div", { class: "hp-wk-free" }, "\u2013")])
-      );
-    }));
-  };
-  const drawDay = () => {
-    dayList.replaceChildren(
-      h("div", { class: "hp-day-head" }, h("span", {}, formatDate(hass, selected, { weekday: "long", day: "numeric", month: "long" })), ...canAdd2() ? [plusBtn(selected)] : [])
-    );
-    const list = events.filter((e) => sameDay(e.start, selected) || e.start < selected && e.end > selected);
-    if (!list.length) dayList.append(h("div", { class: "hp-empty" }, t("no_events")));
-    list.forEach((e) => dayList.append(eventRow(ctx, e, canTouch(e) ? tapEvent : null)));
-  };
-  const draw = () => {
-    for (const b of [...views.children, ...viewsBody.children]) b.classList.toggle("active", b.dataset.v === view);
-    layout.hidden = view !== "month";
-    week.hidden = view !== "week";
-    if (view === "week") {
-      drawWeek();
-      return;
-    }
-    title.textContent = formatDate(hass, month, { month: "long", year: "numeric" });
-    grid.replaceChildren();
-    const base = new Date(2024, 0, 1 + (firstDay + 6) % 7);
-    for (let i = 0; i < 7; i++) grid.append(h("div", { class: "hp-wd" }, formatDate(hass, addDays(base, i), { weekday: "short" })));
-    const offset = (month.getDay() - firstDay + 7) % 7;
-    const start = addDays(month, -offset);
-    for (let i = 0; i < 42; i++) {
-      const day3 = addDays(start, i);
-      const evs = events.filter((e) => sameDay(e.start, day3) || e.start < day3 && e.end > day3);
-      const cell = h(
-        "button",
-        {
-          class: `hp-day ${day3.getMonth() !== month.getMonth() ? "other" : ""} ${sameDay(day3, /* @__PURE__ */ new Date()) ? "today" : ""} ${sameDay(day3, selected) ? "sel" : ""}`
-        },
-        h("span", {}, String(day3.getDate())),
-        h("div", { class: "hp-dots" }, evs.slice(0, 4).map((e) => h("i", { style: { background: ctx.agenda.color(e.cal) } })))
-      );
-      cell.addEventListener("click", () => {
-        selected = day3;
-        draw();
-      });
-      grid.append(cell);
-    }
-    drawDay();
-  };
-  let loadNo = 0;
-  const load2 = async () => {
-    const no = ++loadNo;
-    let start;
-    let end;
-    if (view === "week") ({ start, end } = weekRange(weekStart, firstDay));
-    else {
-      start = addDays(month, -((month.getDay() - firstDay + 7) % 7));
-      end = addDays(start, 42);
-    }
-    const got = await ctx.agenda.fetchEvents(start, end);
-    if (no !== loadNo) return;
-    events = got;
-    draw();
-  };
-  prev.addEventListener("click", () => {
-    if (view === "week") weekStart = addDays(weekStart, -7);
-    else month = new Date(month.getFullYear(), month.getMonth() - 1, 1);
-    load2();
-  });
-  next.addEventListener("click", () => {
-    if (view === "week") weekStart = addDays(weekStart, 7);
-    else month = new Date(month.getFullYear(), month.getMonth() + 1, 1);
-    load2();
-  });
-  todayBtn.addEventListener("click", () => {
-    month = /* @__PURE__ */ new Date();
-    month.setDate(1);
-    month = startOfDay(month);
-    selected = startOfDay(/* @__PURE__ */ new Date());
-    weekStart = weekRange(/* @__PURE__ */ new Date(), firstDay).start;
-    load2();
-  });
-  const setView = (v) => {
-    if (v === view) return;
-    view = v;
-    try {
-      localStorage.setItem(VIEW_KEY, v);
-    } catch {
-    }
-    if (v === "week") weekStart = weekRange(selected, firstDay).start;
-    else {
-      month = new Date(weekStart.getFullYear(), weekStart.getMonth(), 1);
-    }
-    load2();
-  };
-  const sheet = openSheet(ctx, { title: t("calendar"), cls: "full", actions: h("div", { class: "hp-month-nav" }, views, todayBtn, prev, title, next) });
-  if (!ctx.agenda.calendars().length) {
-    sheet.body.append(h("div", { class: "hp-empty" }, t("no_calendars")));
-    return;
-  }
-  sheet.body.append(viewsBody, layout, week);
-  draw();
-  load2();
-}
-function openReminders(ctx) {
-  const sheet = openSheet(ctx, { title: t("reminders"), cls: "tall" });
-  const lists = ctx.agenda.todoLists();
-  const draw = () => {
-    sheet.body.replaceChildren();
-    if (!lists.length) {
-      sheet.body.append(h("div", { class: "hp-empty" }, t("no_lists")));
-      return;
-    }
-    const input = h("input", { class: "hp-input", placeholder: t("new_reminder") });
-    const listSel = h("select", { class: "hp-select" }, lists.map((l) => h("option", { value: l }, ctx.hass.states[l]?.attributes.friendly_name || l)));
-    input.addEventListener("keydown", async (e) => {
-      if (e.key === "Enter" && input.value.trim()) {
-        await ctx.agenda.addItem(listSel.value, input.value.trim());
-        input.value = "";
-      }
-    });
-    sheet.body.append(h("div", { class: "hp-add-reminder" }, input, lists.length > 1 ? listSel : null));
-    const over = ctx.agenda.overdue();
-    const today2 = ctx.agenda.dueToday();
-    const rest = ctx.agenda.items.filter((i) => !over.includes(i) && !today2.includes(i));
-    const section2 = (label, items, cls) => {
-      if (!items.length) return;
-      sheet.body.append(h("div", { class: `hp-group-label ${cls || ""}` }, label));
-      items.forEach((i) => sheet.body.append(itemRow(ctx, i, draw)));
-    };
-    section2(t("overdue"), over, "red");
-    section2(t("today"), today2);
-    section2(t("later"), rest);
-    if (!ctx.agenda.items.length) sheet.body.append(h("div", { class: "hp-empty" }, t("all_done")));
-  };
-  draw();
-  sheet.updaters.push(() => {
-    if (sheet._items !== ctx.agenda.items) {
-      sheet._items = ctx.agenda.items;
-      if (!sheet.body.contains(document.activeElement)) draw();
-    }
-  });
-  sheet._items = ctx.agenda.items;
-}
-var TODAY_MAX = [3, 5, 8, 0];
-function todayShown(evs, items, max) {
-  const n = TODAY_MAX.includes(Number(max)) ? Number(max) : 3;
-  const cut = (list) => n ? list.slice(0, n) : [...list];
-  const e = cut(evs || []);
-  const i = cut(items || []);
-  return { evs: e, items: i, more: (evs || []).length + (items || []).length - e.length - i.length };
-}
-function todayCard(ctx) {
-  const el = h("div", { class: "hp-today", role: "button", tabindex: "0" });
-  el.addEventListener("click", (e) => {
-    if (ctx.editing) return;
-    if (e.target.closest(".hp-check")) return;
-    openCalendar(ctx);
-  });
-  el.update = () => {
-    const evs = ctx.agenda.remainingToday();
-    const items = [...ctx.agenda.overdue(), ...ctx.agenda.dueToday()];
-    el.replaceChildren(h("div", { class: "hp-today-head" }, icon("mdi:calendar-today"), t("today")));
-    if (!evs.length && !items.length) {
-      el.append(h("div", { class: "hp-muted" }, t("today_free")));
-      return;
-    }
-    const body = h("div", { class: "hp-today-body" });
-    const shown = todayShown(evs, items, ctx.settings?.s?.todayMax);
-    shown.evs.forEach((e) => body.append(eventRow(ctx, e)));
-    shown.items.forEach((i) => body.append(itemRow(ctx, i)));
-    const more = shown.more;
-    if (more > 0) body.append(h("div", { class: "hp-muted" }, t("and_more", { n: more })));
-    el.append(body);
-  };
-  el.update();
-  return el;
-}
-
-// custom_components/hauspanel/frontend/lib/sidepanel.js
+init_agenda();
 init_securityview();
 init_i18n();
-var SIDE_DEFAULTS = { weather: true, agenda: true, status: true, scenes: true, scenesBig: false, onnow: false, favs: false, rooms: false, camera: false, cameras: [], agendaMax: 0, todoMax: 3, agendaDays: 14, hideOn: [], tabs: false };
-var sideFolded = (device) => device?.sideFolded === true;
+var SIDE_DEFAULTS = { weather: true, agenda: true, status: true, scenes: true, scenesBig: false, onnow: false, favs: false, rooms: false, camera: false, cameras: [], agendaMax: 0, todoMax: 3, agendaDays: 14, hideOn: [], tabs: false, weatherView: "hours", order: [] };
+var sideFolded = (device) => device?.sideFolded === true && device?.sideHandle !== false;
+var SIDE_BLOCKS = ["weather", "agenda", "status", "scenes", "onnow", "favs", "rooms", "camera"];
+var sideOrder = (side) => [.../* @__PURE__ */ new Set([...(Array.isArray(side?.order) ? side.order : []).filter((k) => SIDE_BLOCKS.includes(k)), ...SIDE_BLOCKS])];
+function sideMove(side, key, d) {
+  const order = sideOrder(side);
+  const shown = order.filter((k) => side?.[k]);
+  const other = shown[shown.indexOf(key) + d];
+  if (!shown.includes(key) || !other) return order;
+  return order.map((k) => k === key ? other : k === other ? key : k);
+}
+var SIDE_WEATHER = ["hours", "days", "both"];
+var sideDays = (daily, now, max = 5) => (daily || []).filter((d) => d?.datetime && startOfDay(new Date(d.datetime)) > startOfDay(now)).slice(0, max);
+function todoLine(agenda) {
+  const count = agenda?.items?.length || 0;
+  return count ? { count, over: agenda.overdue().length > 0 } : null;
+}
 var sideShownOn = (side, tab) => !(side?.hideOn || []).includes(String(tab || "home").startsWith("page:") ? tab : String(tab || "home"));
 var AGENDA_MAX = [0, 3, 6, "all"];
 var TODO_MAX = [3, 6, "all"];
@@ -19449,7 +20195,11 @@ function weatherWidget(ctx) {
     if (!c) return;
     const n = (v) => v != null ? `${formatNumber(ctx.hass, v, 0)}\xB0` : "\u2013";
     const hours = ctx.weather.hourly.filter((x) => new Date(x.datetime) > /* @__PURE__ */ new Date()).filter((_, i) => i % 2 === 0).slice(0, 5);
-    const sig = JSON.stringify([c.temperature, c.condition, c.high, c.low, hours.map((x) => [x.datetime, x.temperature, x.condition])]);
+    const view = ctx.settings.s.side?.weatherView;
+    const days = view === "days" || view === "both" ? sideDays(ctx.weather.daily, /* @__PURE__ */ new Date()) : [];
+    const showHours = view !== "days" || !days.length;
+    const rain = days.map((d) => rainText(ctx.hass, d));
+    const sig = JSON.stringify([c.temperature, c.condition, c.high, c.low, view, days.map((d, i) => [d.datetime, d.temperature, d.templow, d.condition, rain[i]]), hours.map((x) => [x.datetime, x.temperature, x.condition])]);
     if (el.dataset.sig === sig) return;
     el.dataset.sig = sig;
     el.replaceChildren(...[
@@ -19460,12 +20210,21 @@ function weatherWidget(ctx) {
         h("div", {}, h("b", {}, n(c.temperature)), h("small", {}, c.label)),
         h("div", { class: "hp-side-wx-hl" }, h("span", {}, `\u2191 ${n(c.high)}`), h("span", {}, `\u2193 ${n(c.low)}`))
       ),
-      hours.length ? h("div", { class: "hp-side-wx-hours" }, hours.map((x) => h(
+      showHours && hours.length ? h("div", { class: "hp-side-wx-hours" }, hours.map((x) => h(
         "div",
         {},
         h("small", {}, formatTime(ctx.hass, new Date(x.datetime)).replace(/:00(?=\D|$)/, "")),
         icon(WEATHER_ICONS[x.condition] || "mdi:weather-cloudy"),
         h("b", {}, n(x.temperature))
+      ))) : null,
+      days.length ? h("div", { class: "hp-side-wx-hours days" }, days.map((d, i) => h(
+        "div",
+        {},
+        h("small", {}, formatDate(ctx.hass, new Date(d.datetime), { weekday: "short" })),
+        icon(WEATHER_ICONS[d.condition] || "mdi:weather-cloudy"),
+        h("b", {}, n(d.temperature)),
+        h("small", {}, n(d.templow)),
+        rain.some(Boolean) ? h("small", { class: "rain" }, rain[i] || "\xA0") : null
       ))) : null
     ].filter(Boolean));
   };
@@ -19498,18 +20257,17 @@ function agendaWidget(ctx, max = 4, days = 14, todoMax = 3) {
         h("small", {}, e.allDay ? t("all_day") : formatTime(ctx.hass, e.start))
       ));
     }
-    if (todos.length) {
+    const line = todoLine(ctx.agenda);
+    if (!evs.length && !todos.length) rows.push(h("div", { class: "hp-muted small" }, t("no_upcoming")));
+    if (line) {
       const openTodos = (e) => {
         e.stopPropagation();
         if (!ctx.editing) openReminders(ctx);
       };
-      rows.push(h("div", { class: "hp-side-day", role: "button", tabindex: "0", onclick: openTodos }, t("reminders")));
+      rows.push(h("div", { class: "hp-side-day", role: "button", tabindex: "0", onclick: openTodos }, t("reminders"), h("span", { class: `hp-side-n ${line.over ? "red" : ""}` }, String(line.count))));
       for (const i of todos) rows.push(h("div", { class: "hp-side-ev todo", role: "button", tabindex: "0", onclick: openTodos }, icon("mdi:checkbox-blank-circle-outline"), h("span", {}, i.summary)));
     }
-    el.replaceChildren(
-      h("div", { class: "hp-label" }, icon("mdi:calendar-blank-outline"), t("upcoming")),
-      ...rows.length ? rows : [h("div", { class: "hp-muted small" }, t("no_upcoming"))]
-    );
+    el.replaceChildren(h("div", { class: "hp-label" }, icon("mdi:calendar-blank-outline"), t("upcoming")), ...rows);
   };
   el.update = () => {
   };
@@ -19519,27 +20277,36 @@ function agendaWidget(ctx, max = 4, days = 14, todoMax = 3) {
 function sideWidgets(ctx, { statusBlock: statusBlock2, roomNav: roomNav2, selected, scenes, onNow, favs, noRooms = false }) {
   const on = { ...SIDE_DEFAULTS, ...ctx.settings.s.side || {} };
   const needRooms = selected && selected !== "overview";
-  const parts = [];
-  if (on.weather) parts.push(weatherWidget(ctx));
-  if (on.agenda && (ctx.agenda.calendars().length || ctx.agenda.todoLists().length)) parts.push(agendaWidget(
-    ctx,
-    countLimit(on.agendaMax) ?? (on.status && on.scenes && ctx.allScenes().length ? 2 : on.status ? 3 : 4),
-    on.agendaDays,
-    countLimit(on.todoMax) ?? 3
-  ));
-  if (on.status) {
-    const sec = homeSecurity(ctx);
-    if (sec) parts.push(h("div", { class: "hp-side-status" }, sec));
-  }
-  if (on.scenes && scenes) {
-    const sc = scenes();
-    if (sc) parts.push(h("div", { class: `hp-side-scenes ${on.scenesBig ? "big" : ""}` }, sc));
-  }
-  if (on.onnow && onNow) parts.push(h("div", { class: "hp-side-onnow" }, onNow()));
-  if (on.favs && favs) parts.push(favs());
-  if (on.rooms && !noRooms || needRooms) parts.push(roomNav2(ctx, selected, { overview: true }));
-  const cams = on.camera ? sideCameras(ctx.hass, on) : [];
-  if (cams.length) parts.push(camerasWidget(ctx, cams));
+  const block = {
+    weather: () => on.weather && weatherWidget(ctx),
+    // With the security chips under the home status there is room for three events.
+    agenda: () => on.agenda && (ctx.agenda.calendars().length || ctx.agenda.todoLists().length) && agendaWidget(
+      ctx,
+      countLimit(on.agendaMax) ?? (on.status && on.scenes && ctx.allScenes().length ? 2 : on.status ? 3 : 4),
+      on.agendaDays,
+      countLimit(on.todoMax) ?? 3
+    ),
+    status: () => {
+      const sec = on.status && homeSecurity(ctx);
+      return sec && h("div", { class: "hp-side-status" }, sec);
+    },
+    // Scenes, small (on every page, so they are always at hand).
+    scenes: () => {
+      const sc = on.scenes && scenes && scenes();
+      return sc && h("div", { class: `hp-side-scenes ${on.scenesBig ? "big" : ""}` }, sc);
+    },
+    // What is on right now (lights, sockets, machines), small and two per row, when switched on for this panel.
+    onnow: () => on.onnow && onNow && h("div", { class: "hp-side-onnow" }, onNow()),
+    // Favourites of your own (#192), also with All rooms on Home.
+    favs: () => on.favs && favs && favs(),
+    rooms: () => (on.rooms && !noRooms || needRooms) && roomNav2(ctx, selected, { overview: true }),
+    // Cameras, live; the panel scrolls when they do not fit.
+    camera: () => {
+      const cams = on.camera ? sideCameras(ctx.hass, on) : [];
+      return cams.length && camerasWidget(ctx, cams);
+    }
+  };
+  const parts = sideOrder(on).map((k) => block[k]()).filter(Boolean);
   for (const p of parts) if (p.sideRefresh) ctx.live.push(p);
   const out = [];
   parts.forEach((p, i) => {
@@ -19550,6 +20317,7 @@ function sideWidgets(ctx, { statusBlock: statusBlock2, roomNav: roomNav2, select
 }
 
 // custom_components/hauspanel/frontend/lib/layouts.js
+init_agenda();
 init_catsheets();
 init_securityview();
 init_shades();
@@ -19642,12 +20410,12 @@ function printerForEntity(hass, entityId) {
 function runningPrinters(hass, { all = false } = {}) {
   return [...printerDevices(hass)].map((d) => printerOf(hass, d)).filter((p) => p && (all || ACTIVE.has(phaseOf(hass, p))));
 }
-var num4 = (hass, id) => {
+var num5 = (hass, id) => {
   const v = Number(hass.states[id]?.state);
   return id && Number.isFinite(v) ? v : null;
 };
 var leftMin = (hass, p) => {
-  const v = num4(hass, p.remaining);
+  const v = num5(hass, p.remaining);
   if (v != null) {
     const u = hass.states[p.remaining].attributes.unit_of_measurement;
     return u === "h" ? v * 60 : u === "s" ? v / 60 : v;
@@ -19675,7 +20443,7 @@ function printerName(hass, p) {
 function printerText(hass, p) {
   const s = phaseOf(hass, p);
   if (!ACTIVE.has(s)) return null;
-  const parts = [s === "pause" ? t("paused") : s === "running" ? `${Math.round(num4(hass, p.progress) || 0)} %` : t("printer_preparing")];
+  const parts = [s === "pause" ? t("paused") : s === "running" ? `${Math.round(num5(hass, p.progress) || 0)} %` : t("printer_preparing")];
   const m = leftMin(hass, p);
   if (s === "running" && m > 0) parts.push(t("left_n", { n: fmtLeft(m) }));
   return parts.join(" \xB7 ");
@@ -19808,7 +20576,7 @@ function openPrinter(ctx, p) {
     const pic = hs.states[p.cover]?.attributes.entity_picture;
     if (cover && pic && cover.getAttribute("src") !== pic) cover.src = pic;
     media.hidden = !camOk && !pic;
-    const prog = num4(hs, p.progress) ?? 0;
+    const prog = num5(hs, p.progress) ?? 0;
     bar.style.strokeDasharray = `${Math.max(0.5, s === "finish" ? 100 : prog)} 100`;
     pct.textContent = `${Math.round(s === "finish" ? 100 : prog)}`;
     pct.append(h("span", {}, "%"));
@@ -19824,19 +20592,19 @@ function openPrinter(ctx, p) {
     const end = Date.parse(hs.states[p.end]?.state);
     eta.textContent = active && Number.isFinite(end) ? t("app_done_at", { time: formatTime(hs, new Date(end)) }) : s === "finish" ? t("printer_done") : "";
     eta.hidden = !eta.textContent;
-    const L = num4(hs, p.layer);
-    const LL = num4(hs, p.layers);
-    const z = num4(hs, p.z);
+    const L = num5(hs, p.layer);
+    const LL = num5(hs, p.layers);
+    const z = num5(hs, p.z);
     sLayer.v.textContent = L != null && LL ? `${L} / ${LL}` : z != null ? `Z ${z.toFixed(z < 10 ? 2 : 1)} mm` : "\u2013";
     const temp = (a, b) => {
-      const v = num4(hs, a);
-      const tg = num4(hs, b);
+      const v = num5(hs, a);
+      const tg = num5(hs, b);
       return v == null ? "\u2013" : tg ? `${Math.round(v)}\xB0 / ${Math.round(tg)}\xB0` : `${Math.round(v)}\xB0`;
     };
     sNoz.v.textContent = temp(p.nozzle, p.nozzleT);
     sBed.v.textContent = temp(p.bed, p.bedT);
-    const g = num4(hs, p.weight);
-    const len = num4(hs, p.length);
+    const g = num5(hs, p.weight);
+    const len = num5(hs, p.length);
     sMat.v.textContent = g ? `${Math.round(g)} g${len ? ` \xB7 ${len.toFixed(1)} m` : ""}` : "\u2013";
     sMat.hidden = !p.weight;
     const tray = hs.states[p.tray]?.attributes || {};
@@ -19874,6 +20642,146 @@ function openPrinter(ctx, p) {
   };
   update(hass);
   sheet.updaters.push(update);
+}
+
+// custom_components/hauspanel/frontend/lib/kitchen.js
+init_util();
+init_domains();
+init_dialogs();
+init_usage();
+init_appliance();
+init_popkit();
+init_i18n();
+var KITCHEN_ICONS = { oven: "mdi:stove", steam: "mdi:pot-steam-outline", coffee: "mdi:coffee-maker-outline" };
+var HINT = /^(bean_container_empty|water_tank_empty|drip_tray_full|keep_milk_tank_cool|descaling_in_\d+_cups|calc_n_clean_in\d+cups|device_(should_be|descaling|cleaning|calc_n_clean)_\w+|(regular_)?preheat_finished)$/;
+var DROPS = /* @__PURE__ */ new Set(["", "off", "unknown", "unavailable", "none"]);
+function kitchenParts(hass, dev, idx) {
+  const ents = (idx ? devEntities(hass, dev, idx) : Object.values(hass.entities || {}).filter((e) => e.device_id === dev)).filter((e) => !e.disabled_by && !e.hidden && hass.states[e.entity_id]);
+  const find2 = (dom, key, re) => {
+    const mine = ents.filter((e) => dom.includes(e.entity_id.split(".")[0]));
+    return (mine.find((e) => key.includes(e.translation_key)) || mine.find((e) => re.test(e.entity_id)))?.entity_id || null;
+  };
+  const sensors = ents.filter((e) => e.entity_id.startsWith("sensor."));
+  return {
+    dev,
+    kind: kitchenKind(hass, dev, idx),
+    ...applianceSlots(hass, [dev], () => true, idx),
+    temp: find2(["sensor"], ["oven_current_cavity_temperature"], /_(cavity_temperature|garraumtemperatur)$/),
+    target: find2(["number", "sensor"], ["setpoint_temperature"], /_(setpoint_temperature|solltemperatur)$/),
+    light: find2(["light", "binary_sensor"], ["internal_light", "interior_illumination_active"], /_(internal_light|innenbeleuchtung|interior_illumination_active)$/),
+    selected: find2(["select", "sensor"], ["selected_program"], /_(selected_program|ausgewahltes_programm)$/),
+    counters: sensors.filter((e) => /_counter$/.test(e.translation_key || "")).map((e) => e.entity_id).sort(),
+    hints: sensors.filter((e) => HINT.test(e.translation_key || "")).map((e) => e.entity_id).sort()
+  };
+}
+var known = (st) => !!st && !DROPS.has(String(st.state).toLowerCase());
+function programName(hass, id) {
+  const st = id && hass.states[id];
+  if (!known(st)) return null;
+  const own = fmtState(hass, st);
+  if (own && own !== st.state) return own;
+  const x = String(st.state).replace(/^.*program_/, "").replace(/_/g, " ").trim();
+  return x.charAt(0).toUpperCase() + x.slice(1);
+}
+function readKitchen(hass, p) {
+  const st = hass.states[p.state];
+  const r = readAppliance(hass, p);
+  const raw = r.raw;
+  const plain2 = r.phase !== "off" || ["", "off", "inactive", "standby", "ready", "idle", "unknown", "unavailable"].includes(raw);
+  const label = !st || st.state === "unavailable" ? t("unavailable") : plain2 ? stateLabel2(r) : fmtState(hass, st) || st.state;
+  const program = r.active || r.phase === "later" ? programName(hass, p.program) || programName(hass, p.selected) : p.kind === "coffee" && raw === "ready" ? programName(hass, p.selected) : null;
+  return { r, label, program, left: r.left, progress: r.progress, attention: !plain2 };
+}
+var timeLeft = (min) => t("min_left", { n: Math.max(1, Math.round(min)) });
+function kitchenText(hass, p) {
+  const k = readKitchen(hass, p);
+  if (!k.r.active) return k.label;
+  return [k.r.phase === "pause" ? k.label : k.program || k.label, k.left != null ? timeLeft(k.left) : k.progress != null ? `${Math.round(k.progress)} %` : null].filter(Boolean).join(" \xB7 ");
+}
+function kitchenFacts(hass, p) {
+  const out = [];
+  const value = (id) => {
+    const st = hass.states[id];
+    const v = Number(st?.state);
+    return st && st.state !== "" && Number.isFinite(v) ? `${formatNumber(hass, v, 0)}${st.attributes.unit_of_measurement ? ` ${st.attributes.unit_of_measurement}` : ""}` : null;
+  };
+  const add = (key, ic, label, v) => {
+    if (v) out.push({ key, icon: ic, label, value: v });
+  };
+  add("temp", "mdi:thermometer", t("kit_temp"), p.temp && value(p.temp));
+  add("target", "mdi:thermometer-check", t("kit_target"), p.target && value(p.target));
+  if (p.door && known(hass.states[p.door])) add("door", "mdi:door", t("kit_door"), t(doorOpen(hass, p.door) ? "ov_open_short" : "ov_closed_short"));
+  if (p.light && known({ state: hass.states[p.light]?.state === "off" ? "no" : hass.states[p.light]?.state })) add("light", "mdi:lightbulb-outline", t("kit_light"), t(hass.states[p.light].state === "on" ? "on" : "off"));
+  for (const id of p.counters) add(id, "mdi:counter", entityName(hass, id), value(id));
+  return out;
+}
+var kitchenHints = (hass, p) => p.hints.filter((id) => ["present", "confirmed"].includes(hass.states[id]?.state)).map((id) => entityName(hass, id));
+function openKitchen(ctx, dev) {
+  const hass = ctx.hass;
+  const d = hass.devices?.[dev];
+  const first = kitchenParts(hass, dev);
+  if (!first.state) return null;
+  const area = d?.area_id && ctx.model.areaById.get(d.area_id)?.name;
+  const rg = ring2();
+  const big = h("b");
+  const unit = h("small");
+  const center = h("div", { class: "hp-app-center" }, big, unit);
+  const look = h("div", { class: "hp-app-drum kitchen" }, icon(KITCHEN_ICONS[first.kind]));
+  const status = h("span", { class: "hp-app-status" });
+  const prog = h("div", { class: "hp-app-prog" });
+  const eta = h("div", { class: "hp-app-eta" });
+  const hero2 = h("div", { class: `hp-app-hero kitchen ${first.kind}` }, h("div", { class: "hp-app-dial" }, rg.svg, look, center), h("div", { class: "hp-app-info" }, status, prog, eta));
+  const stats = h("div", { class: "hp-app-stats hp-pr-stats" });
+  const hints = h("div", { class: "hp-app-hints" });
+  const more = h("button", { class: "hp-btn ghost" }, icon("mdi:home-assistant"), t("more_short"));
+  const sheet = openSheet(ctx, { title: d?.name_by_user || d?.name || "", subtitle: area, cls: "appliance machine" });
+  more.addEventListener("click", () => {
+    sheet.close();
+    openMoreInfo(ctx.root, first.state);
+  });
+  sheet.body.append(hero2, stats, hints, h("div", { class: "hp-sheet-actions hp-app-foot" }, more));
+  let sig = null;
+  let els = [];
+  const update = (hs) => {
+    const p = kitchenParts(hs, dev);
+    if (!p.state) return;
+    const k = readKitchen(hs, p);
+    const { r } = k;
+    hero2.classList.toggle("active", r.active);
+    hero2.classList.toggle("paused", r.phase === "pause");
+    rg.set(r.active ? r.progress : r.phase === "done" ? 100 : 0);
+    rg.svg.classList.toggle("idle", !r.active && r.phase !== "done");
+    if (r.active && k.left != null) {
+      big.textContent = k.left >= 60 ? `${Math.floor(k.left / 60)}:${String(Math.round(k.left % 60)).padStart(2, "0")}` : String(Math.max(1, Math.round(k.left)));
+      unit.textContent = t(k.left >= 60 ? "app_h_left" : "app_min_left");
+    } else if (r.active && k.progress != null) {
+      big.textContent = String(Math.round(k.progress));
+      unit.textContent = "%";
+    } else big.textContent = unit.textContent = "";
+    center.classList.toggle("empty", !big.textContent);
+    look.classList.toggle("dim", !!big.textContent);
+    status.textContent = k.label;
+    status.dataset.phase = k.attention ? "fail" : r.phase;
+    prog.replaceChildren(...k.program ? [h("span", {}, k.program)] : []);
+    prog.hidden = !k.program;
+    eta.textContent = r.active && k.left != null ? t("app_done_at", { time: formatTime(hs, new Date(Date.now() + k.left * 6e4)) }) : "";
+    eta.hidden = !eta.textContent;
+    const facts = kitchenFacts(hs, p);
+    const next = facts.map((f) => f.key).join();
+    if (next !== sig) {
+      sig = next;
+      els = facts.map((f) => stat(f.icon, f.label));
+      stats.replaceChildren(...els);
+      stats.hidden = !els.length;
+    }
+    els.forEach((el, i) => el.set(facts[i].value));
+    const up2 = kitchenHints(hs, p);
+    hints.replaceChildren(...up2.map((txt) => h("div", { class: "hp-app-hint" }, icon("mdi:information-outline"), h("span", {}, txt))));
+    hints.hidden = !up2.length;
+  };
+  update(hass);
+  sheet.updaters.push(update);
+  return sheet;
 }
 
 // custom_components/hauspanel/frontend/lib/layouts.js
@@ -20112,22 +21020,30 @@ function autoCamera(hass, bell) {
   const own = bellCameras(hass).filter((id) => dev && deviceOf2(hass, id) === dev);
   return own.find((id) => /live/i.test(id)) || own[0] || bellCameras(hass).find((id) => areaOf2(hass, id) && areaOf2(hass, id) === areaOf2(hass, bell)) || null;
 }
-function openers(hass, bell) {
+function isBellRelay(hass, bell, id) {
   const dev = bell && deviceOf2(hass, bell);
+  return domainOf(id) === "button" && !!dev && deviceOf2(hass, id) === dev && /relay|buzzer|summer|(^|[_\s])(open|öffn|oeffn|offn)/i.test(`${id.split(".")[1]} ${hass.states[id].attributes.friendly_name || ""}`.replace(/doorstation/gi, ""));
+}
+function openers(hass) {
+  const rank = { cover: 0, lock: 0, button: 1, input_button: 1, script: 2 };
+  const name = (id) => hass.states[id].attributes.friendly_name || id;
   return Object.keys(hass.states).filter((id) => {
     const d = domainOf(id);
+    if (!(d in rank) || hass.entities?.[id]?.hidden) return false;
     if (d === "cover") return OPENER_COVERS.has(hass.states[id].attributes.device_class);
-    if (d === "lock") return true;
-    if (d === "button") return !!dev && deviceOf2(hass, id) === dev && /relay|buzzer|summer|(^|[_\s])(open|öffn|oeffn|offn)/i.test(`${id.split(".")[1]} ${hass.states[id].attributes.friendly_name || ""}`.replace(/doorstation/gi, ""));
-    return false;
-  });
+    return d === "lock" || !hass.entities?.[id]?.entity_category;
+  }).sort((a, b) => rank[domainOf(a)] - rank[domainOf(b)] || name(a).localeCompare(name(b)));
+}
+function pressOpener(hass, id) {
+  const call = { cover: ["cover", "open_cover"], lock: ["lock", "unlock"], button: ["button", "press"], input_button: ["input_button", "press"], script: ["script", "turn_on"] }[domainOf(id)];
+  return call ? hass.callService(...call, { entity_id: id }) : void 0;
 }
 function autoOpener(hass, bell) {
-  const all = openers(hass, bell);
-  const relays = all.filter((id) => domainOf(id) === "button").sort();
+  const all = Object.keys(hass.states);
+  const relays = all.filter((id) => isBellRelay(hass, bell, id)).sort();
   if (relays.length) return relays[0];
   const area = areaOf2(hass, bell);
-  return all.find((id) => domainOf(id) === "cover" && area && areaOf2(hass, id) === area) || null;
+  return all.find((id) => domainOf(id) === "cover" && OPENER_COVERS.has(hass.states[id].attributes.device_class) && area && areaOf2(hass, id) === area) || null;
 }
 var bellConfig = (ctx) => ctx.settings.s.doorbell || {};
 var bellEnabled = (ctx) => {
@@ -20151,8 +21067,8 @@ function ringNow(ctx, bell) {
   const opener = bellOpener(ctx, bell);
   if (opener) {
     const dev = ctx.hass.devices?.[deviceOf2(ctx.hass, opener)];
-    const isBuzzer = domainOf(opener) === "button";
-    const name = isBuzzer ? t("doorbell_buzzer") : dev?.name_by_user || dev?.name || ctx.hass.states[opener]?.attributes.friendly_name || opener;
+    const isBuzzer = !["cover", "lock"].includes(domainOf(opener));
+    const name = isBellRelay(ctx.hass, bell, opener) ? t("doorbell_buzzer") : isBuzzer ? ctx.hass.states[opener]?.attributes.friendly_name || opener : dev?.name_by_user || dev?.name || ctx.hass.states[opener]?.attributes.friendly_name || opener;
     const label = h("span", {}, name);
     const b = h("button", { class: "hp-camfull-act" }, icon(isBuzzer ? "mdi:door-open" : domainOf(opener) === "lock" ? "mdi:lock-open-variant-outline" : "mdi:gate-open"), label);
     let timer = null;
@@ -20172,10 +21088,7 @@ function ringNow(ctx, bell) {
       b.classList.remove("armed");
       b.classList.add("done");
       label.textContent = name;
-      const d = domainOf(opener);
-      if (d === "cover") ctx.hass.callService("cover", "open_cover", { entity_id: opener });
-      else if (d === "lock") ctx.hass.callService("lock", "unlock", { entity_id: opener });
-      else ctx.hass.callService("button", "press", { entity_id: opener });
+      pressOpener(ctx.hass, opener);
       setTimeout(() => b.classList.remove("done"), 2500);
     });
     actions.push(b);
@@ -20248,12 +21161,7 @@ function openDoor(ctx, bell) {
   const foot = h("div", { class: "hp-sheet-actions hp-app-foot hp-pr-foot" });
   if (opener) {
     const isLock = domainOf(opener) === "lock";
-    const b = twoTap(btn(isLock ? "mdi:lock-open-variant-outline" : domainOf(opener) === "cover" ? "mdi:gate-open" : "mdi:door-open", t("doorbell_buzzer"), "primary"), () => {
-      const d = domainOf(opener);
-      if (d === "cover") ctx.hass.callService("cover", "open_cover", { entity_id: opener });
-      else if (d === "lock") ctx.hass.callService("lock", "unlock", { entity_id: opener });
-      else ctx.hass.callService("button", "press", { entity_id: opener });
-    }, t("doorbell_open_confirm"));
+    const b = twoTap(btn(isLock ? "mdi:lock-open-variant-outline" : domainOf(opener) === "cover" ? "mdi:gate-open" : "mdi:door-open", t("doorbell_buzzer"), "primary"), () => pressOpener(ctx.hass, opener), t("doorbell_open_confirm"));
     foot.append(b);
   }
   const visBtn = btn("mdi:account-search-outline", t("vis_title"));
@@ -20303,6 +21211,7 @@ init_camera();
 init_securityview();
 init_domains();
 init_dialogs();
+init_editlock();
 init_drag();
 init_climate();
 init_i18n();
@@ -20409,6 +21318,7 @@ function openGate(ctx, id) {
 
 // custom_components/hauspanel/frontend/lib/roompop.js
 init_wifi();
+init_hacard();
 init_timers();
 init_switching();
 init_waterheater();
@@ -20432,13 +21342,16 @@ function climateTiles(hass, climates, pick) {
   const rest = climates.filter((id) => id !== ring3);
   return { ring: ring3, tiles: rest.map((id) => ({ id, heat: heatOnly(hass, id), named: rest.length > 1 || heatOnly(hass, id) })) };
 }
+var isSpecial = (k) => /^(app|prn|car|pol|bel|hpu|net|bby|wbx):|^card:(wifi$|ha:)/.test(k);
+var isRobot = (id) => ["vacuum", "lawn_mower"].includes(domainOf(id));
+var devGridKeys = (arranged, powerDevs = /* @__PURE__ */ new Set()) => arranged.filter((k) => isSpecial(k) || powerDevs.has(k) || isRobot(k));
 function openRoomPopup(ctx, areaId) {
   const hass = ctx.hass;
   const area = ctx.model.areaById.get(areaId);
   if (!area) return;
   const parts = machineParts(ctx);
   const added = new Set(ctx.settings.cont(`room:${areaId}`).added || []);
-  const arranged = ctx.settings.arrange(`room:${areaId}`, roomItems(ctx, area), (k) => !!hass.states[k] || /^(app|prn|car|pol|bel|hpu|net|bby|wbx):|^card:wifi$/.test(k)).items.filter((k) => !parts.has(k) || added.has(k));
+  const arranged = ctx.settings.arrange(`room:${areaId}`, roomItems(ctx, area), (k) => !!hass.states[k] || /^(app|prn|car|pol|bel|hpu|net|bby|wbx):|^card:(wifi$|ha:)/.test(k)).items.filter((k) => !parts.has(k) || added.has(k));
   const tiles = arranged.filter((id) => hass.states[id]);
   const once2 = dedupeGroups(hass, tiles);
   const lightGroups = addedLightGroups(hass, tiles, once2, added);
@@ -20469,7 +21382,8 @@ function openRoomPopup(ctx, areaId) {
   const stopCams = () => {
     for (const c of live4.splice(0)) c.stop();
   };
-  const sheet = openSheet(ctx, { title: area.name, subtitle: area.floor?.name || "", cls: "appliance roompop", onClose: stopCams, duo: { page: true, cols: true, hero: ".hp-rp-hero2:not(.noring) > .hp-rp-dial" } });
+  const editB = showChangeButtons2(ctx) ? h("button", { class: "hp-round ghost", "aria-label": t("rp_customise"), title: t("rp_customise") }, icon("mdi:pencil-outline")) : null;
+  const sheet = openSheet(ctx, { title: area.name, subtitle: area.floor?.name || "", cls: "appliance roompop", ...editB ? { actions: editB } : {}, onClose: stopCams, duo: { page: true, cols: true, hero: ".hp-rp-hero2:not(.noring) > .hp-rp-dial" } });
   const updaters = [];
   const camC = `room:${area.id}:cams`;
   const camRow = h("div", { class: "hp-rp-cams" });
@@ -20638,14 +21552,13 @@ function openRoomPopup(ctx, areaId) {
     body.append(el);
     updaters.push((hs) => el.update(hs));
   }
-  const isSpecial = (k) => /^(app|prn|car|pol|bel|hpu|net|bby|wbx):|^card:wifi$/.test(k);
   const powerDevs = new Set(tiles.filter((id) => powerDeviceOf(ctx, id)));
   const devGrid = h("div", { class: "hp-rp-devgrid" });
-  for (const key of arranged) {
+  for (const key of devGridKeys(arranged, powerDevs)) {
     const special = isSpecial(key);
-    if (!special && !powerDevs.has(key)) continue;
     if (key === WIFI_KEY && !wifiInfo(ctx.hass, ctx.settings.s.guestWifi)) continue;
-    const el = key === WIFI_KEY ? wifiCard(ctx) : special ? deviceKeyTile(ctx, key, { container: `room:${areaId}`, variant: "tile" }) : createTile(ctx, key, { size: 1, areaName: area.name, variant: "tile", container: `room:${areaId}` });
+    if (isHaCard(key) && !haCardOf(ctx.settings.s, key)) continue;
+    const el = key === WIFI_KEY ? wifiCard(ctx) : isHaCard(key) ? haCardTile(ctx, key) : special ? deviceKeyTile(ctx, key, { container: `room:${areaId}`, variant: "tile" }) : createTile(ctx, key, { size: 1, areaName: area.name, variant: "tile", container: `room:${areaId}` });
     devGrid.append(el);
     updaters.push((hs) => el.update?.(hs));
   }
@@ -20724,7 +21637,7 @@ function openRoomPopup(ctx, areaId) {
         const on = isOn(st);
         row3.classList.toggle("on", on);
         sw.classList.toggle("on", on);
-        const col = on ? lightColor(st) : null;
+        const col = lampGlow(st);
         icBox.style.background = col || "";
         icBox.style.boxShadow = col ? `0 0 14px ${col}` : "";
         ic.icon = on ? "mdi:lightbulb-on" : "mdi:lightbulb-outline";
@@ -20841,8 +21754,8 @@ function openRoomPopup(ctx, areaId) {
       });
     }
   }
-  const known = /* @__PURE__ */ new Set([...lights, ...lightGroups, ...shades, ...covers, ...switches, ...locks, ...players, ...powerDevs, ...boilers, ...climate ? [climate] : []]);
-  const rest = tiles.filter((id) => !known.has(id) && domainOf(id) !== "climate" && id !== area.temperature);
+  const known2 = /* @__PURE__ */ new Set([...lights, ...lightGroups, ...shades, ...covers, ...switches, ...locks, ...players, ...powerDevs, ...tiles.filter(isRobot), ...boilers, ...climate ? [climate] : []]);
+  const rest = tiles.filter((id) => !known2.has(id) && domainOf(id) !== "climate" && id !== area.temperature);
   if (rest.length) {
     const list = section2("mdi:dots-grid", t("rp_other"), "", () => t("rp_n_items", { n: rest.length }), "other");
     for (const id of rest) {
@@ -20904,7 +21817,7 @@ function openRoomPopup(ctx, areaId) {
       const on = lights.filter((id) => isOn(hs.states[id]));
       const avg = on.length ? Math.round(on.reduce((a, id) => a + pctOf(hs.states[id]), 0) / on.length) : 0;
       c.el.classList.toggle("on", on.length > 0);
-      c.el.style.setProperty("--lc", on.length ? lightColor(hs.states[on[0]]) || "#ffc46e" : "transparent");
+      c.el.style.setProperty("--lc", lampGlow(hs.states[on[0]]) || "transparent");
       c.el.style.setProperty("--lv", String(avg / 100));
       const timer = on.length ? groupTimerText(ctx, on) : "";
       c.val.textContent = on.length ? `${on.length}/${lights.length} \xB7 ${timer || `${avg} %`}` : t("off");
@@ -21043,13 +21956,12 @@ function openRoomPopup(ctx, areaId) {
     }
     sec.setOpen(open || !tile && OPEN.get(sec.key) === true);
   }
-  const goRoom = h("button", { class: "hp-btn ghost" }, icon("mdi:pencil-outline"), h("span", {}, t("rp_customise")));
   const cats = sections.map((x) => ({ cat: x.cat, label: x.key.slice(areaId.length + 1) }));
-  goRoom.addEventListener("click", () => openRoomEdit(ctx, areaId, cats, () => {
+  editB?.addEventListener("click", () => guarded2(ctx, () => openRoomEdit(ctx, areaId, cats, () => {
     sheet.close();
     setTimeout(() => openRoomPopup(ctx, areaId), 250);
-  }));
-  sheet.body.append(hero2, camRow, body, h("div", { class: "hp-sheet-actions hp-app-foot" }, goRoom));
+  })));
+  sheet.body.append(hero2, camRow, body);
   const motionFact = (hs) => {
     const p = showPresence ? roomPresence(hs, area, trackedOf(ctx), camerasOf(ctx), presenceSkip(ctx, area.id)) : null;
     if (!p) return null;
@@ -21060,6 +21972,10 @@ function openRoomPopup(ctx, areaId) {
       icon(p.on ? ic : "mdi:account-off-outline"),
       h("div", {}, h("b", {}, p.on ? t(word2) : t("rp_motion_empty", { t: since(p.since) })), h("small", {}, t("rp_motion")))
     );
+  };
+  const vibrationFact = (hs) => {
+    const v = showPresence ? roomVibration(hs, area, presenceSkip(ctx, area.id)) : null;
+    return v?.on ? h("div", { class: "hp-rp-fact warn" }, icon("mdi:vibrate"), h("div", {}, h("b", {}, t("vibration")), h("small", {}, t("pe_since", { time: since(v.since) })))) : null;
   };
   const update = (hs) => {
     const tv = num(hs, area.temperature) ?? (climate ? hs.states[climate]?.attributes.current_temperature : null);
@@ -21082,7 +21998,7 @@ function openRoomPopup(ctx, areaId) {
       if (psub.textContent !== p.sub) psub.textContent = p.sub;
     }
     const lit = lights.filter((id) => isOn(hs.states[id]));
-    hero2.style.setProperty("--glow", lit.length ? lightColor(hs.states[lit[0]]) || "#ffc46e" : "rgba(120,140,220,.5)");
+    hero2.style.setProperty("--glow", lampGlow(hs.states[lit[0]]) || "rgba(120,140,220,.5)");
     const doorFact = (st) => {
       const open = doorsOpen(st, doors);
       const txt = open ? t("th_n_open", { n: open }) : t(doors.length === 1 ? "rp_door_closed" : "rp_doors_closed");
@@ -21105,7 +22021,8 @@ function openRoomPopup(ctx, areaId) {
         h("div", {}, h("b", {}, winTxt), h("small", {}, t("th_windows")))
       )] : [],
       ...doors.length ? [doorFact(hs)] : [],
-      ...motionFact(hs) ? [motionFact(hs)] : []
+      ...motionFact(hs) ? [motionFact(hs)] : [],
+      ...vibrationFact(hs) ? [vibrationFact(hs)] : []
     );
     hero2.hidden = tv == null && hv == null && !climate && !pills.childElementCount && !powerBox;
     updaters.forEach((u) => u(hs));
@@ -21124,7 +22041,7 @@ function openRoomEdit(ctx, areaId, cats, onDone) {
   const hass = ctx.hass;
   const area = ctx.model.areaById.get(areaId);
   const C = `room:${areaId}`;
-  const SPECIAL = /^(app|prn|car|pol|bel|hpu|net|bby|wbx):|^card:wifi$/;
+  const SPECIAL = /^(app|prn|car|pol|bel|hpu|net|bby|wbx):|^card:(wifi$|ha:)/;
   let changed = false;
   const sheet = openSheet(ctx, { title: t("rp_customise"), subtitle: area.name, cls: "qsheet ov-room-edit", onClose: () => {
     if (changed) onDone();
@@ -21180,8 +22097,10 @@ function openRoomEdit(ctx, areaId, cats, onDone) {
   const presBox = h("div", { class: "hp-qlist" });
   const presIds = presenceSources(ctx.hass, area);
   const presRows = byDevice(presIds, "mdi:account-eye-outline");
-  if (presRows.length > 1) eyeList(presBox, `room:${areaId}:pres`, presRows);
+  const presPick = presRows.length > 1 || presIds.some((id) => ctx.hass.states[id]?.attributes.device_class === "vibration");
+  if (presPick) eyeList(presBox, `room:${areaId}:pres`, presRows);
   const label = (key) => {
+    if (isHaCard(key)) return { ic: "mdi:home-assistant", name: haCardName(haCardOf(ctx.settings.s, key)) || t("hacard"), sub: t("hacard") };
     if (key === WIFI_KEY) return { ic: "mdi:wifi", name: t("wifi_guest"), sub: ctx.settings.s.guestWifi?.ssid || "" };
     if (SPECIAL.test(key)) {
       const i = deviceKeyInfo(ctx, key);
@@ -21361,7 +22280,7 @@ function openRoomEdit(ctx, areaId, cats, onDone) {
     powerBox,
     ...climates.length > 1 ? [h("div", { class: "hp-label hp-ov-label" }, t("room_climate")), h("p", { class: "hp-muted small" }, t("room_climate_hint")), climBox] : [],
     ...camIds.length ? [h("div", { class: "hp-label hp-ov-label" }, t("cameras")), h("p", { class: "hp-muted small" }, t("rp_cams_hint")), camBox] : [],
-    ...presRows.length > 1 ? [h("div", { class: "hp-label hp-ov-label" }, t("rp_motion")), h("p", { class: "hp-muted small" }, t("rp_pres_hint")), presBox] : [],
+    ...presPick ? [h("div", { class: "hp-label hp-ov-label" }, t("rp_motion")), h("p", { class: "hp-muted small" }, t("rp_pres_hint")), presBox] : [],
     list,
     h("div", { class: "hp-sheet-actions hp-app-foot" }, add, done)
   );
@@ -21826,6 +22745,25 @@ function sensorWhat(hass, id) {
   for (let i = 0; i < 3 && FILLER2.test(rest); i++) rest = rest.replace(FILLER2, "").trim();
   return rest && !ONLY_FILLER.test(rest) ? rest.charAt(0).toUpperCase() + rest.slice(1) : name;
 }
+var ANY_BIN = /^(abfall|m(ü|ue)ll)?(arten|termine?|abholung(en)?|abfuhr|leerung(en)?)$|^(waste )?(types?|collections?|pickups?|days?( to)?|dates?|tage|termine?)$/i;
+var plain = (s) => String(s ?? "").trim().toLowerCase();
+function wasteAlias(hass, id) {
+  const a = hass.states[id]?.attributes || {};
+  if (hass.entities?.[id]?.platform !== "waste_collection_schedule") return null;
+  const all = [
+    ...Array.isArray(a.types) ? a.types : [],
+    ...Array.isArray(a.next_types) ? a.next_types : [],
+    ...Array.isArray(a.upcoming) ? a.upcoming.map((c) => c?.type) : []
+  ].filter((x) => typeof x === "string" && x.trim());
+  if (new Set(all.map(plain)).size !== 1) return null;
+  const dev = hass.entities?.[id]?.device_id;
+  const field = dev && Object.values(hass.entities).find((e) => e.device_id === dev && e.entity_id.startsWith("text.") && e.platform === "waste_collection_schedule" && e.translation_key === "name");
+  const own = field ? String(hass.states[field.entity_id]?.state || "").trim() : "";
+  const name = own && !["unknown", "unavailable"].includes(own) ? own : sensorWhat(hass, id);
+  const type = all[0].trim();
+  if (!name || ANY_BIN.test(name) || ONLY_FILLER.test(name) || plain(name).includes(plain(type))) return null;
+  return { type, name };
+}
 function sensorTypes(hass, id, nextDay) {
   const a = hass.states[id].attributes;
   if (!Array.isArray(a.types) || !a.types.length) return [sensorWhat(hass, id)];
@@ -21862,13 +22800,21 @@ async function loadPickups(hass, fetchEvents, { days = 14, now = /* @__PURE__ */
   const end = addDays(start, days);
   const out = [];
   const seen = /* @__PURE__ */ new Set();
+  const alias = /* @__PURE__ */ new Map();
+  for (const id of sensors) {
+    const x = wasteAlias(hass, id);
+    if (x && !alias.has(plain(x.type))) alias.set(plain(x.type), x.name);
+  }
   const add = (day3, what, src) => {
     if (!day3 || day3 < start || day3 >= end) return;
     const key = dayKey3(day3);
-    const label = String(what || "").trim() || t("waste");
+    const said = String(what || "").trim() || t("waste");
+    const own = alias.get(plain(said));
+    const label = own || said;
     if (seen.has(`${key}|${label.toLowerCase()}`)) return;
     seen.add(`${key}|${label.toLowerCase()}`);
-    out.push({ day: day3, key, what: label, src, ...wasteKind(label) });
+    const look = wasteKind(label);
+    out.push({ day: day3, key, what: label, src, ...own && look.kind === "other" ? wasteKind(said) : look, ...own ? { named: true } : {} });
   };
   for (const cal of calendars) {
     try {
@@ -21882,13 +22828,14 @@ async function loadPickups(hass, fetchEvents, { days = 14, now = /* @__PURE__ */
     const n = Number(a.daysTo);
     if (!Number.isFinite(n)) continue;
     const day3 = addDays(start, n);
-    for (const what of sensorTypes(hass, id, day3)) add(day3, what, "sensor");
+    const one = wasteAlias(hass, id);
+    for (const what of one ? [one.type] : sensorTypes(hass, id, day3)) add(day3, what, "sensor");
   }
   return samePickups(out);
 }
 function samePickups(out) {
   const words = (p) => ` ${p.what.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(" ")} `;
-  const kept = out.filter((p) => !out.some((o) => o !== p && o.key === p.key && words(o).length < words(p).length && words(p).includes(words(o)))).filter((p, _, all) => !(p.src === "sensor" && p.kind !== "other" && all.some((o) => o.src === "cal" && o.key === p.key && o.kind === p.kind)));
+  const kept = out.filter((p) => !out.some((o) => o !== p && o.key === p.key && words(o).length < words(p).length && words(p).includes(words(o)))).filter((p, _, all) => !(p.src === "sensor" && all.some((o) => o.src === "cal" && o.key === p.key && (o.kind === p.kind || p.kind === "other" && !p.named))));
   return kept.sort((x, y) => x.day - y.day || x.what.localeCompare(y.what));
 }
 function pickupDone(done, now = /* @__PURE__ */ new Date()) {
@@ -22241,7 +23188,7 @@ function openChristmas(ctx) {
   const modes = h("div", { class: "hp-ov-modes hp-xm-modes" }, ...modeBtns);
   const list = h("div", { class: "hp-xm-list" });
   const edit = btn("mdi:pencil-outline", t("xm_edit"));
-  edit.addEventListener("click", () => openXmasEdit(ctx, () => build()));
+  edit.addEventListener("click", () => openXmasEdit(ctx, () => build2()));
   const foot = h("div", { class: "hp-sheet-actions hp-app-foot" }, edit);
   const left = h("div", { class: "hp-xm-left" }, heroEl, stats, modes);
   const right = h("div", { class: "hp-xm-right" }, list, foot);
@@ -22249,7 +23196,7 @@ function openChristmas(ctx) {
   let rows = [];
   let heads = [];
   let shownIds = [];
-  const build = () => {
+  const build2 = () => {
     const all = ids();
     shownIds = all;
     const hs = ctx.hass;
@@ -22342,7 +23289,7 @@ function openChristmas(ctx) {
     for (const b of modeBtns) b.classList.toggle("active", b.dataset.m === "all" ? isAll : b.dataset.m === "off" ? ok.length > 0 && !on.length : isOut);
     modeBtns[1].hidden = !outIds.length || outIds.length === ok.length;
   };
-  build();
+  build2();
   sheet.updaters.push(draw);
   return sheet;
 }
@@ -22475,7 +23422,7 @@ function openXmasIntro(ctx) {
       sheet.close();
       return;
     }
-    guarded(ctx, () => {
+    guarded2(ctx, () => {
       decide(true);
       sheet.close();
       ctx.rerender?.();
@@ -22739,7 +23686,7 @@ function openModes(ctx) {
   const here = (hass) => modeIds(ctx.settings.s).filter((id) => hass.states[id]);
   const kidsHere = (hass, id) => (modeKids(ctx.settings.s)[id] || []).filter((k) => hass.states[k]);
   const lineOf = (hass, id) => isDropdown(id) ? dropdownRow(hass, id) : isDatetime(id) ? datetimeRow(hass, id) : switchRow(hass, id);
-  const build = (hass) => {
+  const build2 = (hass) => {
     rows = here(hass).flatMap((id) => {
       const el = lineOf(hass, id);
       const kids = kidsHere(hass, id);
@@ -22851,7 +23798,7 @@ function openModes(ctx) {
     const next = `${here(hass).join()}|${JSON.stringify(modeKids(ctx.settings.s))}`;
     if (next !== sig) {
       sig = next;
-      build(hass);
+      build2(hass);
     }
     rows.forEach((r) => r.upd(hass));
     sub.textContent = modesText(hass, modesSummary(hass, modeIds(ctx.settings.s)));
@@ -22956,7 +23903,7 @@ var bells = (ctx) => memo(ctx, "bells", () => doorbells(ctx.hass));
 var unifi = (ctx) => memo(ctx, "unifi", () => unifiNet(ctx.hass));
 var prints = (ctx, all) => memo(ctx, all ? "printersAll" : "printers", () => runningPrinters(ctx.hass, all ? { all: true } : void 0));
 var babyCam = (ctx) => memo(ctx, "babyCam", () => babyCamera(ctx));
-var exists = (ctx) => (k) => k.startsWith("sep:") || !!ctx.hass.states[k] || (isLinkKey(k) ? !!linkOf(ctx.settings.s, k) : false) || (isTodoKey(k) ? !!ctx.hass.states[todoOfKey(k)] : false) || (k === MEALS_KEY ? mealCalendars(ctx.hass).length > 0 : false) || (k === WIFI_KEY ? !!wifiInfo(ctx.hass, ctx.settings.s.guestWifi) : false) || (k.startsWith("bby:") ? !!babyCam(ctx) : k.startsWith("wbx:") ? boxes(ctx).includes(k.slice(4)) : /^(app|prn|car|pol|bel|hpu|net):/.test(k) && !!ctx.hass.devices?.[k.slice(4)]);
+var exists = (ctx) => (k) => k.startsWith("sep:") || !!ctx.hass.states[k] || (isLinkKey(k) ? !!linkOf(ctx.settings.s, k) : false) || (isTodoKey(k) ? !!ctx.hass.states[todoOfKey(k)] : false) || (k === MEALS_KEY ? mealCalendars(ctx.hass).length > 0 : false) || isHaCard(k) && !!haCardOf(ctx.settings.s, k) || (k === WIFI_KEY ? !!wifiInfo(ctx.hass, ctx.settings.s.guestWifi) : false) || (k.startsWith("bby:") ? !!babyCam(ctx) : k.startsWith("wbx:") ? boxes(ctx).includes(k.slice(4)) : /^(app|prn|car|pol|bel|hpu|net):/.test(k) && !!ctx.hass.devices?.[k.slice(4)]);
 function roomStats(ctx, area) {
   const hass = ctx.hass;
   const items = ctx.settings.arrange(`room:${area.id}`, area.tiles, exists(ctx)).items.filter((k) => !k.startsWith("sep:"));
@@ -23235,16 +24182,80 @@ function homeCats(ctx) {
   ctx.live.push(box);
   return box;
 }
+var foldKey = (container, key) => `${container}|${key}`;
+var isFolded = (ctx, key) => (ctx.settings.device?.folded || []).includes(key);
+function foldHead(ctx, el, key, folded) {
+  const label = t(folded ? "unfold" : "fold");
+  el.classList.add("hp-foldhead");
+  el.setAttribute("role", "button");
+  el.setAttribute("tabindex", "0");
+  el.setAttribute("aria-expanded", String(!folded));
+  el.title = label;
+  el.append(icon(folded ? "mdi:chevron-right" : "mdi:chevron-down", "hp-fold-ic"));
+  const go = () => {
+    const now = new Set(ctx.settings.device?.folded || []);
+    if (folded) now.delete(key);
+    else now.add(key);
+    ctx.settings.setDevice("folded", [...now]);
+  };
+  el.addEventListener("click", go);
+  el.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      go();
+    }
+  });
+  return el;
+}
+function sepHead(ctx, container, key, count) {
+  const el = createSeparator(ctx, container, key, ctx.settings.sepTitle(container, key));
+  if (ctx.editing) return el;
+  const folded = count[key] != null;
+  if (folded) el.append(h("span", { class: "hp-count" }, String(count[key])));
+  return foldHead(ctx, el, foldKey(container, key), folded);
+}
+function presenceSort(ctx, box) {
+  if (ctx.settings.device?.roomSort !== "presence" || ctx.editing) return (keys) => keys;
+  const areas = /* @__PURE__ */ new Map();
+  const of = (key) => {
+    const id = key.slice(5);
+    if (!areas.has(id)) areas.set(id, id === "_other" ? ctx.model.unassigned : ctx.model.areaById.get(id));
+    const a = areas.get(id);
+    return a ? roomPresence(ctx.hass, a, trackedOf(ctx), camerasOf(ctx), presenceSkip(ctx, id)) : null;
+  };
+  let base = null;
+  ctx.live.push({
+    update: () => {
+      if (!base || ctx.editing || ctx.sheets?.size || Date.now() - (ctx._lastTouch || 0) < 1e4) return;
+      const want = presenceOrder(base, of);
+      const els = new Map([...box.children].filter((el) => el.dataset?.key).map((el) => [el.dataset.key, el]));
+      const now = [...els.keys()];
+      const next = want.filter((k) => els.has(k));
+      if (next.length !== now.length || next.every((k, i) => k === now[i])) return;
+      const end = [...box.children].find((el) => !el.dataset?.key) || null;
+      for (const k of next) box.insertBefore(els.get(k), end);
+    }
+  });
+  return (keys) => {
+    base = [...keys];
+    return presenceOrder(keys, of);
+  };
+}
 function scenesBlock(ctx, container, autoScenes, label) {
   const { items, hidden } = ctx.settings.arrange(container, autoScenes, exists(ctx));
   if (!items.length && !ctx.editing) return null;
   const box = h("div", { class: "hp-scenes", dataset: { container } });
   for (const id of items) box.append(createScenePill(ctx, id, container));
   sortable(box, { onDrop: (keys) => ctx.settings.setOrder(container, keys), axis: "x" });
+  const fkey = foldKey(container, "scenes");
+  const folded = !ctx.editing && isFolded(ctx, fkey);
+  const label2 = h("div", { class: "hp-label" }, t("scenes"), h("span", { class: "hp-count" }, String(items.length)));
+  if (!ctx.editing) foldHead(ctx, label2, fkey, folded);
+  if (folded) return h("div", { class: "hp-scenes-block folded" }, label2);
   return h(
     "div",
     { class: "hp-scenes-block" },
-    h("div", { class: "hp-label" }, t("scenes"), h("span", { class: "hp-count" }, String(items.length))),
+    label2,
     h(
       "div",
       { class: "hp-scenes-wrap" },
@@ -23273,7 +24284,7 @@ function applyCardSize(ctx, el, key) {
 }
 var FAV_SIZES = ["2x2", "2x1", "4x1", "4x2"];
 var LIST_SIZES = ["2x2", "2x1", "4x1", "4x2", "2x3", "4x3", "4x4"];
-var favSizesFor = (key) => /^todo:/.test(String(key)) || key === "card:today" || key === "card:meals" ? LIST_SIZES : FAV_SIZES;
+var favSizesFor = (key) => /^todo:/.test(String(key)) || key === "card:today" || key === "card:meals" || isHaCard(String(key)) ? LIST_SIZES : FAV_SIZES;
 function favSize(ctx, el, key) {
   const sizes = favSizesFor(key);
   const size = ctx.settings.s.favSizes?.[key] || (key.startsWith("room:") ? "2x1" : "2x2");
@@ -23344,6 +24355,13 @@ function setPresence(el, p) {
   el.setAttribute("aria-label", t(word2));
   if (el.firstChild) el.firstChild.icon = ic;
 }
+var vibrationBadge = () => h("span", { class: "hp-presence vib", hidden: true, title: t("vibration"), "aria-label": t("vibration") }, icon("mdi:vibrate"));
+function setRoomMarks(ctx, hass, area, pres, vib) {
+  const on = !!ctx.prefs?.roomMotion;
+  const skip = on ? presenceSkip(ctx, area.id) : null;
+  setPresence(pres, on ? roomPresence(hass, area, trackedOf(ctx), camerasOf(ctx), skip) : null);
+  vib.hidden = !(on && roomVibration(hass, area, skip)?.on);
+}
 function editMinus(ctx, container, key) {
   const b = h("button", { class: "hp-edit-minus", "aria-label": t("hide") }, icon("mdi:minus"));
   b.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -23384,7 +24402,8 @@ function roomCard(ctx, area, container) {
   const dots = h("div", { class: "hp-dots" });
   const flame = h("span", { class: "hp-act small", hidden: true, title: t("heating_now") }, icon("mdi:fire"));
   const pres = presenceBadge();
-  const temp = h("div", { class: "hp-roomcard-temp" }, pres, shadeInfo, flame, h("span", { class: "hp-temp-val" }));
+  const vib = vibrationBadge();
+  const temp = h("div", { class: "hp-roomcard-temp" }, pres, vib, shadeInfo, flame, h("span", { class: "hp-temp-val" }));
   const name = roomName(ctx, area);
   const el = h(
     "div",
@@ -23429,7 +24448,7 @@ function roomCard(ctx, area, container) {
       dots.replaceChildren(...[...sig].map((c) => h("i", { class: c === "1" ? "on" : "" })));
     }
     temp.lastChild.textContent = roomTemp(ctx, area);
-    setPresence(pres, ctx.prefs?.roomMotion ? roomPresence(hass, area, trackedOf(ctx), camerasOf(ctx), presenceSkip(ctx, area.id)) : null);
+    setRoomMarks(ctx, hass, area, pres, vib);
     flame.hidden = !area.tiles.some((id) => id.startsWith("climate.") && ["heating", "preheating"].includes(hass.states[id]?.attributes.hvac_action));
     const sh = shadeState(ctx, stats);
     shadeBtn.hidden = !sh;
@@ -23617,6 +24636,7 @@ function overview(ctx, { container = "home", own = false, onAdd = null } = {}) {
   }
   const cards = availableCards(ctx);
   const valid = (k) => {
+    if (isHaCard(k)) return !!haCardOf(ctx.settings.s, k);
     if (k === WIFI_KEY) return !!wifiInfo(ctx.hass, ctx.settings.s.guestWifi);
     if (k.startsWith("card:")) return cards.includes(k);
     if (k.startsWith("room:")) {
@@ -23634,7 +24654,9 @@ function overview(ctx, { container = "home", own = false, onAdd = null } = {}) {
   const { items, hidden } = ctx.settings.arrange(container, auto, valid);
   const grid = h("div", { class: `hp-overview ${items.some((k) => k.startsWith("sep:")) ? "has-sep" : ""}`, dataset: { container } });
   watchSepRows(grid);
-  for (const key of items) {
+  const fold2 = foldItems(items, (k) => !ctx.editing && isFolded(ctx, foldKey(container, k)));
+  const roomOrder = presenceSort(ctx, grid);
+  for (const key of roomOrder(fold2.items)) {
     let el = null;
     if (key.startsWith("room:")) {
       const id = key.slice(5);
@@ -23644,7 +24666,7 @@ function overview(ctx, { container = "home", own = false, onAdd = null } = {}) {
     else if (key === "card:climate") el = climateCard(ctx, container);
     else if (key === "card:media") el = mediaCard(ctx, container);
     else if (key === "card:today") el = todayCardEl(ctx, container);
-    else if (key.startsWith("sep:")) el = createSeparator(ctx, container, key, ctx.settings.sepTitle(container, key));
+    else if (key.startsWith("sep:")) el = sepHead(ctx, container, key, fold2.count);
     else if (isLinkKey(key)) el = linkTile(ctx, key, { container });
     else if (isTodoKey(key)) el = todoCard(ctx, key, { container, minus: editMinus(ctx, container, key) });
     else if (key === MEALS_KEY) {
@@ -23652,6 +24674,9 @@ function overview(ctx, { container = "home", own = false, onAdd = null } = {}) {
       ctx.live.push(el);
     } else if (key === WIFI_KEY) {
       el = wifiCard(ctx, { minus: editMinus(ctx, container, key) });
+      ctx.live.push(el);
+    } else if (isHaCard(key)) {
+      el = haCardTile(ctx, key, { minus: editMinus(ctx, container, key) });
       ctx.live.push(el);
     } else if (/^(app|prn|car|pol|bel|hpu|net|bby|wbx):/.test(key)) {
       el = deviceKeyTile(ctx, key, { container });
@@ -23761,6 +24786,19 @@ function openFavPicker(ctx, container, { devicesOnly = false } = {}) {
         for (const k of cardKeys) {
           const [ic, name, sub] = CARD_INFO[k];
           out.push(addRow(k, ic, t(name), t(sub), have.has(k)));
+        }
+      }
+      const haCards = haCardList(ctx.settings.s);
+      if (haCards.length || ctx.hass.user?.is_admin) {
+        out.push(h("div", { class: "hp-group-label" }, t("hacards")));
+        for (const c of haCards) out.push(addRow(c.key, "mdi:home-assistant", c.name, c.sub, have.has(c.key)));
+        if (ctx.hass.user?.is_admin) {
+          const newCard = h("button", { class: "hp-chip hp-add-link" }, icon("mdi:plus"), t("hacard"));
+          newCard.addEventListener("click", () => editHaCard(ctx, null, (key) => {
+            ctx.settings.add(container, key, []);
+            setTimeout(draw, 60);
+          }));
+          out.push(newCard);
         }
       }
       const newLink = h("button", { class: "hp-chip hp-add-link" }, icon("mdi:link-variant-plus"), t("link_add"));
@@ -23914,6 +24952,7 @@ function deviceKeys(ctx, areaId) {
     names.add(name);
     out.push(`app:${a.dev}`);
   }
+  for (const a of roomKitchen(ctx, areaId)) out.push(`app:${a.dev}`);
   const prn = memo(ctx, "printDevs", () => new Set(Object.values(hass.entities || {}).filter((e) => e.device_id && /_(druckstatus|print_status)$/.test(e.entity_id)).map((e) => e.device_id)));
   for (const dev of prn) {
     const p = printerOf(hass, dev);
@@ -23959,6 +24998,8 @@ function deviceKeyInfo(ctx, key) {
     const p = printerOf(hass, dev);
     return { icon: "mdi:printer-3d-nozzle", name: p ? printerName(hass, p) : dn, sub: p && printerText(hass, p) || "" };
   }
+  const kit = kitchenKind(hass, dev);
+  if (kit) return { icon: KITCHEN_ICONS[kit], name: dn, sub: kitchenText(hass, kitchenParts(hass, dev)) };
   const kind = applianceKind(`${dn} ${d?.model || ""}`);
   return { icon: { dryer: "mdi:tumble-dryer", dish: "mdi:dishwasher", washer: "mdi:washing-machine" }[kind], name: dn, sub: "" };
 }
@@ -24068,11 +25109,12 @@ function createDeviceTile(ctx, key, { container, variant = "tile" }) {
   const p = printer ? printerOf(hass, dev) : null;
   const d = hass.devices?.[dev];
   const areaId = container.startsWith("room:") ? container.slice(5) : d?.area_id;
-  const kind = printer ? "printer" : applianceKind(`${d?.name_by_user || d?.name || ""} ${d?.model || ""}`);
+  const kit = printer ? null : kitchenKind(hass, dev);
+  const kind = printer ? "printer" : kit ? `kitchen ${kit}` : applianceKind(`${d?.name_by_user || d?.name || ""} ${d?.model || ""}`);
   const ICONS3 = { printer: "mdi:printer-3d-nozzle", dryer: "mdi:tumble-dryer", dish: "mdi:dishwasher", washer: "mdi:washing-machine" };
   const row3 = variant === "row";
   const el = h("div", { class: `hp-tile hp-${variant} hp-devtile ${kind}`, dataset: { key, domain: "sensor" }, tabindex: "0", role: "button" });
-  const iconBox = h("div", { class: "hp-tile-icon" }, icon(ICONS3[kind]));
+  const iconBox = h("div", { class: "hp-tile-icon" }, icon(kit ? KITCHEN_ICONS[kit] : ICONS3[kind]));
   const nameEl = h("div", { class: "hp-tile-name" }, printer ? printerName(hass, p) : d?.name_by_user || d?.name || "");
   const stateEl = h("div", { class: "hp-tile-state" });
   const text = h("div", { class: "hp-tile-text" }, nameEl, stateEl);
@@ -24087,7 +25129,7 @@ function createDeviceTile(ctx, key, { container, variant = "tile" }) {
     ctx.hideItem(container, key);
   });
   el.append(minus);
-  const open = () => printer ? openPrinter(ctx, printerOf(ctx.hass, dev)) : openAppliance(ctx, dev);
+  const open = () => printer ? openPrinter(ctx, printerOf(ctx.hass, dev)) : kit ? openKitchen(ctx, dev) : openAppliance(ctx, dev);
   bindTapHold(el, { canStart: () => !ctx.editing, tap: open, hold: open });
   el.update = (hs) => {
     let txt;
@@ -24100,6 +25142,12 @@ function createDeviceTile(ctx, key, { container, variant = "tile" }) {
       const st = pp && hs.states[pp.status]?.state;
       if (on) pct = Number(hs.states[pp.progress]?.state);
       if (!txt) txt = st ? fmtState(hs, hs.states[pp.status]) || st : t("unavailable");
+    } else if (kit) {
+      const p2 = kitchenParts(hs, dev);
+      const k = p2.state ? readKitchen(hs, p2) : null;
+      txt = k ? kitchenText(hs, p2) : t("unavailable");
+      on = !!k?.r.active;
+      pct = k?.progress;
     } else {
       const a = roomAppliances(ctx, areaId).find((x) => x.dev === dev);
       const run = a && nowRunning(ctx).find((x) => x.name.toLowerCase() === (d?.name_by_user || d?.name || "").toLowerCase() && x.area === areaId);
@@ -24334,9 +25382,10 @@ function itemsBox(ctx, g, variant) {
   const custom = !!g.sort && !!(ctx.settings.cont(g.container).order || []).length;
   const box = h("div", { class: `hp-items ${variant} ${items.some((k) => k.startsWith("sep:")) ? "has-sep" : ""}`, dataset: { container: g.container } });
   watchSepRows(box);
-  for (const key of items) {
+  const fold2 = foldItems(items, (k) => !ctx.editing && isFolded(ctx, foldKey(g.container, k)));
+  for (const key of fold2.items) {
     let el;
-    if (key.startsWith("sep:")) el = createSeparator(ctx, g.container, key, ctx.settings.sepTitle(g.container, key));
+    if (key.startsWith("sep:")) el = sepHead(ctx, g.container, key, fold2.count);
     else if (isLinkKey(key)) el = linkTile(ctx, key, { container: g.container, variant: variant === "list" ? "row" : "tile" });
     else if (isTodoKey(key)) el = todoCard(ctx, key, { container: g.container, minus: editMinus(ctx, g.container, key) });
     else if (key === MEALS_KEY) {
@@ -24344,6 +25393,8 @@ function itemsBox(ctx, g, variant) {
       ctx.live.push(el);
     } else if (key === WIFI_KEY) {
       el = wifiCard(ctx, { minus: editMinus(ctx, g.container, key) });
+    } else if (isHaCard(key)) {
+      el = haCardTile(ctx, key, { minus: editMinus(ctx, g.container, key) });
     } else if (/^(app|prn|car|pol|bel|hpu|net|bby|wbx):/.test(key)) el = deviceKeyTile(ctx, key, { container: g.container, variant: variant === "list" ? "row" : "tile" });
     else if (key === gkey) {
       el = createShadeGroupTile(ctx, {
@@ -24583,7 +25634,9 @@ function groupsBox(ctx, groups, variant, page) {
 }
 function listOverview(ctx) {
   const cols = h("div", { class: "hp-list-cols" });
-  for (const a of ctx.roomList()) {
+  const byKey = new Map(ctx.roomList().map((a) => [`room:${a.id}`, a]));
+  for (const key of presenceSort(ctx, cols)([...byKey.keys()])) {
+    const a = byKey.get(key);
     const stats0 = roomStats(ctx, a);
     if (!stats0.items.length) continue;
     const sub = h("small", { class: "hp-sub" });
@@ -24607,7 +25660,7 @@ function listOverview(ctx) {
     head.update();
     ctx.live.push(head);
     const g = { container: `room:${a.id}`, title: a.name, items: a.tiles, areaName: a.name, sort: roomSort(ctx) };
-    cols.append(h("div", { class: "hp-list-card" }, head, itemsBox(ctx, g, "list")));
+    cols.append(h("div", { class: "hp-list-card", dataset: { key } }, head, itemsBox(ctx, g, "list")));
   }
   return cols;
 }
@@ -24649,7 +25702,7 @@ function sideLayout(ctx, selected, main, opts) {
   };
   if (sideShownOn(side, ctx.tab) && !folded) {
     const panel = sidePanel(ctx, selected, opts);
-    panel.append(handle(true));
+    if (ctx.settings.device?.sideHandle !== false) panel.append(handle(true));
     const el = h("div", { class: "hp-layout hp-layout-sidebar" }, panel, main);
     const w = sideWidthOf(ctx.settings.device);
     if (w) el.style.setProperty("--hp-side-w", `${w}px`);
@@ -24664,7 +25717,7 @@ function sideLayout(ctx, selected, main, opts) {
   main.prepend(h(
     "div",
     { class: "hp-side-mini" },
-    sideShownOn(side, ctx.tab) ? handle(false) : null,
+    sideShownOn(side, ctx.tab) && folded ? handle(false) : null,
     ctx.menuButton?.("hp-side-menu"),
     clock3
   ));
@@ -24824,12 +25877,14 @@ function roomsOverview(ctx, { sidebar = false } = {}) {
       const sub = h("small");
       const power = h("button", { class: "hp-power", "aria-label": t("power") }, icon("mdi:power"));
       const pres = presenceBadge();
+      const vib = vibrationBadge();
       const row3 = h(
         "div",
         { class: `hp-card hp-ph-room ${mode === "compact" || mode === "fit" ? "mini" : ""}`, role: "button", tabindex: "0", dataset: { key: `room:${a.id}` } },
         h("div", { class: "hp-tile-icon" }, icon(a.icon || "mdi:texture-box")),
         h("div", { class: "hp-ph-room-text" }, h("b", {}, a.name || t("other")), sub),
         pres,
+        vib,
         power
       );
       let stats;
@@ -24845,7 +25900,7 @@ function roomsOverview(ctx, { sidebar = false } = {}) {
         power.hidden = !stats.lights.length;
         const txt = [onText(stats), roomTemp(ctx, a)].filter(Boolean).join(" \xB7 ");
         if (sub.textContent !== txt) sub.textContent = txt;
-        setPresence(pres, ctx.prefs?.roomMotion ? roomPresence(ctx.hass, a, trackedOf(ctx), camerasOf(ctx), presenceSkip(ctx, a.id)) : null);
+        setRoomMarks(ctx, ctx.hass, a, pres, vib);
       };
       row3.update();
       ctx.live.push(row3);
@@ -24902,6 +25957,7 @@ function renderPage(ctx, layout, page) {
 // custom_components/hauspanel/frontend/hauspanel.js
 init_drag();
 init_dialogs();
+init_agenda();
 init_weather();
 init_domains();
 init_media();
@@ -24933,7 +25989,9 @@ var SLOTS6 = [
 ];
 var KEYED = {
   roborock: { status: "status", area: "cleaning_area", time: "cleaning_time" },
-  ecovacs: { area: "stats_area", time: "stats_time", filter: "lifespan_filter", brush: "lifespan_brush", side: "lifespan_side_brush" }
+  ecovacs: { area: "stats_area", time: "stats_time", filter: "lifespan_filter", brush: "lifespan_brush", side: "lifespan_side_brush" },
+  // JONR (moriceh/jonr-vac), keys from @sl199416 (#235).
+  jonr_vac: { status: "status", area: "session_clean_area", time: "session_clean_time", filter: "filter_life", brush: "main_brush_life", side: "side_brush_life", mop: "mop_life", bag: "dust_bag_life" }
 };
 var fanLabel = (hass, st, f) => st && hass?.formatEntityAttributeValue?.(st, "fan_speed", f) || f;
 function vacuumSlots(hass, dev) {
@@ -24951,8 +26009,17 @@ var VACUUM_SELECTS = {
   roborock: ["mop_intensity", "mop_mode", "cleaning_mode"],
   dreame_vacuum: ["cleaning_mode", "water_volume"],
   ecovacs: ["work_mode", "water_amount"],
-  matter: ["clean_mode"]
+  matter: ["clean_mode"],
+  jonr_vac: ["mode", "water_level"]
 };
+var VACUUM_SWITCHES = {
+  jonr_vac: { dry_mop: "mdi:weather-windy", wash_mop: "mdi:water-sync", collect_dust: "mdi:delete-empty-outline" }
+};
+function vacuumSwitches(hass, dev) {
+  const mine = Object.values(hass.entities || {}).filter((e) => dev && e.device_id === dev && e.entity_id.startsWith("switch.") && !e.disabled_by && VACUUM_SWITCHES[e.platform] && hass.states[e.entity_id]);
+  const known2 = VACUUM_SWITCHES[mine[0]?.platform] || {};
+  return Object.entries(known2).map(([key, ic]) => ({ id: mine.find((e) => e.translation_key === key)?.entity_id, icon: ic })).filter((x) => x.id);
+}
 var ROBOROCK_SELECTS = VACUUM_SELECTS.roborock;
 function vacuumSelects(hass, dev) {
   const ents = Object.values(hass.entities || {}).filter((e) => e.device_id === dev && VACUUM_SELECTS[e.platform] && !e.disabled_by && e.entity_id.startsWith("select.") && VACUUM_SELECTS[e.platform].includes(e.translation_key) && hass.states[e.entity_id]);
@@ -25141,7 +26208,21 @@ function openVacuum(ctx, entityId) {
     };
     return row3;
   });
-  sheet.body.append(hero2, mapped?.chips || "", stats, roomBox, fanList.length ? fans : "", ...pickRows, wear.length ? wearBox : "", hints, foot);
+  const station = vacuumSwitches(hass, dev).map(({ id, icon: ic }) => {
+    const label = entityName(hass, id, name);
+    const txt = h("span", {}, label);
+    const b = h("button", { class: "hp-chip" }, icon(ic), txt);
+    b.addEventListener("click", () => ctx.hass.callService("switch", ctx.hass.states[id]?.state === "on" ? "turn_off" : "turn_on", { entity_id: id }));
+    b.update = (hs) => {
+      const now = hs.states[id]?.state;
+      b.classList.toggle("active", now === "on");
+      b.disabled = !now || now === "unavailable";
+      txt.textContent = now === "on" ? t("vac_stop", { name: label }) : label;
+    };
+    return b;
+  });
+  const stationRow = station.length ? h("div", { class: "hp-vac-pick" }, h("div", { class: "hp-label" }, t("vac_station")), h("div", { class: "hp-modes hp-pk-chips" }, ...station)) : "";
+  sheet.body.append(hero2, mapped?.chips || "", stats, roomBox, fanList.length ? fans : "", ...pickRows, stationRow, wear.length ? wearBox : "", hints, foot);
   const update = (hs) => {
     const v = hs.states[entityId];
     if (!v) return;
@@ -25167,6 +26248,7 @@ function openVacuum(ctx, entityId) {
     sFan.set(a.fan_speed ? fanLabel(ctx.hass, ctx.hass.states[entityId], a.fan_speed) : "\u2013");
     fanBtns.forEach((fb, i) => fb.classList.toggle("active", fanList[i] === a.fan_speed));
     for (const r of pickRows) r.update(hs);
+    for (const b2 of station) b2.update(hs);
     const list = [];
     for (const w of wear) {
       const p = num(hs, s[w.k]);
@@ -25990,8 +27072,8 @@ var dismiss = (v) => {
 };
 function codeVersion(url, fallback = "") {
   const m = /\/hauspanel_static\/([^/?#]+)\//.exec(String(url || ""));
-  const build = m ? decodeURIComponent(m[1]) : "";
-  const v = /^(\d+\.\d+\.\d+[^-]*)-[0-9a-f]+$/.exec(build);
+  const build2 = m ? decodeURIComponent(m[1]) : "";
+  const v = /^(\d+\.\d+\.\d+[^-]*)-[0-9a-f]+$/.exec(build2);
   return v ? v[1] : fallback;
 }
 function updateState(shown, { running, installed } = {}, isAdmin = false) {
@@ -26156,8 +27238,8 @@ function photoFrame(ctx) {
   const findPartner = async (i, first) => {
     const landscape = (el.clientWidth || window.innerWidth) >= (el.clientHeight || window.innerHeight);
     if (!photoPairsOn(dev()) || list.length < 2 || pairPartner([first.ratio, first.ratio], landscape) < 0) return;
-    const known = list.map((p) => shapes.has(p.id) ? shapes.get(p.id) : null);
-    const far = partnerFrom(known, i, landscape);
+    const known2 = list.map((p) => shapes.has(p.id) ? shapes.get(p.id) : null);
+    const far = partnerFrom(known2, i, landscape);
     if (far > 0) {
       try {
         const mate = await fetchPhoto(far);
@@ -26532,7 +27614,7 @@ function nightView(ctx, root) {
   let forced = false;
   const dev = () => ctx.settings.device;
   const on = () => !!dev().night;
-  const build = () => {
+  const build2 = () => {
     const hass = ctx.hass;
     const time = h("div", { class: "hp-nv-time" });
     const sub = h("div", { class: "hp-nv-sub" });
@@ -26641,7 +27723,7 @@ function nightView(ctx, root) {
   const show = (force = false) => {
     forced = force;
     if (el) return;
-    el = build();
+    el = build2();
     el.addEventListener("click", () => hide());
     root.append(el);
     lastMin = -1;
@@ -26763,8 +27845,9 @@ function roomList(ctx) {
     const nameEl = h("b", { lang: ctx.hass.locale?.language || ctx.hass.language || "de" }, a.name || t("other"));
     const text = h("div", { class: "hp-ph-room-text" }, nameEl, sub);
     const pres = presenceBadge();
+    const vib = vibrationBadge();
     fitName(nameEl);
-    const row3 = mode === "grid" ? h("div", { class: "hp-card hp-ph-room small", role: "button", tabindex: "0" }, h("div", { class: "hp-ph-room-top" }, ic, pres, power), text) : mode === "compact" ? h("div", { class: "hp-card hp-ph-room mini", role: "button", tabindex: "0" }, ic, text, pres, power) : h("div", { class: "hp-card hp-ph-room", role: "button", tabindex: "0" }, ic, text, pres, power, icon("mdi:chevron-right", "hp-ph-chev"));
+    const row3 = mode === "grid" ? h("div", { class: "hp-card hp-ph-room small", role: "button", tabindex: "0" }, h("div", { class: "hp-ph-room-top" }, ic, pres, vib, power), text) : mode === "compact" ? h("div", { class: "hp-card hp-ph-room mini", role: "button", tabindex: "0" }, ic, text, pres, vib, power) : h("div", { class: "hp-card hp-ph-room", role: "button", tabindex: "0" }, ic, text, pres, vib, power, icon("mdi:chevron-right", "hp-ph-chev"));
     const pic = mode !== "compact" && ctx.settings.s.roomPics ? cardPicture(a.picture) : null;
     if (pic) {
       row3.classList.add("pic");
@@ -26784,7 +27867,7 @@ function roomList(ctx) {
       power.hidden = !stats.lights.length;
       const txt = [onText(stats), roomTemp(ctx, a)].filter(Boolean).join(" \xB7 ");
       if (sub.textContent !== txt) sub.textContent = txt;
-      setPresence(pres, ctx.prefs?.roomMotion ? roomPresence(ctx.hass, a, trackedOf(ctx), camerasOf(ctx), presenceSkip(ctx, a.id)) : null);
+      setRoomMarks(ctx, ctx.hass, a, pres, vib);
     };
     row3.update();
     ctx.live.push(row3);
@@ -27089,7 +28172,9 @@ var KNOWN_INTEGRATIONS = [
   ["immich", "Immich", "media", null],
   ["waste_collection_schedule", "Waste Collection Schedule", "household", "mampfes/hacs_waste_collection_schedule"],
   ["homeconnect_ws", "Home Connect Direct", "household", "Asmir1975/homeconnect_direct"],
+  ["home_connect", "Home Connect", "household", null],
   ["miele", "Miele", "household", null],
+  ["jonr_vac", "JONR Vacuum", "household", "moriceh/jonr-vac"],
   ["octoprint", "OctoPrint", "household", null],
   ["volkswagen_connect", "Volkswagen Connect", "car", "rafaelhutter/ha-volkswagen-connect"],
   ["stellantis_vehicles", "Stellantis Vehicles", "car", "andreadegiovine/homeassistant-stellantis-vehicles"],
@@ -27229,6 +28314,7 @@ async function openDiagnostics(ctx) {
 // custom_components/hauspanel/frontend/lib/settings.js
 init_editlock();
 init_weather();
+init_agenda();
 init_rules();
 init_domains();
 var CARD_COLORS = {
@@ -27713,6 +28799,10 @@ function openSettings(ctx) {
       });
       return b;
     })), (dev.lite || "auto") === "auto" && ctx._slow ? t("lite_hint_slow") : t("lite_hint"));
+    const roomSortRow = () => row2(t("room_sort_presence"), toggleSwitch(dev.roomSort === "presence", () => {
+      S.setDevice("roomSort", dev.roomSort === "presence" ? null : "presence");
+      draw();
+    }), t("room_sort_presence_hint"));
     const colsRow = () => row2(t("popup_cols"), h("div", { class: "hp-seg" }, [["auto", "lite_auto"], ["on", "on"], ["off", "off"]].map(([v, l]) => {
       const b = h("button", { class: (dev.popupCols || "auto") === v ? "active" : "" }, t(l));
       b.addEventListener("click", () => {
@@ -28155,7 +29245,7 @@ function openSettings(ctx) {
           draw();
         };
         const rows = [];
-        for (const [k, ic, label] of [
+        const blocks = [
           ["weather", "mdi:weather-partly-cloudy", t("weather")],
           ["agenda", "mdi:calendar-blank-outline", t("upcoming")],
           ["status", "mdi:home-outline", t("home_status")],
@@ -28164,8 +29254,16 @@ function openSettings(ctx) {
           ["favs", "mdi:star-outline", t("fav_title")],
           ["rooms", "mdi:format-list-bulleted", t("side_rooms")],
           ["camera", "mdi:cctv", t("cameras")]
-        ]) {
+        ];
+        for (const [k, ic, label] of blocks) {
           rows.push(row2(h("span", {}, icon(ic), " ", label), toggleSwitch(!!side[k], () => setSide({ [k]: !side[k] }))));
+          if (k === "weather" && side.weather) {
+            rows.push(row2(t("side_wx_view"), h("div", { class: "hp-seg" }, SIDE_WEATHER.map((v) => {
+              const b = h("button", { class: (SIDE_WEATHER.includes(side.weatherView) ? side.weatherView : "hours") === v ? "active" : "" }, t(`side_wx_${v}`));
+              b.addEventListener("click", () => setSide({ weatherView: v }));
+              return b;
+            }))));
+          }
           if (k === "scenes" && side.scenes) {
             rows.push(row2(t("side_scenes_size"), h("div", { class: "hp-seg" }, [[false, t("side_scenes_small")], [true, t("side_scenes_big")]].map(([v, label2]) => {
               const b = h("button", { class: !!side.scenesBig === v ? "active" : "" }, label2);
@@ -28184,6 +29282,28 @@ function openSettings(ctx) {
             rows.push(row2(t("side_agenda_days"), seg("agendaDays", AGENDA_DAYS, (v) => v === 1 ? t("today") : t("maint_days", { n: v }))));
           }
           if (k === "camera" && side.camera) rows.push(sideCamsPick(side, setSide));
+        }
+        const shown = sideOrder(side).filter((k) => side[k]);
+        if (shown.length > 1) {
+          const arrow = (icn, label, k, d, show) => {
+            if (!show) return h("span", { class: "hp-round small", style: "visibility:hidden" });
+            const b = h("button", { class: "hp-round small", "aria-label": label, title: label }, icon(icn));
+            b.addEventListener("click", () => setSide({ order: sideMove(side, k, d) }));
+            return b;
+          };
+          const reset = side.order?.length ? h("button", { class: "hp-btn" }, icon("mdi:restore"), t("hb_reset")) : null;
+          reset?.addEventListener("click", () => setSide({ order: [] }));
+          rows.push(h("div", { class: "hp-set-sub" }, t("side_order")), h("div", { class: "hp-qlist" }, ...shown.map((k, i) => {
+            const [, ic, label] = blocks.find((b) => b[0] === k);
+            return h(
+              "div",
+              { class: "hp-qrow" },
+              h("span", { class: "hp-qrow-ic" }, icon(ic)),
+              h("div", { class: "hp-qrow-text" }, h("b", {}, label)),
+              arrow("mdi:chevron-up", t("move_up"), k, -1, i > 0),
+              arrow("mdi:chevron-down", t("move_down"), k, 1, i < shown.length - 1)
+            );
+          })), ...reset ? [reset] : []);
         }
         rows.push(row2(h("span", {}, icon("mdi:tab"), " ", t("side_tabs")), toggleSwitch(!!side.tabs, () => setSide({ tabs: !side.tabs })), t("side_tabs_hint")));
         const tabsNow = ctx._tabs().items;
@@ -28206,12 +29326,16 @@ function openSettings(ctx) {
           });
           return b;
         })), t("side_width_hint")));
+        rows.push(row2(t("side_handle"), toggleSwitch(dev.sideHandle !== false, () => {
+          S.setDevice("sideHandle", dev.sideHandle === false ? null : false);
+          draw();
+        }), t("side_handle_hint")));
         const hr = row2(t("side_hide_on"), tabChips, t("side_hide_on_hint"));
         hr.classList.add("stack");
         rows.push(hr);
         add("device", section(t("side_panel"), h("p", { class: "hp-muted small" }, t("side_panel_hint")), ...rows));
       }
-      add("screen", section(t("set_screen"), sidebarRow(), liteRow(), colsRow(), bandRow(), chosen === "security" ? camsRow() : null, ...saverRows()));
+      add("screen", section(t("set_screen"), sidebarRow(), liteRow(), chosen === "security" ? null : roomSortRow(), colsRow(), bandRow(), chosen === "security" ? camsRow() : null, ...saverRows()));
       if (saverLayout(ctx.layout)) add("saver", section(t("nv_title"), ...nightRows()));
     } else if (kind === "security") {
       add("screen", section(t("set_screen"), camsRow(), sidebarRow(), liteRow(), colsRow(), bandRow()));
@@ -29165,6 +30289,29 @@ function openSettings(ctx) {
             if (i === 0) delete p.solar;
           })))));
         });
+        if (suns.length && ctx.hass.user?.is_admin) {
+          const sc = s.solarCost || {};
+          const field = (key, type) => {
+            const inp = h("input", { class: "hp-input", type, ...type === "number" ? { min: "0", step: "any", inputmode: "decimal" } : {}, value: sc[key] ?? "" });
+            inp.addEventListener("change", () => {
+              const v = type === "number" ? Number(inp.value) > 0 ? Number(inp.value) : null : inp.value || null;
+              S.update((x) => {
+                const next = { ...x.solarCost || {} };
+                if (v == null) delete next[key];
+                else next[key] = v;
+                x.solarCost = Object.keys(next).length ? next : null;
+              });
+            });
+            return inp;
+          };
+          rows.push(
+            h("div", { class: "hp-set-sub" }, t("sol_cost_title")),
+            h("p", { class: "hp-muted small" }, t("sol_cost_hint")),
+            row2(`${t("sol_cost")} (${ctx.hass.config?.currency || "EUR"})`, field("cost", "number")),
+            row2(t("sol_cost_start"), field("start", "date")),
+            row2(`${t("sol_cost_kwh")} (kWh)`, field("kwh", "number"), t("sol_cost_kwh_hint"))
+          );
+        }
         const batts = src.filter((x) => x.type === "battery");
         const socs = socSensors(ctx.hass);
         batts.forEach((b, i) => {
@@ -29239,7 +30386,7 @@ function openSettings(ctx) {
       const cam = h("select", { class: "hp-select" }, bellCameras(ctx.hass).map((id) => h("option", { value: id }, nameOf2(id))));
       cam.value = bellCamera(ctx, bell) || "";
       cam.addEventListener("change", () => setBell("camera", cam.value));
-      const op = h("select", { class: "hp-select" }, h("option", { value: "" }, t("doorbell_none")), openers(ctx.hass, bell).map((id) => h("option", { value: id }, nameOf2(id))));
+      const op = h("select", { class: "hp-select" }, h("option", { value: "" }, t("doorbell_none")), openers(ctx.hass).map((id) => h("option", { value: id }, nameOf2(id))));
       op.value = bellOpener(ctx, bell) || "";
       op.addEventListener("change", () => setBell("opener", op.value));
       const test = h("button", { class: "hp-chip" }, icon("mdi:bell-ring-outline"), t("doorbell_test"));
@@ -29352,7 +30499,22 @@ function openSettings(ctx) {
     if (kind !== "security") {
       add(
         "agenda",
-        section(t("calendars"), pickList(ctx.model.calendars, "calendars")),
+        section(
+          t("calendars"),
+          pickList(ctx.model.calendars, "calendars"),
+          // The calendar's week: from its first day or from today (#219).
+          ctx.model.calendars.length ? row2(t("cal_week_from"), h("div", { class: "hp-seg" }, ["start", "today"].map((v) => {
+            const b = h("button", { class: (s.agenda?.weekFrom === "today" ? "today" : "start") === v ? "active" : "" }, t(v === "today" ? "today" : "cal_week_start"));
+            b.addEventListener("click", () => {
+              S.update((x) => {
+                if (v === "today") x.agenda = { ...x.agenda, weekFrom: v };
+                else delete x.agenda;
+              });
+              draw();
+            });
+            return b;
+          }))) : null
+        ),
         section(t("reminder_lists"), pickList(ctx.model.todos, "todos"))
       );
     }
@@ -30694,6 +31856,10 @@ ha-icon.hp-ic { --mdc-icon-size: 20px; display: inline-flex; flex: none; }
 
 .hp-sep { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; color: var(--hp-sub); font-size: 11.5px; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; padding: 8px 2px 0; position: relative; }
 .hp-sep::after { content: ""; flex: 1; height: 1px; background: var(--hp-border); }
+.hp-foldhead { cursor: pointer; }
+.hp-fold-ic { --mdc-icon-size: 18px; opacity: .7; flex: none; }
+.hp-sep .hp-fold-ic { order: 1; }
+.hp-scenes-block.folded .hp-label { margin-bottom: 0; }
 .hp-items.grid .hp-sep, .hp-items.focus .hp-sep { align-self: end; }
 
 /* ---------- edit mode ---------- */
@@ -30842,6 +32008,10 @@ ha-icon.hp-ic { --mdc-icon-size: 20px; display: inline-flex; flex: none; }
 .hp-side-wx-hours > div { display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .hp-side-wx-hours small { font-size: 11px; color: var(--hp-sub); font-variant-numeric: tabular-nums; }
 .hp-side-wx-hours ha-icon { --mdc-icon-size: 18px; }
+.hp-side-wx-hours .rain { color: #5aa9f0; white-space: nowrap; }
+.hp-side-n { margin-left: auto; min-width: 20px; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--hp-text) 10%, transparent); text-align: center; font-variant-numeric: tabular-nums; }
+.hp-side-n.red { background: #e5484d; color: #fff; }
+.hp-side-day[role="button"] { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .hp-side-wx-hours b { font-size: 13px; font-weight: 500; }
 .hp-side-agenda { display: flex; flex-direction: column; gap: 4px; cursor: pointer; }
 .hp-side-agenda .hp-label { margin-bottom: 2px; }
@@ -31590,6 +32760,13 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-app-drum { position: absolute; inset: 20px; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 50% 40%, #2a2630, #141217 75%);
   box-shadow: inset 0 0 0 6px color-mix(in srgb, var(--hp-text) 9%, transparent), inset 0 8px 24px rgba(0,0,0,.55); }
 .hp-app-drum.dish { border-radius: 26px; }
+.hp-app-hero.kitchen { --c: #ffb26b; --c2: #e0703a; }
+.hp-app-hero.coffee { --c: #d9a877; --c2: #9a6a3e; }
+.hp-app-drum.kitchen { display: grid; place-items: center; }
+.hp-app-drum.kitchen ha-icon { --mdc-icon-size: 56px; color: color-mix(in srgb, #fff 60%, transparent); transition: opacity .3s, color .3s; }
+.hp-app-drum.kitchen.dim ha-icon { opacity: .22; }
+.hp-app-hero.kitchen.active .hp-app-drum.kitchen { background: radial-gradient(circle at 50% 80%, color-mix(in srgb, var(--c2) 55%, #1a1418), #141217 80%); }
+.hp-app-hero.kitchen.active .hp-app-drum.kitchen ha-icon { color: var(--c); }
 .hp-app-glass { position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(140deg, rgba(255,255,255,.16), transparent 42%); pointer-events: none; }
 .hp-app-water { position: absolute; left: -40%; width: 180%; height: 180%; top: 62%; border-radius: 42%; background: color-mix(in srgb, var(--c) 55%, transparent); opacity: .0; transition: opacity .6s, top .6s; }
 .hp-app-water.two { border-radius: 38%; background: color-mix(in srgb, var(--c2) 60%, transparent); top: 68%; }
@@ -31806,6 +32983,13 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-en-water small { font-size: 11px; color: var(--hp-sub); }
 .hp-en-water-bars { display: flex; align-items: flex-end; gap: 3px; height: 36px; }
 .hp-water-rows { display: grid; gap: 6px; margin-top: 12px; }
+.hp-sol-pay { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; margin-top: 10px; padding: 12px 14px; border-radius: 16px; background: var(--hp-glass); }
+.hp-sol-pay[hidden] { display: none; }
+.hp-sol-pay > ha-icon { color: var(--hp-c-solar, #ffd166); }
+.hp-sol-pay b { font-weight: 600; font-size: 14px; }
+.hp-sol-pay small { color: var(--hp-sub); font-size: 12px; }
+.hp-sol-pay .hp-bar { height: 6px; margin: 7px 0 6px; border-radius: 3px; background: color-mix(in srgb, var(--hp-text) 12%, transparent); overflow: hidden; }
+.hp-sol-pay .hp-bar i { display: block; height: 100%; border-radius: 3px; background: var(--hp-c-solar, #ffd166); }
 .hp-water-row { display: grid; grid-template-columns: 1fr auto 80px; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--hp-glass); }
 .hp-water-row span:first-child { color: var(--hp-sub); }
 .hp-water-row b { font-weight: 600; }
@@ -33086,6 +34270,9 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-ov-closed { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, calc(50% - 4px)), 1fr)); gap: 8px; }
 .hp-ov-ok { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 10px 12px; border-radius: 14px; background: var(--hp-glass); border: 0; color: var(--hp-text); font-size: 13px; text-align: left; --mdc-icon-size: 18px; }
 .hp-ov-ok ha-icon { color: var(--hp-green); flex: none; }
+.hp-ov-ok.vib { background: color-mix(in srgb, #f0a33c 16%, var(--hp-glass)); }
+.hp-ov-ok em { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-style: normal; font-size: 11.5px; color: #f0a33c; flex: none; }
+.hp-ov-ok em ha-icon { color: inherit; --mdc-icon-size: 14px; }
 .hp-ov-ok span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hp-ov-ok.allowed { flex-wrap: wrap; row-gap: 0; }
 .hp-ov-ok.allowed ha-icon { color: var(--hp-sub); }
@@ -33170,6 +34357,9 @@ a.hp-parcel-row { color: inherit; text-decoration: none; }
 .hp-card.lit .hp-presence.seen-car, .hp-card.lit .hp-presence.seen-animal { background: rgba(176,122,16,.16); color: #a4780f; }
 .hp-card.lit .hp-presence { background: rgba(46,140,118,.16); color: #2e8c76; }
 .hp-ph-room > .hp-presence, .hp-ph-room-top > .hp-presence { margin-left: auto; }
+.hp-presence.vib { background: rgba(240,180,41,.22); color: #f0c35c; }
+.hp-card.lit .hp-presence.vib { background: rgba(176,122,16,.16); color: #a4780f; }
+.hp-ph-room > .hp-presence:not([hidden]) + .hp-presence, .hp-ph-room-top > .hp-presence:not([hidden]) + .hp-presence { margin-left: 4px; }
 .hp-ph-room-top > .hp-presence + .hp-power { margin-left: 6px; }
 /* Buttons for a whole floor on its heading (room lists) */
 .hp-ph-floor.has-ctl::after { display: none; }
@@ -33437,6 +34627,18 @@ a.hp-parcel-row { color: inherit; text-decoration: none; }
 /* ---- guest Wi-Fi (A301) */
 .hp-qr { background: #fff; border-radius: 12px; overflow: hidden; aspect-ratio: 1; }
 .hp-qr svg { display: block; width: 100%; height: 100%; }
+/* Cards from Home Assistant (#216): they look as they do there, the panel only gives them a place. */
+.hp-hacard { position: relative; grid-column: span 2; min-width: 0; min-height: 0; overflow: auto; border-radius: var(--ha-card-border-radius, 12px); scrollbar-width: none; }
+.hp-hacard::-webkit-scrollbar { display: none; }
+.hp-hacard.wide, .hp-hacard.big, .hp-items.list .hp-hacard, .hp-rp-devs .hp-hacard { grid-column: 1 / -1; }
+.editing .hp-hacard { overflow: visible; animation: hp-jiggle .3s ease-in-out infinite alternate; cursor: grab; touch-action: none; }
+.editing .hp-hacard-body { pointer-events: none; }
+.hp-hacard-edit { position: absolute; right: 6px; top: 6px; z-index: 3; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: rgba(43,33,37,.75); color: #fff; --mdc-icon-size: 16px; }
+.hp-hacard-err { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--hp-red) 14%, var(--hp-glass)); font-size: 13px; overflow-wrap: anywhere; }
+.hp-hacard-err[hidden] { display: none; }
+.hp-hacard-yaml textarea { width: 100%; font-family: ui-monospace, Menlo, monospace; font-size: 13px; resize: vertical; }
+.hp-hacard-yaml, .hp-hacard-prev { margin: 8px 0 12px; }
+.hp-favgrid > .hp-hacard .hp-hacard-body { min-height: 100%; }
 .hp-wificard { position: relative; flex-direction: row; align-items: stretch; justify-content: space-between; gap: 10px; min-width: 0; }
 .hp-wifi-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .hp-wificard .hp-tile-state { white-space: normal; }
@@ -33893,6 +35095,13 @@ a.hp-parcel-row { color: inherit; text-decoration: none; }
    Step 1: a popup that does not fit below the status bar becomes a full page, its head a strip next to the
    status bar with the X at the top and the title at the bottom. Step 2: its picture moves up there too. */
 .hp-sheet-tools { display: contents; }
+/* A narrow calendar (#231): title and X on top, the month with its arrows on a line of its own below. */
+@media (max-width: 700px) {
+  .hp-sheet.calendar .hp-sheet-head:not(.duo-head) > .hp-sheet-titles { flex: 1 1 0; }
+  .hp-sheet.calendar .hp-sheet-head:not(.duo-head) > .hp-sheet-x { order: 1; }
+  .hp-sheet.calendar .hp-sheet-head:not(.duo-head) .hp-month-nav { order: 2; flex: 1 0 100%; margin: 0; }
+  .hp-sheet.calendar .hp-sheet-head:not(.duo-head) .hp-month-title { flex: 1; min-width: 0; }
+}
 .duo-only { display: none; }
 .duo-hidden { display: none !important; }
 :host(.rail-right) .hp-backdrop.duo-page, :host(.rail-left) .hp-backdrop.duo-page { --duo-edge: 10px; padding: max(16px, var(--hp-sa-t)) var(--duo-edge) max(10px, var(--hp-sa-b)); align-items: flex-end; justify-content: center; }
@@ -34654,13 +35863,13 @@ var HausPanelElement = class extends HTMLElement {
       this.rerender();
       return;
     }
-    guarded(this, () => {
+    guarded2(this, () => {
       this.editing = true;
       this.rerender();
     });
   }
   openSettings() {
-    guarded(this, () => openSettings(this));
+    guarded2(this, () => openSettings(this));
   }
   toast(text) {
     toast(this, text);
@@ -34974,7 +36183,7 @@ var HausPanelElement = class extends HTMLElement {
       this._dock.replaceChildren(securityBar(this, (i) => this.goSecurityPage(i)));
     } else this._renderDock(tabs);
     this._fab.replaceChildren(icon(this.editing ? "mdi:check" : "mdi:pencil-outline"), h("span", {}, this.editing ? t("done") : t("edit")));
-    this._fab.classList.toggle("locked", !this.editing && !showChangeButtons(this));
+    this._fab.classList.toggle("locked", !this.editing && !showChangeButtons2(this));
     const newScroller = this._main.querySelector(".hp-side-main, .hp-layout");
     const where = `${this.tab}|${this.phoneRoom || ""}|${this.secPage}`;
     if (newScroller && this._lastWhere === where) newScroller.scrollTop = scroll;
@@ -35043,7 +36252,7 @@ var HausPanelElement = class extends HTMLElement {
    */
   menuButton(cls = "") {
     if (!(this.narrow || this.settings.device.hideSidebar)) return null;
-    if (!showChangeButtons(this)) return null;
+    if (!showChangeButtons2(this)) return null;
     return h("button", { class: `hp-icon-btn ${cls}`, "aria-label": t("menu"), onclick: () => fireHass(this, "hass-toggle-menu", { open: true }) }, icon("mdi:menu"));
   }
   _renderHeader() {
@@ -35069,7 +36278,7 @@ var HausPanelElement = class extends HTMLElement {
       "aria-label": this.editing ? t("done") : t("edit"),
       onclick: () => this.toggleEdit()
     }, icon(this.editing ? "mdi:check" : "mdi:pencil-outline"));
-    const may = showChangeButtons(this);
+    const may = showChangeButtons2(this);
     const menuRight = this.layout === "focus" ? this.menuButton("hp-menu-alt") : null;
     const title = this.layout === "sidebar" ? h("div", { class: "hp-head-title" }, this.tabLabel(this.tab)) : null;
     hdr.append(...title ? [title] : [], left, h("div", { class: "hp-head-right" }, this._weatherPill, this.agendaButtons(), this._persons, may ? edit : null, menuRight, may ? gear : null));
@@ -35097,7 +36306,7 @@ var HausPanelElement = class extends HTMLElement {
         securityStatePill(this),
         this.editing ? h("div", { class: "hp-edit-hint" }, t("edit_hint")) : null
       ),
-      h("div", { class: "hp-head-right" }, this._weatherPill, this._persons, showChangeButtons(this) ? gear : null)
+      h("div", { class: "hp-head-right" }, this._weatherPill, this._persons, showChangeButtons2(this) ? gear : null)
     );
     this._tick(true);
   }
@@ -35107,7 +36316,7 @@ var HausPanelElement = class extends HTMLElement {
     const hdr = this._header;
     hdr.replaceChildren();
     const room = this.phoneRoom && this.roomList().find((a) => a.id === this.phoneRoom);
-    const left = room ? h("button", { class: "hp-ph-back", "aria-label": t("back"), onclick: () => this.back() }, icon("mdi:chevron-left"), h("span", {}, this.tabLabel(this.tab))) : showChangeButtons(this) ? h("button", { class: "hp-icon-btn", "aria-label": t("menu"), onclick: () => fireHass(this, "hass-toggle-menu", { open: true }) }, icon("mdi:menu")) : h("span", {});
+    const left = room ? h("button", { class: "hp-ph-back", "aria-label": t("back"), onclick: () => this.back() }, icon("mdi:chevron-left"), h("span", {}, this.tabLabel(this.tab))) : showChangeButtons2(this) ? h("button", { class: "hp-icon-btn", "aria-label": t("menu"), onclick: () => fireHass(this, "hass-toggle-menu", { open: true }) }, icon("mdi:menu")) : h("span", {});
     this._weatherPill = s.header.weather ? this._weatherEl() : null;
     const edit = h("button", {
       class: `hp-icon-btn hp-ph-edit ${this.editing ? "on" : ""}`,
@@ -35115,7 +36324,7 @@ var HausPanelElement = class extends HTMLElement {
       onclick: () => this.toggleEdit()
     }, icon(this.editing ? "mdi:check" : "mdi:pencil-outline"));
     const gear = h("button", { class: "hp-icon-btn settings", "aria-label": t("settings"), onclick: () => this.openSettings() }, icon("mdi:cog-outline"));
-    const bar = h("div", { class: "hp-ph-bar" }, left, h("div", { class: "hp-ph-right" }, this._weatherPill, this.agendaButtons(), ...showChangeButtons(this) ? [edit, gear] : []));
+    const bar = h("div", { class: "hp-ph-bar" }, left, h("div", { class: "hp-ph-right" }, this._weatherPill, this.agendaButtons(), ...showChangeButtons2(this) ? [edit, gear] : []));
     this._clock = h("div", { class: "hp-clock" });
     if (s.header.clock === false) this._clock.style.display = "none";
     this._date = h("div", { class: "hp-date" });
@@ -35242,6 +36451,7 @@ var HausPanelElement = class extends HTMLElement {
   }
   _activity() {
     this._secIdle = 0;
+    this._lastTouch = Date.now();
     this._night?.activity();
     this._saver?.activity();
   }

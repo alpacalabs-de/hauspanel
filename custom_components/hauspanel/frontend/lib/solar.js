@@ -1,11 +1,12 @@
 // Solar popup: today's production as a glowing curve under the sun's arc, yesterday dashed for comparison,
 // the best moment of the day, and what the roof made and saved today, this month and this year.
-import { h, icon, formatTime } from "./util.js";
+import { h, icon, formatTime, haZone, zoneParts, zoneDate } from "./util.js";
 import { openSheet } from "./dialogs.js";
 import { watts, formatWatts } from "./usage.js";
 import { t } from "./i18n.js";
 import { svgEl, num, live, stat, fmt } from "./popkit.js";
-import { solarSources, solarName } from "./energy.js";
+import { solarSources, solarName, money } from "./energy.js";
+import { solarStats, solarLines, solarSum, solarDay, payback } from "./solarbook.js";
 
 const find = (hass, re) => Object.keys(hass.states).find((id) => id.startsWith("sensor.") && re.test(id)) || null;
 
@@ -26,6 +27,35 @@ export function sumSeries(lists) {
     });
     return { t: tm, v };
   });
+}
+
+/** Today, month, year and total from the energy statistics: { day, month, year, all, pay } or null. */
+async function loadBook(ctx) {
+  const st = solarStats(ctx.hass, ctx.energyPrefs, ctx.energyInfo);
+  if (!st.solar.length) return null;
+  const setup = ctx.settings?.s?.solarCost || null;
+  const ask = (statistic_ids, start, period, units) => (statistic_ids.length
+    ? ctx.hass.callWS({ type: "recorder/statistics_during_period", start_time: start.toISOString(), statistic_ids, period, types: ["change"], ...(units ? { units } : {}) })
+    : Promise.resolve({}));
+  const tz = haZone(ctx.hass);
+  const p = zoneParts(tz, new Date());
+  const today = zoneDate(tz, p.y, p.m, p.d);
+  const kWh = { energy: "kWh" };
+  // Money is asked for on its own: no unit conversion, and a missing cost statistic must not take the rest away.
+  const both = async (start, period) => {
+    const [a, b] = await Promise.all([ask(st.energy, start, period, kWh), ask(st.money, start, period).catch(() => ({}))]);
+    return { ...(a || {}), ...(b || {}) };
+  };
+  const [months, now] = await Promise.all([both(new Date(Date.UTC(2000, 0, 1)), "month"), both(today, "5minute").catch(() => ({}))]);
+  const lines = solarLines(months, st);
+  if (!lines.length) return null;
+  const from = (d) => lines.filter((l) => l.t >= d.getTime());
+  const all = solarSum(lines);
+  // The yield before Home Assistant counted, worth as much per kWh as the rest (as in payback).
+  const before = Math.max(0, Number(setup?.kwh) || 0);
+  if (before && all.saved != null && all.sol > 0) all.saved += (before * all.saved) / all.sol;
+  all.sol += before;
+  return { day: solarDay(now, st), month: solarSum(from(zoneDate(tz, p.y, p.m, 1))), year: solarSum(from(zoneDate(tz, p.y, 0, 1))), all, pay: payback(lines, setup) };
 }
 
 export function openSolar(ctx) {
@@ -67,7 +97,13 @@ export function openSolar(ctx) {
   const sYear = stat("mdi:calendar", t("sol_year"));
   const sPeak = stat("mdi:chart-bell-curve", t("sol_peak"));
   const sYest = stat("mdi:history", t("sol_vs_yesterday"));
-  const stats = h("div", { class: "hp-app-stats hp-pr-stats" }, sDay, sSave, sPeak, sYest, sMonth, sYear);
+  const sTotal = stat("mdi:sigma", t("sol_total"));
+  const stats = h("div", { class: "hp-app-stats hp-pr-stats" }, sDay, sSave, sPeak, sYest, sMonth, sYear, sTotal);
+  // How much of the system is paid off (#234), once its cost is entered in the settings.
+  const payTxt = h("b");
+  const paySub = h("small");
+  const payBar = h("i");
+  const pay = h("div", { class: "hp-sol-pay", hidden: true }, icon("mdi:piggy-bank-outline"), h("div", {}, payTxt, h("div", { class: "hp-bar" }, payBar), paySub));
   const sheet = openSheet(ctx, { title: srcs.length === 1 ? (srcs[0].name || t("solar")) : t("solar"), subtitle: "", cls: "appliance solar" });
   // With more than one inverter: a line each, so you can see which one makes what.
   const invRows = srcs.length > 1 ? srcs.map((s) => {
@@ -75,7 +111,7 @@ export function openSolar(ctx) {
     const share = h("span", {}, "");
     return { s, val, share, el: h("div", { class: "hp-water-row" }, h("span", {}, nameOf(s)), val, share) };
   }) : [];
-  sheet.body.append(stage, stats, ...(invRows.length ? [h("div", { class: "hp-water-rows" }, ...invRows.map((x) => x.el))] : []));
+  sheet.body.append(stage, stats, pay, ...(invRows.length ? [h("div", { class: "hp-water-rows" }, ...invRows.map((x) => x.el))] : []));
 
   let today = [];
   let yesterday = [];
@@ -104,6 +140,8 @@ export function openSolar(ctx) {
     const tSum = sumOf(today);
     sYest.set(yUntilNow > 0.05 ? `${tSum >= yUntilNow ? "+" : "−"}${fmt(hs, Math.abs((tSum / yUntilNow - 1) * 100))} %` : "–");
   };
+  // Sums from the long-term statistics (#234): { day, month, year, all } with { sol, self, saved }, once they are there.
+  let book = {};
   const update = (hs) => {
     const w = sunWatts(hs);
     big.textContent = w != null ? formatWatts(hs, w) : "–";
@@ -125,11 +163,16 @@ export function openSolar(ctx) {
     sunDot.setAttribute("cx", x);
     sunDot.setAttribute("cy", up ? y : 150);
     const kwh = (id) => (live(hs, id) ? `${fmt(hs, num(hs, id), 1)} kWh` : null);
-    const eur = (id) => (live(hs, id) ? `${fmt(hs, num(hs, id), 2)} €` : null);
-    sDay.set(kwh(ids.day) || "–");
-    sSave.set(eur(ids.saveDay) || "–");
-    sMonth.set([kwh(ids.month), eur(ids.saveMonth)].filter(Boolean).join(" · ") || "–");
-    sYear.set([kwh(ids.year), eur(ids.saveYear)].filter(Boolean).join(" · ") || "–");
+    const eur = (id) => (live(hs, id) ? money(ctx, num(hs, id)) : null);
+    // A sensor of the house's own first, as before; else the energy statistics.
+    const made = (id, b) => kwh(id) || (b ? `${fmt(hs, b.sol, b.sol < 100 ? 1 : 0)} kWh` : null);
+    const won = (id, b) => eur(id) || (b?.saved != null ? money(ctx, b.saved) : null);
+    sDay.set(made(ids.day, book.day) || "–");
+    sSave.set(won(ids.saveDay, book.day) || "–");
+    sMonth.set([made(ids.month, book.month), won(ids.saveMonth, book.month)].filter(Boolean).join(" · ") || "–");
+    sYear.set([made(ids.year, book.year), won(ids.saveYear, book.year)].filter(Boolean).join(" · ") || "–");
+    sTotal.set([made(null, book.all), won(null, book.all)].filter(Boolean).join(" · "));
+    sTotal.hidden = !book.all;
     if (today.length && w != null) {
       const last = today[today.length - 1];
       if (Date.now() - last.t > 60000) { today.push({ t: Date.now(), v: w / 1000 }); draw(hs); }
@@ -142,6 +185,20 @@ export function openSolar(ctx) {
   }));
   update(hass);
   sheet.updaters.push(update);
+
+  loadBook(ctx).then((b) => {
+    if (!b) return;
+    book = b;
+    update(ctx.hass);
+    const p = b.pay;
+    pay.hidden = !p;
+    if (!p) return;
+    const pct = fmt(ctx.hass, p.pct, 0);
+    payTxt.textContent = p.years === 0 ? t("sol_paid_off") : p.years == null ? t("sol_paid_pct", { n: pct })
+      : p.years < 1 ? t("sol_paid_soon", { n: pct }) : t("sol_paid_years", { n: pct, y: fmt(ctx.hass, p.years, 0) });
+    payBar.style.width = `${p.pct}%`;
+    paySub.textContent = t("sol_paid_of", { a: money(ctx, p.paid), b: money(ctx, Number(ctx.settings.s.solarCost.cost)) });
+  }).catch(() => {});
 
   if (rates.length) {
     const start = new Date(day0.getTime() - 86400e3);

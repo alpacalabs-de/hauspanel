@@ -49,25 +49,39 @@ function autoCamera(hass, bell) {
   return own.find((id) => /live/i.test(id)) || own[0] || bellCameras(hass).find((id) => areaOf(hass, id) && areaOf(hass, id) === areaOf(hass, bell)) || null;
 }
 
-/** What can open: gates and garage doors, locks, and the bell's own buttons (door relay). */
-export function openers(hass, bell) {
+/** The bell's own door relays: buttons named "open"/"buzzer" (not "doorstation", not "reset favourites"). */
+export function isBellRelay(hass, bell, id) {
   const dev = bell && deviceOf(hass, bell);
+  return domainOf(id) === "button" && !!dev && deviceOf(hass, id) === dev && /relay|buzzer|summer|(^|[_\s])(open|öffn|oeffn|offn)/i.test(`${id.split(".")[1]} ${hass.states[id].attributes.friendly_name || ""}`.replace(/doorstation/gi, ""));
+}
+
+/**
+ * What can open (#238), to choose from: gates, garage doors and locks, then buttons of any device and helper buttons,
+ * then scripts. Buttons that configure or diagnose a device (restart, identify) are left out.
+ */
+export function openers(hass) {
+  const rank = { cover: 0, lock: 0, button: 1, input_button: 1, script: 2 };
+  const name = (id) => hass.states[id].attributes.friendly_name || id;
   return Object.keys(hass.states).filter((id) => {
     const d = domainOf(id);
+    if (!(d in rank) || hass.entities?.[id]?.hidden) return false;
     if (d === "cover") return OPENER_COVERS.has(hass.states[id].attributes.device_class);
-    if (d === "lock") return true;
-    // Only real door openers: relays or buttons named "open"/"buzzer" (not "doorstation", not "reset favourites").
-    if (d === "button") return !!dev && deviceOf(hass, id) === dev && /relay|buzzer|summer|(^|[_\s])(open|öffn|oeffn|offn)/i.test(`${id.split(".")[1]} ${hass.states[id].attributes.friendly_name || ""}`.replace(/doorstation/gi, ""));
-    return false;
-  });
+    return d === "lock" || !hass.entities?.[id]?.entity_category;
+  }).sort((a, b) => rank[domainOf(a)] - rank[domainOf(b)] || name(a).localeCompare(name(b)));
+}
+
+/** Opens the door with whatever was picked, each in its own way. */
+export function pressOpener(hass, id) {
+  const call = { cover: ["cover", "open_cover"], lock: ["lock", "unlock"], button: ["button", "press"], input_button: ["input_button", "press"], script: ["script", "turn_on"] }[domainOf(id)];
+  return call ? hass.callService(...call, { entity_id: id }) : undefined;
 }
 /** Default: the bell's own door buzzer (relay 1 first); without one, a gate in the bell's area. */
-function autoOpener(hass, bell) {
-  const all = openers(hass, bell);
-  const relays = all.filter((id) => domainOf(id) === "button").sort();
+export function autoOpener(hass, bell) {
+  const all = Object.keys(hass.states);
+  const relays = all.filter((id) => isBellRelay(hass, bell, id)).sort();
   if (relays.length) return relays[0];
   const area = areaOf(hass, bell);
-  return all.find((id) => domainOf(id) === "cover" && area && areaOf(hass, id) === area) || null;
+  return all.find((id) => domainOf(id) === "cover" && OPENER_COVERS.has(hass.states[id].attributes.device_class) && area && areaOf(hass, id) === area) || null;
 }
 
 export const bellConfig = (ctx) => ctx.settings.s.doorbell || {};
@@ -96,8 +110,9 @@ export function ringNow(ctx, bell) {
   const opener = bellOpener(ctx, bell);
   if (opener) {
     const dev = ctx.hass.devices?.[deviceOf(ctx.hass, opener)];
-    const isBuzzer = domainOf(opener) === "button";
-    const name = isBuzzer ? t("doorbell_buzzer") : dev?.name_by_user || dev?.name || ctx.hass.states[opener]?.attributes.friendly_name || opener;
+    const isBuzzer = !["cover", "lock"].includes(domainOf(opener));
+    // The bell's own relay is the buzzer; a script or another button goes by its name in Home Assistant.
+    const name = isBellRelay(ctx.hass, bell, opener) ? t("doorbell_buzzer") : isBuzzer ? ctx.hass.states[opener]?.attributes.friendly_name || opener : dev?.name_by_user || dev?.name || ctx.hass.states[opener]?.attributes.friendly_name || opener;
     const label = h("span", {}, name);
     const b = h("button", { class: "hp-camfull-act" }, icon(isBuzzer ? "mdi:door-open" : domainOf(opener) === "lock" ? "mdi:lock-open-variant-outline" : "mdi:gate-open"), label);
     let timer = null;
@@ -115,10 +130,7 @@ export function ringNow(ctx, bell) {
       b.classList.remove("armed");
       b.classList.add("done");
       label.textContent = name;
-      const d = domainOf(opener);
-      if (d === "cover") ctx.hass.callService("cover", "open_cover", { entity_id: opener });
-      else if (d === "lock") ctx.hass.callService("lock", "unlock", { entity_id: opener });
-      else ctx.hass.callService("button", "press", { entity_id: opener });
+      pressOpener(ctx.hass, opener);
       setTimeout(() => b.classList.remove("done"), 2500);
     });
     actions.push(b);

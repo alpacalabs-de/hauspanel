@@ -65,12 +65,13 @@ test("live row: the grid alone shows only the house, with the grid's number", ()
 test("energy costs from Home Assistant's cost statistics; without them the current price, as before (#67)", async () => {
   const { meterCost, avgPrice } = await import(LIB + "energy.js");
   // A dynamic tariff: HA counted 8.27 for 30 kWh, the price right now is 0.3146.
-  assert.equal(meterCost(8.27, 30, 0.3146), 8.27);
+  assert.deepEqual(meterCost([8.27], [30], 0.3146), { cost: 8.27, stat: true });
   near(avgPrice(8.27, 30), 8.27 / 30);
   // No cost statistic: price now times kWh.
-  near(meterCost(null, 30, 0.3), 9);
-  assert.equal(meterCost(null, 30, null), null);
-  assert.equal(meterCost(Number.NaN, 10, 0.2), 2);
+  near(meterCost(null, [10, 20], 0.3).cost, 9);
+  assert.equal(meterCost(null, [30], 0.3).stat, false);
+  assert.deepEqual(meterCost(null, [30], null), { cost: null, stat: false });
+  assert.deepEqual(meterCost([Number.NaN], [10], 0.2), { cost: 2, stat: false });
   assert.equal(avgPrice(5, 0), null);
   assert.equal(avgPrice(null, 10), null);
 });
@@ -152,12 +153,14 @@ test("today from the grid adds all meters, cost only from the priced ones", () =
 
 test("merged grid meters add their series and their money, one meter is left alone", () => {
   const meters = [{ name: "A", from: "a", to: "sensor.feed_in" }, { name: "B", from: "b", to: null }];
-  const m = mergeGrid(meters, [[1, 2], [3, 4]], [1.5, null], [null, 0.5]);
+  const m = mergeGrid(meters, [[1, 2], [3, 4]], [[1, 0.5], null], [null, 0.5]);
   assert.deepEqual(m.imp, [4, 6]);
-  assert.equal(m.cost, 1.5 + 3.5);
+  assert.deepEqual(m.cost, { cost: 1.5 + 3.5, stat: true });
+  // A slot the first meter's statistic misses is filled with its price (A304).
+  near(mergeGrid(meters, [[1, 2], [3, 4]], [[1, null], null], [0.25, 0.5]).cost.cost, 1 + 0.5 + 3.5);
   assert.equal(m.meter.name, t("grid"));
   assert.equal(m.meter.to, "sensor.feed_in");
-  assert.equal(mergeGrid(meters, [[1], [1]], [null, null], [null, null]).cost, null);
+  assert.equal(mergeGrid(meters, [[1], [1]], [null, null], [null, null]).cost.cost, null);
   assert.equal(mergeGrid([meters[0]], [[1]], [null], [null]), null);
 });
 
@@ -273,4 +276,49 @@ test("A287: reading a curve and the times a switch was on (#200)", async () => {
   const runs = onRuns([row("2026-12-22T12:00:00Z", "on"), row("2026-12-22T13:00:00Z", "off"), row("2026-12-22T23:30:00Z", "on"), row("2026-12-23T00:45:00Z", "off"), row("2026-12-23T11:00:00Z", "on")], from, to);
   assert.deepEqual(runs.map((r) => [(r.to - r.from) / 60000, r.cut, r.open]), [[60, true, false], [75, false, false], [60, false, true]]);
   assert.deepEqual(onRuns([row("2026-12-22T12:00:00Z", "off")], from, to), []);
+});
+// --- A304: the cost sensors Home Assistant itself uses, gaps filled, negative money kept ------------------
+test("A304: the cost statistic comes from energy/info, the guessed name is the last resort", async () => {
+  const { costStatOf, sources, loadEnergyPrefs } = await import(LIB + "energy.js");
+  const info = { cost_sensors: { "sensor.renamed_meter": "sensor.old_meter_cost", "sensor.second": "sensor.second_cost_2" } };
+  assert.equal(costStatOf(info, null, "sensor.renamed_meter"), "sensor.old_meter_cost");
+  assert.equal(costStatOf(info, null, "sensor.second"), "sensor.second_cost_2");
+  assert.equal(costStatOf(info, "sensor.my_cost", "sensor.second"), "sensor.my_cost");
+  assert.equal(costStatOf({}, null, "sensor.second"), "sensor.second_cost");
+  assert.equal(costStatOf(null, null, null), null);
+  const prefs = { energy_sources: [{ type: "grid", stat_energy_from: "sensor.renamed_meter" }, { type: "gas", stat_energy_from: "sensor.second" }] };
+  const src = sources({ hass: { states: {} }, energyPrefs: prefs, energyInfo: info });
+  assert.equal(src.meters[0].costStat, "sensor.old_meter_cost");
+  assert.equal(src.gas[0].costStat, "sensor.second_cost_2");
+  // energy/info may fail: the settings still load.
+  const ctx = { hass: { callWS: async (m) => { if (m.type === "energy/info") throw new Error("no"); return prefs; } } };
+  await loadEnergyPrefs(ctx);
+  assert.deepEqual([ctx.energyPrefsRaw, ctx.energyInfo], [prefs, {}]);
+});
+
+test("A304: a slot without a cost row takes price times energy, a negative hour counts", async () => {
+  const { costSeries, meterCost } = await import(LIB + "energy.js");
+  const buckets = [0, 1, 2, 3].map((n) => new Date(Date.UTC(2027, 0, 1, n)));
+  const row = (n, change) => ({ start: buckets[n].getTime(), change });
+  const c = costSeries({ "sensor.c": [row(0, 1), row(1, -0.25), row(3, 2)] }, "sensor.c", buckets);
+  assert.deepEqual(c, [1, -0.25, null, 2]);
+  const r = meterCost(c, [4, 1, 5, 8], 0.3);
+  near(r.cost, 1 - 0.25 + 1.5 + 2);
+  assert.equal(r.stat, true);
+  assert.equal(costSeries({}, "sensor.c", buckets), null);
+  assert.equal(costSeries({ "sensor.c": [] }, "sensor.c", buckets), null);
+});
+
+test("A304: today's cost takes the cost statistic where it has one", () => {
+  const ms = gridMeters(threePhase);
+  near(gridToday(ms, [1, 2, 4], (m) => m.priceNumber ?? null, [0.5, null, null]).cost, 0.5 + 0.6);
+});
+
+test("A328: gas from a statistic that is no sensor shows in its own unit (#241)", async () => {
+  const { sources } = await import(LIB + "energy.js");
+  const ctx = (states = {}) => ({ hass: { states }, energyPrefs: { energy_sources: [{ type: "gas", stat_energy_from: "my_gas:consumption" }] } });
+  assert.equal(sources(ctx(), { "my_gas:consumption": "CCF" }).gas[0].unit, "CCF");
+  assert.equal(sources(ctx({ "my_gas:consumption": { state: "1", attributes: { unit_of_measurement: "m³" } } }), {}).gas[0].unit, "m³");
+  assert.equal(sources(ctx(), {}).gas[0].unit, "kWh");
+  assert.equal(sources(ctx()).gas[0].unit, "kWh");
 });

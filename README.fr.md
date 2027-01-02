@@ -107,7 +107,7 @@ L'installation de l'intégration ajoute trois entrées dans la barre latérale d
 - **Verrouiller les modifications** : le mode édition et les réglages réservés aux administrateurs, ou protégés par un code PIN, pour éviter les changements involontaires sur une tablette familiale.
 - **Téléphones pliables** : là où la barre d'état descend le long du bord de l'écran, HausPanel s'en écarte et remplit la bande qu'elle réserve au lieu de la laisser vide - avec l'état de la sécurité, les boutons jour-semaine-mois de la page Énergie, ou le sélecteur de vue des pièces. Les fenêtres y ont une place fixe, chacune avec son image à côté de la barre.
 - **Il arrive en un seul morceau** : le panneau est livré en un seul fichier, déjà compressé. Sur une liaison qui ne compresse rien d'elle-même - un VPN, par exemple - cela fait environ 400 Ko au lieu de 1,8 Mo.
-- En anglais, allemand, français, néerlandais, espagnol, italien, polonais, portugais, russe, suédois et turc, selon la langue de Home Assistant.
+- En anglais, allemand, français, néerlandais, espagnol, italien, polonais, portugais, russe, slovaque, suédois et turc, selon la langue de Home Assistant.
 
 ## Des fenêtres pour vos appareils
 
@@ -179,11 +179,11 @@ Ce qui ne concerne que la présence à l'écran - une pastille d'état, une cart
 
 ## Installation
 
-### Avec HACS (recommandé)
+### Avec le Marketplace ou HACS (recommandé)
 
 [![Ouvrir dans HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=alpacalabs-de&repository=hauspanel&category=integration)
 
-1. Ouvrez HACS, cherchez **HausPanel** et téléchargez-le.
+1. Home Assistant 2026.11 ou plus récent : ouvrez **Paramètres → Marketplace**, cherchez **HausPanel** et téléchargez-le. Le Marketplace est HACS, désormais intégré à Home Assistant. Versions plus anciennes : la même chose dans HACS.
 2. Redémarrez Home Assistant.
 3. **Paramètres → Appareils et services → Ajouter une intégration → HausPanel**.
 
@@ -233,7 +233,7 @@ Bugs et idées sont les bienvenus dans les [issues](https://github.com/alpacalab
 
 ## Aider aux traductions
 
-L'anglais et l'allemand sont rédigés à la main. Le français, le néerlandais, l'espagnol, l'italien, le polonais, le suédois et le turc ont été traduits automatiquement : le regard d'une personne dont c'est la langue maternelle aide beaucoup.
+L'anglais et l'allemand sont rédigés à la main. Le français, le néerlandais, l'espagnol, l'italien, le polonais, le slovaque, le suédois et le turc ont été traduits automatiquement : le regard d'une personne dont c'est la langue maternelle aide beaucoup.
 
 - **Signalez-le simplement :** ouvrez une [issue de traduction](https://github.com/alpacalabs-de/hauspanel/issues/new?template=translation.yml) avec le texte que vous avez vu et votre meilleure formulation.
 - **Modifiez-le vous-même :** chaque langue tient dans un fichier, `custom_components/hauspanel/frontend/lib/lang/<code>.js` (une ligne par texte, `clé: "texte"`). Modifiez le texte sur GitHub (icône crayon) et proposez la modification. Gardez tels quels les mots entre `{accolades}` : HausPanel les remplit. Les textes de configuration sont dans `custom_components/hauspanel/translations/<code>.json`.

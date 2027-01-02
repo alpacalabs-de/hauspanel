@@ -1141,6 +1141,7 @@ class HausPanelElement extends HTMLElement {
 
   _activity() {
     this._secIdle = 0;
+    this._lastTouch = Date.now();
     this._night?.activity();
     this._saver?.activity();
   }

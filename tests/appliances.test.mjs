@@ -729,3 +729,114 @@ test("A300: a Miele washer is found by its status sensor, which has no ending; a
   hass.entities["sensor.waschmaschine"].platform = "other";
   assert.equal(appliancesIn(hass, "bath").length, 0);
 });
+test("A307: a Miele machine cleaning itself counts as running (#212)", () => {
+  const hass = fakeHass({
+    areas: { bath: { area_id: "bath", name: "Bath" } },
+    devices: { w: { id: "w", area_id: "bath", name: "Washer", model: "Washing machine" } },
+    entities: { "sensor.washer": { device_id: "w", platform: "miele", translation_key: "status" }, "sensor.washer_left": { device_id: "w", platform: "miele", translation_key: "remaining_time" } },
+    states: { "sensor.washer": "autocleaning", "sensor.washer_left": { state: "20", attributes: { unit_of_measurement: "min" } } },
+  });
+  const [a] = appliancesIn(hass, "bath");
+  assert.equal(readAppliance(hass, a).phase, "run");
+  assert.match(applianceText(hass, a), /20/);
+  assert.equal(runningAppliances(hass).length, 1);
+});
+
+test("A312: a robot vacuum or mower is no household machine, whatever its sensors are called (#224)", async () => {
+  const { houseAppliances, roomAppliances } = await import(LIB + "usage.js");
+  const make = (robot) => fakeHass({
+    areas: { hall: { area_id: "hall", name: "Hall" } },
+    devices: { x: { id: "x", area_id: "hall", name: "X40 Ultra" }, w: { id: "w", area_id: "hall", name: "Washer" } },
+    entities: {
+      ...(robot ? { [robot]: { device_id: "x" } } : {}),
+      "sensor.x40_ultra_auto_empty_status": { device_id: "x" }, "sensor.x40_ultra_cleaning_progress": { device_id: "x" },
+      "sensor.washer_state": { device_id: "w" }, "sensor.washer_progress": { device_id: "w" },
+    },
+    states: { ...(robot ? { [robot]: "docked" } : {}), "sensor.x40_ultra_auto_empty_status": "idle", "sensor.x40_ultra_cleaning_progress": "0", "sensor.washer_state": "off", "sensor.washer_progress": "0" },
+  });
+  const devs = (hass) => houseAppliances(hass).map((a) => a.dev).sort();
+  assert.deepEqual(devs(make("vacuum.x40_ultra")), ["w"]);
+  assert.deepEqual(devs(make("lawn_mower.x40_ultra")), ["w"]);
+  assert.deepEqual(devs(make(null)), ["w", "x"]);
+  assert.deepEqual(roomAppliances({ hass: make("vacuum.x40_ultra"), settings: { s: {} } }, "hall").map((a) => a.dev), ["w"]);
+});
+
+test("A314: a solar battery with a status and the time left is no appliance; machines stay, also with a battery sensor (#228)", async () => {
+  const { houseAppliances } = await import(LIB + "usage.js");
+  const batt = { state: "62", attributes: { device_class: "battery", unit_of_measurement: "%" } };
+  const names = { wash: "Washer", dry: "Trockner", dish: "Geschirrspüler", named: "PV-Speicher", level: "SolarFlow 2400" };
+  const entities = {};
+  const states = {};
+  for (const d of Object.keys(names)) {
+    entities[`sensor.${d}_state`] = { device_id: d };
+    entities[`sensor.${d}_remaining_time`] = { device_id: d };
+    states[`sensor.${d}_state`] = "active";
+    states[`sensor.${d}_remaining_time`] = "120";
+    if (d !== "named") { entities[`sensor.${d}_level`] = { device_id: d }; states[`sensor.${d}_level`] = batt; }
+  }
+  const hass = fakeHass({ areas: { cellar: { area_id: "cellar", name: "Cellar" } }, devices: Object.fromEntries(Object.entries(names).map(([id, name]) => [id, { id, area_id: "cellar", name }])), entities, states });
+  assert.deepEqual(houseAppliances(hass).map((a) => a.dev).sort(), ["dish", "dry", "wash"]);
+  assert.deepEqual(runningAppliances(hass).map((a) => a.dev).sort(), ["dish", "dry", "wash"]);
+});
+
+test("A331: a Home Connect oven and coffee machine are kitchen devices of their own, not in the chip (#244)", async () => {
+  const { houseAppliances, kitchenIn, kitchenKind } = await import(LIB + "usage.js");
+  const { kitchenParts, kitchenText, kitchenFacts, kitchenHints } = await import(LIB + "kitchen.js");
+  const { deviceKeyInfo } = await import(LIB + "layouts.js");
+  const e = (dev, key) => ({ device_id: dev, platform: "home_connect", translation_key: key });
+  const opts = { device_class: "enum", options: ["inactive", "ready", "delayedstart", "run", "pause", "actionrequired", "finished", "error", "aborting"] };
+  const op = (state) => ({ state, attributes: opts });
+  const end = new Date(Date.now() + 32.2 * 60000).toISOString();
+  const hass = fakeHass({
+    areas: { k: { area_id: "k", name: "Küche" } },
+    devices: { o: { id: "o", area_id: "k", name: "Küche Backofen", model: "HBG5780S6" }, c: { id: "c", area_id: "k", name: "Küche Kaffeevollautomat", model: "TQ707D03" }, w: { id: "w", area_id: "k", name: "Küche Waschmaschine" } },
+    entities: {
+      "sensor.kuche_backofen_betriebszustand": e("o", "operation_state"), "select.kuche_backofen_aktives_programm": e("o", "active_program"),
+      "sensor.kuche_backofen_programm_endzeit": e("o", "program_finish_time"), "sensor.kuche_backofen_programm_fortschritt": e("o", "program_progress"),
+      "sensor.kuche_backofen_aktuelle_garraumtemperatur": e("o", "oven_current_cavity_temperature"), "number.kuche_backofen_solltemperatur": e("o", "setpoint_temperature"),
+      "sensor.kuche_backofen_tur": e("o", "door"), "light.kuche_backofen_innenbeleuchtung": e("o", "internal_light"),
+      "sensor.kuche_kaffeevollautomat_betriebszustand": e("c", "operation_state"), "select.kuche_kaffeevollautomat_ausgewahltes_programm": e("c", "selected_program"),
+      "sensor.kuche_kaffeevollautomat_kaffees": e("c", "coffee_counter"), "sensor.kuche_kaffeevollautomat_wassertank_leer": e("c", "water_tank_empty"),
+      "sensor.kuche_kaffeevollautomat_entkalken": e("c", "device_should_be_descaled"),
+      "sensor.kuche_waschmaschine_betriebszustand": e("w", "operation_state"), "sensor.kuche_waschmaschine_programm_endzeit": e("w", "program_finish_time"),
+    },
+    states: {
+      "sensor.kuche_backofen_betriebszustand": op("run"), "select.kuche_backofen_aktives_programm": "cooking_oven_program_heating_mode_hot_air",
+      "sensor.kuche_backofen_programm_endzeit": { state: end, attributes: { device_class: "timestamp" } }, "sensor.kuche_backofen_programm_fortschritt": "40",
+      "sensor.kuche_backofen_aktuelle_garraumtemperatur": { state: "174", attributes: { unit_of_measurement: "°C" } }, "number.kuche_backofen_solltemperatur": { state: "180", attributes: { unit_of_measurement: "°C" } },
+      "sensor.kuche_backofen_tur": "closed", "light.kuche_backofen_innenbeleuchtung": "off",
+      "sensor.kuche_kaffeevollautomat_betriebszustand": op("inactive"), "select.kuche_kaffeevollautomat_ausgewahltes_programm": "consumer_products_coffee_maker_program_beverage_espresso",
+      "sensor.kuche_kaffeevollautomat_kaffees": "1204", "sensor.kuche_kaffeevollautomat_wassertank_leer": { state: "present", attributes: { friendly_name: "Küche Kaffeevollautomat Wassertank leer" } },
+      "sensor.kuche_kaffeevollautomat_entkalken": "off",
+      "sensor.kuche_waschmaschine_betriebszustand": op("inactive"), "sensor.kuche_waschmaschine_programm_endzeit": "unknown",
+    },
+  });
+  assert.deepEqual(kitchenIn(hass, "k").map((a) => [a.dev, a.kind]), [["o", "oven"], ["c", "coffee"]]);
+  assert.deepEqual(houseAppliances(hass).map((a) => a.dev), ["w"]);
+  assert.equal(kitchenKind(hass, "w"), null);
+  // The tile and the add dialog: the device's name, its icon, program and time left.
+  const info = deviceKeyInfo({ hass }, "app:o");
+  assert.deepEqual([info.name, info.icon, info.sub], ["Küche Backofen", "mdi:stove", "Heating mode hot air · 32 min left"]);
+  assert.deepEqual([deviceKeyInfo({ hass }, "app:c").icon, deviceKeyInfo({ hass }, "app:c").sub], ["mdi:coffee-maker-outline", "Off"]);
+  const oven = kitchenParts(hass, "o");
+  assert.deepEqual(kitchenFacts(hass, oven).map((f) => [f.key, f.value]), [["temp", "174 °C"], ["target", "180 °C"], ["door", "closed"], ["light", "Off"]]);
+  const coffee = kitchenParts(hass, "c");
+  assert.deepEqual(kitchenFacts(hass, coffee).map((f) => f.value), ["1,204"]);
+  assert.deepEqual(kitchenHints(hass, coffee), ["Wassertank leer"]);
+  hass.states["sensor.kuche_kaffeevollautomat_betriebszustand"].state = "ready";
+  assert.equal(kitchenText(hass, coffee), "Ready");
+  hass.states["sensor.kuche_kaffeevollautomat_betriebszustand"].state = "actionrequired";
+  hass.formatEntityState = (st) => (st.state === "actionrequired" ? "Action required" : st.state);
+  assert.equal(kitchenText(hass, coffee), "Action required");
+});
+
+test("A331: a smart plug called coffee machine and a pellet stove are no kitchen machines", async () => {
+  const { kitchenIn } = await import(LIB + "usage.js");
+  const hass = fakeHass({
+    areas: { k: { area_id: "k", name: "Kitchen" } },
+    devices: { p: { id: "p", area_id: "k", name: "Kaffeemaschine" }, s: { id: "s", area_id: "k", name: "Pelletofen" } },
+    entities: { "sensor.kaffeemaschine_status": { device_id: "p", platform: "shelly" }, "sensor.pelletofen_status": { device_id: "s" }, "sensor.pelletofen_progress": { device_id: "s" } },
+    states: { "sensor.kaffeemaschine_status": "on", "sensor.pelletofen_status": "running", "sensor.pelletofen_progress": "10" },
+  });
+  assert.deepEqual(kitchenIn(hass, "k"), []);
+});

@@ -3,19 +3,42 @@
 import { h, icon, formatNumber, formatTime, formatDate, sameDay, addDays, startOfDay, entityName } from "./util.js";
 import { liveVideo, snapshotUrl, trackAspect, openCameraFull } from "./camera.js";
 import { WEATHER_ICONS } from "./domains.js";
-import { openWeather } from "./weather.js";
+import { openWeather, rainText } from "./weather.js";
 import { openCalendar, openReminders } from "./agenda.js";
 import { homeSecurity } from "./securityview.js";
 import { t } from "./i18n.js";
 
 // scenesBig: one large scene button per row instead of two small ones. cameras: the chosen camera.* ids, in order.
 // agendaMax: how many events (0 = as many as fit next to the rest, "all" = every one). todoMax: how many reminders (#184). agendaDays: how far ahead, 1 = today only.
-export const SIDE_DEFAULTS = { weather: true, agenda: true, status: true, scenes: true, scenesBig: false, onnow: false, favs: false, rooms: false, camera: false, cameras: [], agendaMax: 0, todoMax: 3, agendaDays: 14, hideOn: [], tabs: false };
+export const SIDE_DEFAULTS = { weather: true, agenda: true, status: true, scenes: true, scenesBig: false, onnow: false, favs: false, rooms: false, camera: false, cameras: [], agendaMax: 0, todoMax: 3, agendaDays: 14, hideOn: [], tabs: false, weatherView: "hours", order: [] };
 /**
  * Is the sidebar folded away on this screen? Folding is per screen and stays over a reload, so a wall
  * tablet keeps its wide view and a desk screen its sidebar (#117).
  */
-export const sideFolded = (device) => device?.sideFolded === true;
+export const sideFolded = (device) => device?.sideFolded === true && device?.sideHandle !== false;
+
+/** The blocks of the sidebar in their default order (#192). */
+export const SIDE_BLOCKS = ["weather", "agenda", "status", "scenes", "onnow", "favs", "rooms", "camera"];
+/** All blocks of the sidebar: the own order first (side.order), the rest as by default, unknown keys left out. */
+export const sideOrder = (side) => [...new Set([...(Array.isArray(side?.order) ? side.order : []).filter((k) => SIDE_BLOCKS.includes(k)), ...SIDE_BLOCKS])];
+/** The order with one block moved up (-1) or down (1) past the next one that is switched on; the hidden ones keep their places. */
+export function sideMove(side, key, d) {
+  const order = sideOrder(side);
+  const shown = order.filter((k) => side?.[k]);
+  const other = shown[shown.indexOf(key) + d];
+  if (!shown.includes(key) || !other) return order;
+  return order.map((k) => (k === key ? other : k === other ? key : k));
+}
+
+export const SIDE_WEATHER = ["hours", "days", "both"];
+/** The days after today for the sidebar's weather (#237), at most `max`. */
+export const sideDays = (daily, now, max = 5) => (daily || []).filter((d) => d?.datetime && startOfDay(new Date(d.datetime)) > startOfDay(now)).slice(0, max);
+
+/** The Reminders line of Coming up (#226): how many items are open, and whether one is overdue; null without any. */
+export function todoLine(agenda) {
+  const count = agenda?.items?.length || 0;
+  return count ? { count, over: agenda.overdue().length > 0 } : null;
+}
 
 /** Whether the Panel layout's sidebar shows on this tab (side.hideOn lists the tabs without it, #86). */
 export const sideShownOn = (side, tab) => !(side?.hideOn || []).includes(String(tab || "home").startsWith("page:") ? tab : String(tab || "home"));
@@ -73,7 +96,7 @@ function camerasWidget(ctx, ids) {
   return el;
 }
 
-/** Now, high/low and the next hours; tap opens the full forecast. */
+/** Now, high/low and the next hours, days or both (#237); tap opens the full forecast. */
 function weatherWidget(ctx) {
   const el = h("div", { class: "hp-side-wx", role: "button", tabindex: "0" });
   el.addEventListener("click", () => !ctx.editing && openWeather(ctx));
@@ -83,7 +106,12 @@ function weatherWidget(ctx) {
     if (!c) return;
     const n = (v) => (v != null ? `${formatNumber(ctx.hass, v, 0)}°` : "–");
     const hours = ctx.weather.hourly.filter((x) => new Date(x.datetime) > new Date()).filter((_, i) => i % 2 === 0).slice(0, 5);
-    const sig = JSON.stringify([c.temperature, c.condition, c.high, c.low, hours.map((x) => [x.datetime, x.temperature, x.condition])]);
+    const view = ctx.settings.s.side?.weatherView;
+    const days = view === "days" || view === "both" ? sideDays(ctx.weather.daily, new Date()) : [];
+    // Without a daily forecast the hours stay, so the block never loses its second half.
+    const showHours = view !== "days" || !days.length;
+    const rain = days.map((d) => rainText(ctx.hass, d));
+    const sig = JSON.stringify([c.temperature, c.condition, c.high, c.low, view, days.map((d, i) => [d.datetime, d.temperature, d.templow, d.condition, rain[i]]), hours.map((x) => [x.datetime, x.temperature, x.condition])]);
     if (el.dataset.sig === sig) return;
     el.dataset.sig = sig;
     el.replaceChildren(...[
@@ -91,10 +119,15 @@ function weatherWidget(ctx) {
         icon(WEATHER_ICONS[c.condition] || "mdi:weather-partly-cloudy", "hp-side-wx-icon"),
         h("div", {}, h("b", {}, n(c.temperature)), h("small", {}, c.label)),
         h("div", { class: "hp-side-wx-hl" }, h("span", {}, `↑ ${n(c.high)}`), h("span", {}, `↓ ${n(c.low)}`))),
-      hours.length
+      showHours && hours.length
         ? h("div", { class: "hp-side-wx-hours" }, hours.map((x) =>
           h("div", {}, h("small", {}, formatTime(ctx.hass, new Date(x.datetime)).replace(/:00(?=\D|$)/, "")),
             icon(WEATHER_ICONS[x.condition] || "mdi:weather-cloudy"), h("b", {}, n(x.temperature)))))
+        : null,
+      days.length
+        ? h("div", { class: "hp-side-wx-hours days" }, days.map((d, i) =>
+          h("div", {}, h("small", {}, formatDate(ctx.hass, new Date(d.datetime), { weekday: "short" })), icon(WEATHER_ICONS[d.condition] || "mdi:weather-cloudy"),
+            h("b", {}, n(d.temperature)), h("small", {}, n(d.templow)), rain.some(Boolean) ? h("small", { class: "rain" }, rain[i] || "\u00a0") : null)))
         : null].filter(Boolean));
   };
   el.update = el.sideRefresh;
@@ -126,14 +159,16 @@ function agendaWidget(ctx, max = 4, days = 14, todoMax = 3) {
         h("span", {}, e.summary),
         h("small", {}, e.allDay ? t("all_day") : formatTime(ctx.hass, e.start))));
     }
-    if (todos.length) {
+    const line = todoLine(ctx.agenda);
+    if (!evs.length && !todos.length) rows.push(h("div", { class: "hp-muted small" }, t("no_upcoming")));
+    if (line) {
+      // The line with the number of open items is always there, so lists without due dates open from here too (#226).
       // Reminders open their own popup, not the calendar: the tap stops here (#184).
       const openTodos = (e) => { e.stopPropagation(); if (!ctx.editing) openReminders(ctx); };
-      rows.push(h("div", { class: "hp-side-day", role: "button", tabindex: "0", onclick: openTodos }, t("reminders")));
+      rows.push(h("div", { class: "hp-side-day", role: "button", tabindex: "0", onclick: openTodos }, t("reminders"), h("span", { class: `hp-side-n ${line.over ? "red" : ""}` }, String(line.count))));
       for (const i of todos) rows.push(h("div", { class: "hp-side-ev todo", role: "button", tabindex: "0", onclick: openTodos }, icon("mdi:checkbox-blank-circle-outline"), h("span", {}, i.summary)));
     }
-    el.replaceChildren(h("div", { class: "hp-label" }, icon("mdi:calendar-blank-outline"), t("upcoming")),
-      ...(rows.length ? rows : [h("div", { class: "hp-muted small" }, t("no_upcoming"))]));
+    el.replaceChildren(h("div", { class: "hp-label" }, icon("mdi:calendar-blank-outline"), t("upcoming")), ...rows);
   };
   el.update = () => {};
   el.sideRefresh();
@@ -145,29 +180,34 @@ export function sideWidgets(ctx, { statusBlock, roomNav, selected, scenes, onNow
   const on = { ...SIDE_DEFAULTS, ...(ctx.settings.s.side || {}) };
   // The Rooms tab needs the room list to pick a room.
   const needRooms = selected && selected !== "overview";
-  const parts = [];
-  if (on.weather) parts.push(weatherWidget(ctx));
-  // With the security chips under the home status there is room for three events.
-  if (on.agenda && (ctx.agenda.calendars().length || ctx.agenda.todoLists().length)) parts.push(agendaWidget(ctx,
-    countLimit(on.agendaMax) ?? (on.status && on.scenes && ctx.allScenes().length ? 2 : on.status ? 3 : 4), on.agendaDays, countLimit(on.todoMax) ?? 3));
-  if (on.status) {
-    // Gates, garage, locks and doors (lights and the rest are in the categories on the right).
-    const sec = homeSecurity(ctx);
-    if (sec) parts.push(h("div", { class: "hp-side-status" }, sec));
-  }
-  // Scenes, small, under gates and locks (on every page, so they are always at hand).
-  if (on.scenes && scenes) {
-    const sc = scenes();
-    if (sc) parts.push(h("div", { class: `hp-side-scenes ${on.scenesBig ? "big" : ""}` }, sc));
-  }
-  // What is on right now (lights, sockets, machines), small and two per row, when switched on for this panel.
-  if (on.onnow && onNow) parts.push(h("div", { class: "hp-side-onnow" }, onNow()));
-  // Favourites of your own (#192), also with All rooms on Home.
-  if (on.favs && favs) parts.push(favs());
-  if ((on.rooms && !noRooms) || needRooms) parts.push(roomNav(ctx, selected, { overview: true }));
-  // Cameras last, live; the panel scrolls when they do not fit.
-  const cams = on.camera ? sideCameras(ctx.hass, on) : [];
-  if (cams.length) parts.push(camerasWidget(ctx, cams));
+  // Each block by its key; the order is the house's own (#192).
+  const block = {
+    weather: () => on.weather && weatherWidget(ctx),
+    // With the security chips under the home status there is room for three events.
+    agenda: () => on.agenda && (ctx.agenda.calendars().length || ctx.agenda.todoLists().length) && agendaWidget(ctx,
+      countLimit(on.agendaMax) ?? (on.status && on.scenes && ctx.allScenes().length ? 2 : on.status ? 3 : 4), on.agendaDays, countLimit(on.todoMax) ?? 3),
+    status: () => {
+      // Gates, garage, locks and doors (lights and the rest are in the categories on the right).
+      const sec = on.status && homeSecurity(ctx);
+      return sec && h("div", { class: "hp-side-status" }, sec);
+    },
+    // Scenes, small (on every page, so they are always at hand).
+    scenes: () => {
+      const sc = on.scenes && scenes && scenes();
+      return sc && h("div", { class: `hp-side-scenes ${on.scenesBig ? "big" : ""}` }, sc);
+    },
+    // What is on right now (lights, sockets, machines), small and two per row, when switched on for this panel.
+    onnow: () => on.onnow && onNow && h("div", { class: "hp-side-onnow" }, onNow()),
+    // Favourites of your own (#192), also with All rooms on Home.
+    favs: () => on.favs && favs && favs(),
+    rooms: () => ((on.rooms && !noRooms) || needRooms) && roomNav(ctx, selected, { overview: true }),
+    // Cameras, live; the panel scrolls when they do not fit.
+    camera: () => {
+      const cams = on.camera ? sideCameras(ctx.hass, on) : [];
+      return cams.length && camerasWidget(ctx, cams);
+    },
+  };
+  const parts = sideOrder(on).map((k) => block[k]()).filter(Boolean);
   for (const p of parts) if (p.sideRefresh) ctx.live.push(p);
   const out = [];
   parts.forEach((p, i) => {

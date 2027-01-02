@@ -6,6 +6,7 @@ import { warningInfo, warningLine, openWarnings } from "./warnings.js";
 import { haNotes, haNotesOn, notesLine, openHaNotes } from "./hanotes.js";
 import { openSheet, detailsDialog } from "./dialogs.js";
 import { t } from "./i18n.js";
+import { openCalendar } from "./agenda.js";
 import { windowsOf, windowAjar } from "./windows.js";
 
 /** Kinds that are simply on or off: shown while on. */
@@ -451,6 +452,25 @@ function groupPill(ctx, entry) {
   return el;
 }
 
+/** What the birthday pill says (#193): [title, line below]. One person by name, several together. */
+export function birthdayText(list) {
+  const turns = (b) => (b.age ? t("bday_turns", { n: b.age }) : "");
+  if (list.length === 1) return [list[0].name, [t("bday_today"), turns(list[0])].filter(Boolean).join(" · ")];
+  return [t("birthdays"), list.map((b) => (b.age ? `${b.name} (${b.age})` : b.name)).join(", ")];
+}
+
+/** Today's birthdays as one pill; a tap opens the calendar. */
+function birthdayPill(ctx) {
+  const name = h("b", {});
+  const sub = h("small", {});
+  const el = h("div", { class: "hp-onpill notice bday on", role: "button", tabindex: "0", dataset: { key: "birthdays" } },
+    h("span", { class: "hp-onpill-ic" }, icon("mdi:cake-variant")), h("div", { class: "hp-onpill-text" }, name, sub));
+  bindTapHold(el, { canStart: () => !ctx.editing, tap: () => openCalendar(ctx), hold: () => openCalendar(ctx) });
+  el.update = () => { [name.textContent, sub.textContent] = birthdayText(ctx.agenda.birthdays); };
+  el.update();
+  return el;
+}
+
 /** The notices on Home: hidden while none of them shows. */
 export function noticesBlock(ctx) {
   const box = h("div", { class: "hp-onnow" });
@@ -462,6 +482,9 @@ export function noticesBlock(ctx) {
   let hzPills = [];
   let hzbPills = [];
   let hnPill = null;
+  let bdPill = null;
+  // Birthdays arrive with the calendar, not with a state change.
+  if (ctx.agenda) ctx.agenda.onBirthdays = () => el.update(ctx.hass);
   // Notifications arrive on their own, not with a state change, so they ask for the redraw.
   if (haNotesOn(ctx)) haNotes(ctx).onChange = () => el.update(ctx.hass);
   el.update = (hass) => {
@@ -474,7 +497,8 @@ export function noticesBlock(ctx) {
     const hz = hazardOn(ctx) ? hazardAlarms(hass, secIds) : [];
     const hzb = hazardOn(ctx) ? hazardBatteries(hass, ctx.settings.s.maintIgnore || [], secIds, devIdx(ctx)) : [];
     const hn = haNotesOn(ctx) ? haNotes(ctx).list : [];
-    const next = `${hz}|${hzb.map((b) => b.id)}|${wh.map((r) => r.area)}|${air.map((r) => r.area)}|${groups.map((g) => (g.ids ? `${g.key}=${g.ids}` : g.id))}|${hn.map((n) => n.notification_id)}`;
+    const bd = ctx.agenda?.birthdays || [];
+    const next = `${bd.map((b) => b.name)}|${hz}|${hzb.map((b) => b.id)}|${wh.map((r) => r.area)}|${air.map((r) => r.area)}|${groups.map((g) => (g.ids ? `${g.key}=${g.ids}` : g.id))}|${hn.map((n) => n.notification_id)}`;
     if (next !== sig) {
       sig = next;
       // An alarm comes first, then a weak battery, then the rest.
@@ -482,9 +506,10 @@ export function noticesBlock(ctx) {
       hzbPills = hzb.map((b) => hazardBattPill(ctx, b));
       whPills = wh.map((r) => windowHeatPill(ctx, r));
       airPills = air.map((r) => airPill(ctx, r));
+      bdPill = bd.length ? birthdayPill(ctx) : null;
       hnPill = hn.length ? haNotesPill(ctx) : null;
       pills = groups.map((g) => (g.ids ? groupPill(ctx, g) : noticePill(ctx, g.id)));
-      box.replaceChildren(...hzPills, ...hzbPills, ...whPills, ...airPills, ...(hnPill ? [hnPill] : []), ...pills);
+      box.replaceChildren(...hzPills, ...hzbPills, ...whPills, ...airPills, ...(bdPill ? [bdPill] : []), ...(hnPill ? [hnPill] : []), ...pills);
     }
     hzPills.forEach((p) => p.update(hass));
     hzbPills.forEach((p, i) => p.update(hass, hzb[i]));
@@ -492,7 +517,8 @@ export function noticesBlock(ctx) {
     airPills.forEach((p, i) => p.update(hass, air[i]));
     pills.forEach((p, i) => p.update(hass, groups[i]));
     hnPill?.update();
-    el.hidden = !now.length && !wh.length && !air.length && !hz.length && !hzb.length && !hn.length;
+    bdPill?.update();
+    el.hidden = !now.length && !wh.length && !air.length && !hz.length && !hzb.length && !hn.length && !bd.length;
   };
   el.update(ctx.hass);
   ctx.live.push(el);
@@ -596,6 +622,18 @@ export function noticesSection(ctx, S, draw, state, { section, row }) {
   const hnIsOn = S.s.haNotes === true;
   const hn = row(t("ha_notes_setting"), toggleSwitch(hnIsOn, () => { S.update((x) => { x.haNotes = !hnIsOn; }); draw(); }), t("ha_notes_hint"));
 
-  return section(t("notices"), h("p", { class: "hp-muted small" }, t("notices_hint")), hz, wh, air, airLims, hn,
+  // Birthdays out of a calendar (#193), off until one is picked.
+  const cals = ctx.model?.calendars || [];
+  const bcal = S.s.birthdays?.cal || "";
+  const bsel = h("select", { class: "hp-select", "aria-label": t("birthdays") }, h("option", { value: "" }, t("sec_summary_off")),
+    ...[...new Set([...cals, ...(bcal ? [bcal] : [])])].map((id) => h("option", { value: id, selected: id === bcal }, hass.states[id]?.attributes.friendly_name || id)));
+  bsel.addEventListener("change", () => {
+    S.update((x) => { if (bsel.value) x.birthdays = { cal: bsel.value }; else delete x.birthdays; });
+    ctx.agenda?.loadBirthdays?.();
+    draw();
+  });
+  const bd = cals.length || bcal ? row(t("birthdays"), bsel, t("bday_hint")) : null;
+
+  return section(t("notices"), h("p", { class: "hp-muted small" }, t("notices_hint")), hz, wh, air, airLims, bd, hn,
     ...(rows.length ? rows : [h("div", { class: "hp-muted small" }, t("notices_none"))]), search, results);
 }

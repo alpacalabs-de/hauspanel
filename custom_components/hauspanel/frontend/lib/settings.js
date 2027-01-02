@@ -5,7 +5,7 @@ import { carDevices, carName, carSlots, carImageUrl, carFuelCandidates } from ".
 import { openSheet, confirmDialog, addDialog } from "./dialogs.js";
 import { LAYOUTS, CAT_DEFAULTS, ONNOW_MAX, HOME_BLOCKS } from "./layouts.js";
 import { poolDevices, poolSlots, POOL_PICKS, poolCandidates } from "./pool.js";
-import { SIDE_DEFAULTS, AGENDA_MAX, TODO_MAX, AGENDA_DAYS, sideCameras } from "./sidepanel.js";
+import { SIDE_DEFAULTS, SIDE_WEATHER, sideOrder, sideMove, AGENDA_MAX, TODO_MAX, AGENDA_DAYS, sideCameras } from "./sidepanel.js";
 import { CAMS_PER_PAGE } from "./securitypanel.js";
 import { candidateEntities, hideMatcher, labelsOf } from "./model.js";
 import { vacuumMap, mapCandidates } from "./vacuum.js";
@@ -464,6 +464,8 @@ export function openSettings(ctx) {
       b.addEventListener("click", () => { S.setDevice("lite", v); draw(); });
       return b;
     })), (dev.lite || "auto") === "auto" && ctx._slow ? t("lite_hint_slow") : t("lite_hint"));
+    // Room cards by presence, on this screen only (#239).
+    const roomSortRow = () => row(t("room_sort_presence"), toggleSwitch(dev.roomSort === "presence", () => { S.setDevice("roomSort", dev.roomSort === "presence" ? null : "presence"); draw(); }), t("room_sort_presence_hint"));
     // Two-column popups (A200): automatic (only with the status bar on the side, the iPhone Duo), on or off.
     const colsRow = () => row(t("popup_cols"), h("div", { class: "hp-seg" }, [["auto", "lite_auto"], ["on", "on"], ["off", "off"]].map(([v, l]) => {
       const b = h("button", { class: (dev.popupCols || "auto") === v ? "active" : "" }, t(l));
@@ -788,10 +790,19 @@ export function openSettings(ctx) {
         const side = { ...SIDE_DEFAULTS, ...(s.side || {}) };
         const setSide = (patch) => { S.update((x) => { x.side = { ...side, ...patch }; }); draw(); };
         const rows = [];
-        for (const [k, ic, label] of [["weather", "mdi:weather-partly-cloudy", t("weather")], ["agenda", "mdi:calendar-blank-outline", t("upcoming")],
+        const blocks = [["weather", "mdi:weather-partly-cloudy", t("weather")], ["agenda", "mdi:calendar-blank-outline", t("upcoming")],
           ["status", "mdi:home-outline", t("home_status")], ["scenes", "mdi:palette-outline", t("scenes")], ["onnow", "mdi:lightbulb-on-outline", t("on_now")], ["favs", "mdi:star-outline", t("fav_title")],
-          ["rooms", "mdi:format-list-bulleted", t("side_rooms")], ["camera", "mdi:cctv", t("cameras")]]) {
+          ["rooms", "mdi:format-list-bulleted", t("side_rooms")], ["camera", "mdi:cctv", t("cameras")]];
+        for (const [k, ic, label] of blocks) {
           rows.push(row(h("span", {}, icon(ic), " ", label), toggleSwitch(!!side[k], () => setSide({ [k]: !side[k] }))));
+          // Weather: the next hours, the next five days or both (#237).
+          if (k === "weather" && side.weather) {
+            rows.push(row(t("side_wx_view"), h("div", { class: "hp-seg" }, SIDE_WEATHER.map((v) => {
+              const b = h("button", { class: (SIDE_WEATHER.includes(side.weatherView) ? side.weatherView : "hours") === v ? "active" : "" }, t(`side_wx_${v}`));
+              b.addEventListener("click", () => setSide({ weatherView: v }));
+              return b;
+            }))));
+          }
           // Scenes: two small buttons per row, or one large one with the whole name.
           if (k === "scenes" && side.scenes) {
             rows.push(row(t("side_scenes_size"), h("div", { class: "hp-seg" }, [[false, t("side_scenes_small")], [true, t("side_scenes_big")]].map(([v, label2]) => {
@@ -814,6 +825,23 @@ export function openSettings(ctx) {
           }
           if (k === "camera" && side.camera) rows.push(sideCamsPick(side, setSide));
         }
+        // The order of the blocks that are on (#192).
+        const shown = sideOrder(side).filter((k) => side[k]);
+        if (shown.length > 1) {
+          const arrow = (icn, label, k, d, show) => {
+            if (!show) return h("span", { class: "hp-round small", style: "visibility:hidden" });
+            const b = h("button", { class: "hp-round small", "aria-label": label, title: label }, icon(icn));
+            b.addEventListener("click", () => setSide({ order: sideMove(side, k, d) }));
+            return b;
+          };
+          const reset = side.order?.length ? h("button", { class: "hp-btn" }, icon("mdi:restore"), t("hb_reset")) : null;
+          reset?.addEventListener("click", () => setSide({ order: [] }));
+          rows.push(h("div", { class: "hp-set-sub" }, t("side_order")), h("div", { class: "hp-qlist" }, ...shown.map((k, i) => {
+            const [, ic, label] = blocks.find((b) => b[0] === k);
+            return h("div", { class: "hp-qrow" }, h("span", { class: "hp-qrow-ic" }, icon(ic)), h("div", { class: "hp-qrow-text" }, h("b", {}, label)),
+              arrow("mdi:chevron-up", t("move_up"), k, -1, i > 0), arrow("mdi:chevron-down", t("move_down"), k, 1, i < shown.length - 1));
+          })), ...(reset ? [reset] : []));
+        }
         // Tabs in the sidebar instead of the bar at the bottom (#93), and the tabs where the sidebar steps aside (#86).
         rows.push(row(h("span", {}, icon("mdi:tab"), " ", t("side_tabs")), toggleSwitch(!!side.tabs, () => setSide({ tabs: !side.tabs })), t("side_tabs_hint")));
         const tabsNow = ctx._tabs().items;
@@ -834,12 +862,14 @@ export function openSettings(ctx) {
           b.addEventListener("click", () => { S.setDevice("sideWidth", w || null); draw(); });
           return b;
         })), t("side_width_hint")));
+        // The handle that folds the sidebar away, per screen: without it the sidebar always stays open here (#236).
+        rows.push(row(t("side_handle"), toggleSwitch(dev.sideHandle !== false, () => { S.setDevice("sideHandle", dev.sideHandle === false ? null : false); draw(); }), t("side_handle_hint")));
         const hr = row(t("side_hide_on"), tabChips, t("side_hide_on_hint"));
         hr.classList.add("stack");
         rows.push(hr);
         add("device", section(t("side_panel"), h("p", { class: "hp-muted small" }, t("side_panel_hint")), ...rows));
       }
-      add("screen", section(t("set_screen"), sidebarRow(), liteRow(), colsRow(), bandRow(), chosen === "security" ? camsRow() : null, ...saverRows()));
+      add("screen", section(t("set_screen"), sidebarRow(), liteRow(), chosen === "security" ? null : roomSortRow(), colsRow(), bandRow(), chosen === "security" ? camsRow() : null, ...saverRows()));
       if (saverLayout(ctx.layout)) add("saver", section(t("nv_title"), ...nightRows()));
     } else if (kind === "security") {
       add("screen", section(t("set_screen"), camsRow(), sidebarRow(), liteRow(), colsRow(), bandRow()));
@@ -1483,6 +1513,25 @@ export function openSettings(ctx) {
             if (i === 0) delete p.solar;
           })))));
         });
+        // What the solar system cost, for the payback line in the solar popup (#234); only admins set it.
+        if (suns.length && ctx.hass.user?.is_admin) {
+          const sc = s.solarCost || {};
+          const field = (key, type) => {
+            const inp = h("input", { class: "hp-input", type, ...(type === "number" ? { min: "0", step: "any", inputmode: "decimal" } : {}), value: sc[key] ?? "" });
+            inp.addEventListener("change", () => {
+              const v = type === "number" ? (Number(inp.value) > 0 ? Number(inp.value) : null) : inp.value || null;
+              S.update((x) => {
+                const next = { ...(x.solarCost || {}) };
+                if (v == null) delete next[key]; else next[key] = v;
+                x.solarCost = Object.keys(next).length ? next : null;
+              });
+            });
+            return inp;
+          };
+          rows.push(h("div", { class: "hp-set-sub" }, t("sol_cost_title")), h("p", { class: "hp-muted small" }, t("sol_cost_hint")),
+            row(`${t("sol_cost")} (${ctx.hass.config?.currency || "EUR"})`, field("cost", "number")), row(t("sol_cost_start"), field("start", "date")),
+            row(`${t("sol_cost_kwh")} (kWh)`, field("kwh", "number"), t("sol_cost_kwh_hint")));
+        }
         // The battery: its power sensor (Home Assistant does not always have one) and how full it is.
         const batts = src.filter((x) => x.type === "battery");
         const socs = socSensors(ctx.hass);
@@ -1525,7 +1574,7 @@ export function openSettings(ctx) {
       const cam = h("select", { class: "hp-select" }, bellCameras(ctx.hass).map((id) => h("option", { value: id }, nameOf(id))));
       cam.value = bellCamera(ctx, bell) || "";
       cam.addEventListener("change", () => setBell("camera", cam.value));
-      const op = h("select", { class: "hp-select" }, h("option", { value: "" }, t("doorbell_none")), openers(ctx.hass, bell).map((id) => h("option", { value: id }, nameOf(id))));
+      const op = h("select", { class: "hp-select" }, h("option", { value: "" }, t("doorbell_none")), openers(ctx.hass).map((id) => h("option", { value: id }, nameOf(id))));
       op.value = bellOpener(ctx, bell) || "";
       op.addEventListener("change", () => setBell("opener", op.value));
       const test = h("button", { class: "hp-chip" }, icon("mdi:bell-ring-outline"), t("doorbell_test"));
@@ -1619,7 +1668,13 @@ export function openSettings(ctx) {
     });
     if (kind !== "security") {
       add("agenda",
-        section(t("calendars"), pickList(ctx.model.calendars, "calendars")),
+        section(t("calendars"), pickList(ctx.model.calendars, "calendars"),
+          // The calendar's week: from its first day or from today (#219).
+          ctx.model.calendars.length ? row(t("cal_week_from"), h("div", { class: "hp-seg" }, ["start", "today"].map((v) => {
+            const b = h("button", { class: (s.agenda?.weekFrom === "today" ? "today" : "start") === v ? "active" : "" }, t(v === "today" ? "today" : "cal_week_start"));
+            b.addEventListener("click", () => { S.update((x) => { if (v === "today") x.agenda = { ...x.agenda, weekFrom: v }; else delete x.agenda; }); draw(); });
+            return b;
+          }))) : null),
         section(t("reminder_lists"), pickList(ctx.model.todos, "todos")));
     }
     // The temperature on top can come from an own sensor outside; icon and forecast stay with the weather.

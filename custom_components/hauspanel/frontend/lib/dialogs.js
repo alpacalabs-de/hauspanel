@@ -7,6 +7,7 @@ import { usageBlock, meterSensors, deviceName, watts, applianceFor, applianceTex
 import { t } from "./i18n.js";
 import { MEALS_KEY, mealCalendars } from "./meals.js";
 import { WIFI_KEY, addWifi } from "./wifi.js";
+import { haCardList, haCardOf, haCardName, isHaCard, editHaCard } from "./hacard.js";
 import { timerBlock, canHaveTimer } from "./timers.js";
 import { openAppliance } from "./appliance.js";
 import { powerDeviceOf, powerDeviceState, powerDeviceIcon, thresholdRow } from "./powerdevice.js";
@@ -279,12 +280,14 @@ function powerDeviceDialog(ctx, entityId) {
   });
 }
 
+const NEW_HACARD = "card:ha:";
+
 /** Add any device from any room to the current room or page. */
 export function addDialog(ctx, { container, autoItems, onPick, domains, title, entitiesOnly = false }) {
   const hass = ctx.hass;
   const search = h("input", { class: "hp-input", type: "search", placeholder: t("search") });
   const list = h("div", { class: "hp-add-list" });
-  const SPECIAL = /^(app|prn|car|pol|bel|hpu|net|bby|wbx|lnk|todo):|^card:(meals|wifi)$/;
+  const SPECIAL = /^(app|prn|car|pol|bel|hpu|net|bby|wbx|lnk|todo):|^card:(meals$|wifi$|ha:)/;
   const current = new Set(ctx.settings.arrange(container, autoItems, (k) => !!hass.states[k] || k.startsWith("sep:") || SPECIAL.test(k)).items);
   // Links (#69) go on pages and the favourites like a device; a new one can be made right here.
   const withLinks = !domains && !entitiesOnly;
@@ -309,6 +312,12 @@ export function addDialog(ctx, { container, autoItems, onPick, domains, title, e
   if (withLinks && mealCalendars(hass).length) todoCards.push({ key: MEALS_KEY, name: t("meal_plan"), icon: "mdi:silverware-fork-knife", sub: t("meals_card_sub"), area: null });
   // Guest Wi-Fi (A301): the first time it asks for the network.
   if (withLinks) groups.unshift({ g: { id: "_cards", name: t("fav_cards"), icon: "mdi:card-outline" }, items: [{ id: WIFI_KEY, key: `${t("wifi_guest")} wifi wlan qr`.toLowerCase(), special: { key: WIFI_KEY, name: t("wifi_guest"), icon: "mdi:wifi", sub: t("wifi_card_sub"), area: null } }] });
+  // Cards from Home Assistant (#216): the ones there are, and for admins a new one.
+  if (withLinks) {
+    const mine = haCardList(ctx.settings.s).map((c) => ({ key: c.key, name: c.name, icon: "mdi:home-assistant", sub: `${t("hacard")} · ${c.sub}`, area: null }));
+    if (hass.user?.is_admin) mine.push({ key: NEW_HACARD, name: t("hacard"), icon: "mdi:home-assistant", sub: t("hacard_sub"), area: null });
+    groups[0].items.push(...mine.map((x) => ({ id: x.key, special: x, key: `${x.name} ${x.sub} yaml`.toLowerCase() })));
+  }
   if (todoCards.length) groups.unshift({ g: { id: "_todos", name: t("todo_cards"), icon: "mdi:format-list-checks" }, items: todoCards.map((x) => ({ id: x.key, special: x, key: `${x.name} ${x.sub}`.toLowerCase() })) });
   if (links.length) groups.unshift({ g: { id: "_links", name: t("links"), icon: "mdi:link-variant" }, items: links.map((x) => ({ id: x.key, special: x, key: `${x.name} ${x.sub}`.toLowerCase() })) });
   const open = new Set();
@@ -330,7 +339,7 @@ export function addDialog(ctx, { container, autoItems, onPick, domains, title, e
       row.disabled = true;
       row.querySelector("small").textContent = t("already_here");
     };
-    row.addEventListener("click", () => (id === WIFI_KEY ? addWifi(ctx, add) : add()));
+    row.addEventListener("click", () => (id === WIFI_KEY ? addWifi(ctx, add) : id === NEW_HACARD ? editHaCard(ctx, null, (key) => { onPick(key); current.add(key); }) : add()));
     return row;
   };
 
@@ -428,12 +437,12 @@ export function hiddenDialog(ctx, container, hidden, label, after) {
       const st = hass.states[id];
       const name = container === "rooms" ? ctx.model.areaById.get(id)?.name || id
         : container === "dock" ? ctx.tabLabel(id)
-        : CARDS[id] ? t(CARDS[id][0])
+        : isHaCard(id) ? haCardName(haCardOf(ctx.settings.s, id)) : CARDS[id] ? t(CARDS[id][0])
         : id === "group:smoke" ? hz.label
         : entityName(hass, id);
       const ic = container === "rooms" ? ctx.model.areaById.get(id)?.icon || "mdi:texture-box"
         : container === "dock" ? ctx.tabIcon(id)
-        : CARDS[id] ? CARDS[id][1]
+        : isHaCard(id) ? "mdi:home-assistant" : CARDS[id] ? CARDS[id][1]
         : id === "group:smoke" ? hz.icon : entityIcon(hass, st);
       const row = h("button", { class: "hp-add-row" }, h("div", { class: "hp-tile-icon" }, icon(ic)), h("div", { class: "hp-add-text" }, name), icon("mdi:eye"));
       row.addEventListener("click", () => {

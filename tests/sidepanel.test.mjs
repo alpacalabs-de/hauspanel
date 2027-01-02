@@ -66,3 +66,38 @@ test("A210: the blocks of Home in their own order, a hidden one left out, unknow
   assert.deepEqual(homeBlockOrder({ homeBlocks: null }), HOME_BLOCKS);
   assert.deepEqual(homeBlockOrder(undefined), HOME_BLOCKS);
 });
+test("A309: the sidebar's blocks in their own order; moving skips what is switched off (#192)", async () => {
+  const { sideOrder, sideMove, SIDE_BLOCKS } = await import(LIB + "sidepanel.js");
+  assert.deepEqual(sideOrder({}), SIDE_BLOCKS);
+  assert.deepEqual(sideOrder({ order: "x" }), SIDE_BLOCKS);
+  assert.deepEqual(sideOrder({ order: ["favs", "nope", "favs", "scenes"] }), ["favs", "scenes", "weather", "agenda", "status", "onnow", "rooms", "camera"]);
+  const side = { ...SIDE_DEFAULTS, favs: true };
+  const up = sideMove(side, "favs", -1);
+  assert.deepEqual(up.filter((k) => side[k]), ["weather", "agenda", "status", "favs", "scenes"], "past scenes, not past On now, which is off");
+  assert.deepEqual(sideMove(side, "weather", -1), SIDE_BLOCKS);
+  assert.deepEqual(sideMove(side, "camera", 1), SIDE_BLOCKS);
+});
+
+test("A317: the Reminders line counts every open item, due or not, red with overdue ones (#226)", async () => {
+  const { todoLine } = await import(LIB + "sidepanel.js");
+  const agenda = (items, over = []) => ({ items, overdue: () => over });
+  assert.deepEqual(todoLine(agenda([{}, {}])), { count: 2, over: false });
+  assert.deepEqual(todoLine(agenda([{}, {}], [{}])), { count: 2, over: true });
+  assert.equal(todoLine(agenda([])), null);
+  assert.equal(todoLine(undefined), null);
+});
+
+test("A323: without the handle the sidebar is never folded away (#236)", () => {
+  assert.equal(sideFolded({ sideFolded: true }), true);
+  assert.equal(sideFolded({ sideFolded: true, sideHandle: false }), false);
+});
+
+test("A324: the sidebar's weather days start tomorrow, five at most (#237)", async () => {
+  const { sideDays } = await import(LIB + "sidepanel.js");
+  const now = new Date(2027, 0, 2, 15);
+  const daily = Array.from({ length: 8 }, (_, i) => ({ datetime: new Date(2027, 0, 2 + i, 12).toISOString(), temperature: i }));
+  assert.deepEqual(sideDays(daily, now).map((d) => d.temperature), [1, 2, 3, 4, 5]);
+  assert.deepEqual(sideDays([], now), []);
+  assert.deepEqual(sideDays(undefined, now), []);
+  assert.equal(SIDE_DEFAULTS.weatherView, "hours");
+});

@@ -16,9 +16,15 @@ function word(st) {
 
 const deviceOf = (hass, id) => (hass && hass.entities && hass.entities[id] ? hass.entities[id].device_id : null) || null;
 
-/** A plain window contact: a binary sensor of class window or opening, where on means open. */
-export const isWindowContact = (hass, id) => typeof id === "string" && id.startsWith("binary_sensor.")
-  && ["window", "opening"].includes(hass?.states?.[id]?.attributes?.device_class);
+/**
+ * A plain window contact: a binary sensor of class window or opening, where on means open. Not one the Companion app
+ * or Browser Mod brings (a laptop's lid, #223), nor one filed under diagnostic or configuration.
+ */
+export const isWindowContact = (hass, id) => {
+  if (typeof id !== "string" || !id.startsWith("binary_sensor.") || !["window", "opening"].includes(hass?.states?.[id]?.attributes?.device_class)) return false;
+  const reg = hass.entities?.[id];
+  return !reg?.entity_category && !["mobile_app", "browser_mod"].includes(reg?.platform);
+};
 
 /**
  * An enum sensor whose options are exactly closed, tilted and open. That alone makes it a window:

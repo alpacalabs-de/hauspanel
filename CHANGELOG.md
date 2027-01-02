@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.43.0
+
+- **Energy page**: costs come from the cost sensors Home Assistant itself uses, so renamed meters and recreated cost sensors show the right money, and stretches without cost data fall back to price times energy.
+- **Energy page**: gas and water from an external statistic show in its own unit, like CCF or gallons, instead of kWh or m³.
+- **Slovak**: HausPanel now speaks Slovak, following the language of Home Assistant. Thanks to @psychoterapeutickaporadna-cpu.
+- **Calendar week** (*Settings → Calendar and weather*): the week view can start today and show the next seven days instead of the calendar week.
+- **Birthdays** (*Settings → Home → Notices*): pick a calendar with birthdays, and on the day a notice shows whose it is, with the age when the year of birth is in the event's notes.
+- **Household appliances**: a Miele machine cleaning itself counts as running.
+- **Windows**: a laptop lid and other sensors from the Companion app, or marked as diagnostic, no longer count as an open window, so they don't raise *Window open, heating on*.
+- **Appliances**: robot vacuums and mowers no longer show up under *Appliances* with the washer popup; their sensors looked like a washer's. They keep their own tile and popup.
+- **Appliances**: home batteries no longer show up as household machines; their status and time left looked like a washer's. Thanks to @ysfce.
+- **Ovens and coffee machines** from Home Connect show as one device each, with the device's name, a fitting icon and its state, and open a popup of their own: the oven with program, temperature, time left and door, the coffee machine with its state and what it reports, like drinks or descaling. They don't get the washer's reminders.
+- **Room popup**: robot vacuums and mowers get a tile at the top next to the washer and the other machines, instead of a row under *More in this room*.
+- **Room popup**: a light without colour, that only dims or just switches, lights up its icon in the lamp list while it's on, like the Light tile.
+- **Room popup**: *Customise* is now a small pencil at the top, like in the security popup, instead of a button along the bottom. It follows *Lock changes* like the other edit buttons, in the security popup too.
+- **Security popup**: an unlocked lock reads "unlocked for 2 h" instead of "open for 2 h", since the door itself may be shut. Thanks to @THE-BATMAN-089.
+- **Sidebar order** (*Settings → Layout & tiles → Sidebar panel*): the blocks of the sidebar, like favourites and scenes, can be moved up and down.
+- **Waste chip**: a waste sensor that counts the days to any pickup no longer adds its own name (like "Waste types") next to the bin from the calendar.
+- **Waste chip**: with Waste Collection Schedule 3.0 the name you give a kind of waste there, or a sensor you renamed for one kind, shows instead of the uniform waste name.
+- **Sidebar**: *Coming up* always shows a Reminders line with the number of open items, so lists without due dates can be opened in the Panel layout too.
+- **Sidebar handle** (*Settings → Layout & tiles → Sidebar panel*): the handle that folds the sidebar away can be switched off for a screen, the sidebar then always stays open there.
+- **Sidebar weather** (*Settings → Layout & tiles → Sidebar panel → Weather*): shows the next hours, the next five days or both.
+- **Vibration sensors**: a room card shows a small mark while one of its vibration sensors is triggered, without counting it as someone in the room; the security popup shows it next to the window.
+- **Fold scenes and separators**: tap the Scenes label or a separator to fold what is below it away and back, remembered per screen.
+- **Doorbell** (*Settings → Security → Doorbell → Open button*): the open button can also run a script or press any button, for a buzzer that needs a few steps first.
+- **Rooms by presence** (*Settings → Screen & effects*): room cards on Home can sort themselves on this screen, rooms with someone in them first, then by the last motion; rooms without a sensor follow in their usual order.
+- **Robot vacuum popup**: JONR robots (jonr_vac) get their cleaning mode and water level as chips, battery, area, time and wear, and a *Station* row to dry or wash the mop pads and empty the dust bin. Thanks to @sl199416.
+- **Solar savings and payback** (*Settings → Energy*): the solar popup shows the yield for the month, the year and in total from the energy statistics, what the system saved, and once its cost is entered, how much of it is paid off.
+- **Home Assistant cards** (*edit mode → Add → Cards*): put any card from a Home Assistant dashboard on your own pages, set up in YAML like there, including cards from HACS.
+- **README**: how to install through the Marketplace that Home Assistant 2026.11 has built in (*Settings → Marketplace*).
+- **Calendar**: the head of the calendar no longer overlaps on narrow phones.
+
 ## 1.42.0
 
 - **Christmas** (*Settings → Home → Christmas*): Christmas time can follow a switch, helper or automation of your own instead of the dates. Thanks to @TanteFinn.

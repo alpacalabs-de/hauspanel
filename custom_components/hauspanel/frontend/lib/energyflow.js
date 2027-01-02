@@ -7,14 +7,14 @@ import { t } from "./i18n.js";
 import { svgEl, stat, fmt } from "./popkit.js";
 import { openSolar } from "./solar.js";
 import { wallboxes, openWallbox, wallboxLabel } from "./wallbox.js";
-import { solarSources, gridMeters, gridToday } from "./energy.js";
+import { solarSources, gridMeters, gridToday, costStatOf } from "./energy.js";
 import { batterySoc, socText } from "./battery.js";
 
 
-async function todayChange(hass, id) {
+async function todayChange(hass, id, units = { energy: "kWh" }) {
   if (!id) return null;
   try {
-    const r = await hass.callWS({ type: "recorder/statistic_during_period", statistic_id: id, calendar: { period: "day" }, types: ["change"], units: { energy: "kWh" } });
+    const r = await hass.callWS({ type: "recorder/statistic_during_period", statistic_id: id, calendar: { period: "day" }, types: ["change"], ...(units ? { units } : {}) });
     return Number.isFinite(r?.change) ? r.change : null;
   } catch { return null; }
 }
@@ -181,8 +181,12 @@ export function openEnergyFlow(ctx, rate) {
     });
     // Every grid meter counts (#135): a Shelly 3EM brings its three phases as three meters.
     const gm = gridMeters(prefs);
-    const [changes, sun] = await Promise.all([Promise.all(gm.map((m) => todayChange(hass, m.from))), sunToday]);
-    const today = gridToday(gm, changes, (m) => (m.priceEntity ? Number(hass.states[m.priceEntity]?.state) : m.priceNumber));
+    const [changes, costs, sun] = await Promise.all([
+      Promise.all(gm.map((m) => todayChange(hass, m.from))),
+      // The money Home Assistant counted today, from the same cost sensors as the energy page (A304).
+      Promise.all(gm.map((m) => todayChange(hass, costStatOf(ctx.energyInfo, m.flow.stat_cost, m.from), null))),
+      sunToday]);
+    const today = gridToday(gm, changes, (m) => (m.priceEntity ? Number(hass.states[m.priceEntity]?.state) : m.priceNumber), costs);
     sUse.set(today.kwh != null ? `${fmt(hass, today.kwh, 1)} kWh` : "–");
     sCost.set(today.cost != null ? `${fmt(hass, today.cost, 2)} €` : "–");
     sSun?.set(sun != null ? `${fmt(hass, sun, 1)} kWh` : "–");

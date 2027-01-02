@@ -521,6 +521,10 @@ ha-icon.hp-ic { --mdc-icon-size: 20px; display: inline-flex; flex: none; }
 
 .hp-sep { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; color: var(--hp-sub); font-size: 11.5px; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; padding: 8px 2px 0; position: relative; }
 .hp-sep::after { content: ""; flex: 1; height: 1px; background: var(--hp-border); }
+.hp-foldhead { cursor: pointer; }
+.hp-fold-ic { --mdc-icon-size: 18px; opacity: .7; flex: none; }
+.hp-sep .hp-fold-ic { order: 1; }
+.hp-scenes-block.folded .hp-label { margin-bottom: 0; }
 .hp-items.grid .hp-sep, .hp-items.focus .hp-sep { align-self: end; }
 
 /* ---------- edit mode ---------- */
@@ -669,6 +673,10 @@ ha-icon.hp-ic { --mdc-icon-size: 20px; display: inline-flex; flex: none; }
 .hp-side-wx-hours > div { display: flex; flex-direction: column; align-items: center; gap: 3px; }
 .hp-side-wx-hours small { font-size: 11px; color: var(--hp-sub); font-variant-numeric: tabular-nums; }
 .hp-side-wx-hours ha-icon { --mdc-icon-size: 18px; }
+.hp-side-wx-hours .rain { color: #5aa9f0; white-space: nowrap; }
+.hp-side-n { margin-left: auto; min-width: 20px; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--hp-text) 10%, transparent); text-align: center; font-variant-numeric: tabular-nums; }
+.hp-side-n.red { background: #e5484d; color: #fff; }
+.hp-side-day[role="button"] { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .hp-side-wx-hours b { font-size: 13px; font-weight: 500; }
 .hp-side-agenda { display: flex; flex-direction: column; gap: 4px; cursor: pointer; }
 .hp-side-agenda .hp-label { margin-bottom: 2px; }
@@ -1417,6 +1425,13 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-app-drum { position: absolute; inset: 20px; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 50% 40%, #2a2630, #141217 75%);
   box-shadow: inset 0 0 0 6px color-mix(in srgb, var(--hp-text) 9%, transparent), inset 0 8px 24px rgba(0,0,0,.55); }
 .hp-app-drum.dish { border-radius: 26px; }
+.hp-app-hero.kitchen { --c: #ffb26b; --c2: #e0703a; }
+.hp-app-hero.coffee { --c: #d9a877; --c2: #9a6a3e; }
+.hp-app-drum.kitchen { display: grid; place-items: center; }
+.hp-app-drum.kitchen ha-icon { --mdc-icon-size: 56px; color: color-mix(in srgb, #fff 60%, transparent); transition: opacity .3s, color .3s; }
+.hp-app-drum.kitchen.dim ha-icon { opacity: .22; }
+.hp-app-hero.kitchen.active .hp-app-drum.kitchen { background: radial-gradient(circle at 50% 80%, color-mix(in srgb, var(--c2) 55%, #1a1418), #141217 80%); }
+.hp-app-hero.kitchen.active .hp-app-drum.kitchen ha-icon { color: var(--c); }
 .hp-app-glass { position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(140deg, rgba(255,255,255,.16), transparent 42%); pointer-events: none; }
 .hp-app-water { position: absolute; left: -40%; width: 180%; height: 180%; top: 62%; border-radius: 42%; background: color-mix(in srgb, var(--c) 55%, transparent); opacity: .0; transition: opacity .6s, top .6s; }
 .hp-app-water.two { border-radius: 38%; background: color-mix(in srgb, var(--c2) 60%, transparent); top: 68%; }
@@ -1633,6 +1648,13 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-en-water small { font-size: 11px; color: var(--hp-sub); }
 .hp-en-water-bars { display: flex; align-items: flex-end; gap: 3px; height: 36px; }
 .hp-water-rows { display: grid; gap: 6px; margin-top: 12px; }
+.hp-sol-pay { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; margin-top: 10px; padding: 12px 14px; border-radius: 16px; background: var(--hp-glass); }
+.hp-sol-pay[hidden] { display: none; }
+.hp-sol-pay > ha-icon { color: var(--hp-c-solar, #ffd166); }
+.hp-sol-pay b { font-weight: 600; font-size: 14px; }
+.hp-sol-pay small { color: var(--hp-sub); font-size: 12px; }
+.hp-sol-pay .hp-bar { height: 6px; margin: 7px 0 6px; border-radius: 3px; background: color-mix(in srgb, var(--hp-text) 12%, transparent); overflow: hidden; }
+.hp-sol-pay .hp-bar i { display: block; height: 100%; border-radius: 3px; background: var(--hp-c-solar, #ffd166); }
 .hp-water-row { display: grid; grid-template-columns: 1fr auto 80px; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; background: var(--hp-glass); }
 .hp-water-row span:first-child { color: var(--hp-sub); }
 .hp-water-row b { font-weight: 600; }
@@ -2913,6 +2935,9 @@ ha-icon.hp-rc-touch-ic { --mdc-icon-size: 40px; opacity: .3; pointer-events: non
 .hp-ov-closed { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, calc(50% - 4px)), 1fr)); gap: 8px; }
 .hp-ov-ok { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 10px 12px; border-radius: 14px; background: var(--hp-glass); border: 0; color: var(--hp-text); font-size: 13px; text-align: left; --mdc-icon-size: 18px; }
 .hp-ov-ok ha-icon { color: var(--hp-green); flex: none; }
+.hp-ov-ok.vib { background: color-mix(in srgb, #f0a33c 16%, var(--hp-glass)); }
+.hp-ov-ok em { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-style: normal; font-size: 11.5px; color: #f0a33c; flex: none; }
+.hp-ov-ok em ha-icon { color: inherit; --mdc-icon-size: 14px; }
 .hp-ov-ok span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hp-ov-ok.allowed { flex-wrap: wrap; row-gap: 0; }
 .hp-ov-ok.allowed ha-icon { color: var(--hp-sub); }
@@ -2997,6 +3022,9 @@ a.hp-parcel-row { color: inherit; text-decoration: none; }
 .hp-card.lit .hp-presence.seen-car, .hp-card.lit .hp-presence.seen-animal { background: rgba(176,122,16,.16); color: #a4780f; }
 .hp-card.lit .hp-presence { background: rgba(46,140,118,.16); color: #2e8c76; }
 .hp-ph-room > .hp-presence, .hp-ph-room-top > .hp-presence { margin-left: auto; }
+.hp-presence.vib { background: rgba(240,180,41,.22); color: #f0c35c; }
+.hp-card.lit .hp-presence.vib { background: rgba(176,122,16,.16); color: #a4780f; }
+.hp-ph-room > .hp-presence:not([hidden]) + .hp-presence, .hp-ph-room-top > .hp-presence:not([hidden]) + .hp-presence { margin-left: 4px; }
 .hp-ph-room-top > .hp-presence + .hp-power { margin-left: 6px; }
 /* Buttons for a whole floor on its heading (room lists) */
 .hp-ph-floor.has-ctl::after { display: none; }
@@ -3264,6 +3292,18 @@ a.hp-parcel-row { color: inherit; text-decoration: none; }
 /* ---- guest Wi-Fi (A301) */
 .hp-qr { background: #fff; border-radius: 12px; overflow: hidden; aspect-ratio: 1; }
 .hp-qr svg { display: block; width: 100%; height: 100%; }
+/* Cards from Home Assistant (#216): they look as they do there, the panel only gives them a place. */
+.hp-hacard { position: relative; grid-column: span 2; min-width: 0; min-height: 0; overflow: auto; border-radius: var(--ha-card-border-radius, 12px); scrollbar-width: none; }
+.hp-hacard::-webkit-scrollbar { display: none; }
+.hp-hacard.wide, .hp-hacard.big, .hp-items.list .hp-hacard, .hp-rp-devs .hp-hacard { grid-column: 1 / -1; }
+.editing .hp-hacard { overflow: visible; animation: hp-jiggle .3s ease-in-out infinite alternate; cursor: grab; touch-action: none; }
+.editing .hp-hacard-body { pointer-events: none; }
+.hp-hacard-edit { position: absolute; right: 6px; top: 6px; z-index: 3; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: rgba(43,33,37,.75); color: #fff; --mdc-icon-size: 16px; }
+.hp-hacard-err { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--hp-red) 14%, var(--hp-glass)); font-size: 13px; overflow-wrap: anywhere; }
+.hp-hacard-err[hidden] { display: none; }
+.hp-hacard-yaml textarea { width: 100%; font-family: ui-monospace, Menlo, monospace; font-size: 13px; resize: vertical; }
+.hp-hacard-yaml, .hp-hacard-prev { margin: 8px 0 12px; }
+.hp-favgrid > .hp-hacard .hp-hacard-body { min-height: 100%; }
 .hp-wificard { position: relative; flex-direction: row; align-items: stretch; justify-content: space-between; gap: 10px; min-width: 0; }
 .hp-wifi-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .hp-wificard .hp-tile-state { white-space: normal; }
@@ -3720,6 +3760,13 @@ a.hp-parcel-row { color: inherit; text-decoration: none; }
    Step 1: a popup that does not fit below the status bar becomes a full page, its head a strip next to the
    status bar with the X at the top and the title at the bottom. Step 2: its picture moves up there too. */
 .hp-sheet-tools { display: contents; }
+/* A narrow calendar (#231): title and X on top, the month with its arrows on a line of its own below. */
+@media (max-width: 700px) {
+  .hp-sheet.calendar .hp-sheet-head:not(.duo-head) > .hp-sheet-titles { flex: 1 1 0; }
+  .hp-sheet.calendar .hp-sheet-head:not(.duo-head) > .hp-sheet-x { order: 1; }
+  .hp-sheet.calendar .hp-sheet-head:not(.duo-head) .hp-month-nav { order: 2; flex: 1 0 100%; margin: 0; }
+  .hp-sheet.calendar .hp-sheet-head:not(.duo-head) .hp-month-title { flex: 1; min-width: 0; }
+}
 .duo-only { display: none; }
 .duo-hidden { display: none !important; }
 :host(.rail-right) .hp-backdrop.duo-page, :host(.rail-left) .hp-backdrop.duo-page { --duo-edge: 10px; padding: max(16px, var(--hp-sa-t)) var(--duo-edge) max(10px, var(--hp-sa-b)); align-items: flex-end; justify-content: center; }

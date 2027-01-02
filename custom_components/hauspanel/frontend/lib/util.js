@@ -232,6 +232,9 @@ export function lightColor(st) {
 /** The colour a light popup takes on (#214): the lamp's own while it is on, null when it is off or has none. */
 export const lampTint = (st) => (st?.state === "on" ? lightColor(st) : null);
 
+/** The glow of a lamp's icon in a list (#240): its colour, warm white for one that only dims or switches, null when it is off. */
+export const lampGlow = (st) => (st?.state === "on" ? lightColor(st) || "#ffc46e" : null);
+
 export function supports(st, bit) {
   return ((st?.attributes?.supported_features ?? 0) & bit) !== 0;
 }
@@ -295,18 +298,19 @@ export const lateClick = (pointerType) => !!pointerType && pointerType !== "mous
 let stopSwallow = null;
 export function swallowTap(e, win = typeof window !== "undefined" ? window : null) {
   if (!win || !lateClick(e?.pointerType)) return false;
+  // { capture: true }, not true: Node 22 forgets the short form when removing, so the tests there saw it twice.
   stopSwallow?.();
   const eat = (c) => { c.preventDefault(); c.stopPropagation(); stop(); };
   const timer = setTimeout(() => stop(), SWALLOW_MS);
   const stop = () => {
     clearTimeout(timer);
-    win.removeEventListener("click", eat, true);
-    win.removeEventListener("pointerdown", stop, true);
+    win.removeEventListener("click", eat, { capture: true });
+    win.removeEventListener("pointerdown", stop, { capture: true });
     if (stopSwallow === stop) stopSwallow = null;
   };
   stopSwallow = stop;
-  win.addEventListener("click", eat, true);
-  win.addEventListener("pointerdown", stop, true);
+  win.addEventListener("click", eat, { capture: true });
+  win.addEventListener("pointerdown", stop, { capture: true });
   return true;
 }
 

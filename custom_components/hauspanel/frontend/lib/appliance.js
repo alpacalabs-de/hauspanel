@@ -8,7 +8,7 @@ import { btn, twoTap } from "./popkit.js";
 import { leftText } from "./timers.js";
 import { t } from "./i18n.js";
 
-const RUN = new Set(["running", "run", "starting", "ending", "läuft", "active", "washing", "drying", "spinning", "rinsing", "in_use"]);
+const RUN = new Set(["running", "run", "starting", "ending", "läuft", "active", "washing", "drying", "spinning", "rinsing", "in_use", "autocleaning"]);
 const PAUSE = new Set(["paused", "user_paused", "pause", "interrupted", "program_interrupted", "rinse_hold"]);
 const DONE = new Set(["finished", "clean", "anti_wrinkle", "program_ended"]);
 const LATER = new Set(["delay_wait", "delayedstart", "delayed_start", "waiting_to_start", "programmed"]);
@@ -211,7 +211,7 @@ function drum(kind) {
 }
 
 const SVGNS = "http://www.w3.org/2000/svg";
-function ring() {
+export function ring() {
   const svg = document.createElementNS(SVGNS, "svg");
   svg.setAttribute("viewBox", "0 0 120 120");
   svg.setAttribute("class", "hp-app-ring");

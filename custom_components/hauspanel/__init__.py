@@ -360,7 +360,8 @@ RULES_ALL_KEY = "adminRulesAll"
 RULES_USERS_KEY = "adminRulesUsers"
 # "Lock changes" (Settings → System, #91): like the rules, it always comes from the panel's shared settings, so it
 # also holds for someone with their own copy, a copy never keeps it, and only admins can change it.
-LOCK_KEYS = ("editLock", "editPin")
+# Cards from Home Assistant (#216) too: such a card can run code of its own, so only an admin may put one on a panel.
+LOCK_KEYS = ("editLock", "editPin", "haCards")
 NOT_KEPT = (RULES_KEY, RULES_ALL_KEY, RULES_USERS_KEY, *LOCK_KEYS)
 
 
