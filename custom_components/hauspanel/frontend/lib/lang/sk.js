@@ -163,7 +163,7 @@ export default {
   saver_dim_hint: "V noci je šetrič obrazovky tmavší: po západe slnka, medzi dvoma časmi alebo kým je zapnutý prepínač. Webová stránka nemôže obrazovku vypnúť; čistá čierna je najbližšie.",
   saver_preview: "Pozrieť, ako vyzerá",
   saver_try: "Zobraziť teraz",
-  saver_wake: "Ťukni pre zobrazenie HausPanelu",
+  saver_wake: "Ťukni pre zobrazenie HausPanelu", saver_ha: "V Home Assistant", saver_ha_ph: "Názov tejto obrazovky", saver_ha_hint: "S názvom dostane táto obrazovka senzor, ktorý je zapnutý, kým je zobrazený šetrič obrazovky, pre automatizácie: napríklad stlmenie tabletu cez Fully Kiosk. Nedostupný, kým tu HausPanel nie je otvorený.",
   update_reload: "HausPanel {v} je na tejto obrazovke pripravený.",
   update_reload_btn: "Obnoviť",
   update_restart: "HausPanel {v} je nainštalovaný. Home Assistant potrebuje reštart, aby ho použil.",

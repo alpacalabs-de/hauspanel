@@ -40,6 +40,7 @@ import { colsFor, fitToScreen, railSide } from "./lib/fit.js";
 import { loadEnergyPrefs, hasEnergy, energyView, withEnergyPicks } from "./lib/energy.js";
 import { startUpdateCheck, codeVersion } from "./lib/update.js";
 import { screensaver } from "./lib/screensaver.js";
+import { screenReport } from "./lib/screenreport.js";
 import { nightView } from "./lib/nightview.js";
 import { TimerClient } from "./lib/timers.js";
 import { renderPhone, isPhoneScreen, pickLayout, bindEdgeSwipe, roomsBand } from "./lib/phone.js";
@@ -249,6 +250,15 @@ class HausPanelElement extends HTMLElement {
     // Slow tablet? A second of frames after start tells; Settings → This screen can also force it.
     measureSpeed().then((slow) => { this._slow = slow; if (slow && this.lite) this.rerender(); });
     this._saver = screensaver(this, this._rootEl);
+    this._screen = screenReport(this);
+    // Another tab or app in front takes the screensaver down, and coming back counts as a touch: back on this tab
+    // you see HausPanel, not a screensaver that came up while nobody looked. Told to Home Assistant right away, as a
+    // hidden tab may be slowed down or paused.
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) this._saver?.hide();
+      else this._activity();
+      this._report();
+    });
     this._night = nightView(this, this._rootEl);
     this._clockTimer = setInterval(() => this._second(), 1000);
     this._updateTimer = startUpdateCheck(this, this._rootEl);
@@ -315,6 +325,8 @@ class HausPanelElement extends HTMLElement {
     LIVE.delete(this);
     clearInterval(this._clockTimer);
     this._clockTimer = null;
+    // Another dashboard or the page closed: the screen's sensor goes unavailable until HausPanel shows again.
+    this._screen?.stop();
     if (this.settings.device.hideSidebar) fireHass(this, "hass-dock-sidebar", { dock: this._prevDock || "docked" });
   }
 
@@ -1137,6 +1149,12 @@ class HausPanelElement extends HTMLElement {
     this._tick();
     this._night?.tick();
     this._saver?.tick();
+    this._report();
+  }
+
+  /** Tells Home Assistant whether the screensaver is up (the screen's sensor, screenreport.js). */
+  _report() {
+    this._screen?.tick(!!this._saver?.shown);
   }
 
   _activity() {

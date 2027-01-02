@@ -22,5 +22,12 @@
         }
       }
     }
+  },
+  "entity": {
+    "binary_sensor": {
+      "screensaver": {
+        "name": "Proteção de tela"
+      }
+    }
   }
 }

@@ -26,6 +26,7 @@ import { batteryKey, batteryName, socSensors, deviceSoc } from "./battery.js";
 import { meterSensors, deviceName, houseAppliances } from "./usage.js";
 import { doorbells, bellCameras, openers, bellEnabled, bellCamera, bellOpener, ringNow } from "./doorbell.js";
 import { SAVER_MINUTES, saverLayout } from "./screensaver.js";
+import { newScreenId } from "./screenreport.js";
 import { PHOTO_EVERY, PHOTO_ORDERS, photoEvery, openPhotoPicker, photoPairsOn } from "./photos.js";
 import { camModes, NIGHT_ENTITY_DOMAINS } from "./nightview.js";
 import { controlDevices } from "./camera.js";
@@ -554,7 +555,16 @@ export function openSettings(ctx) {
           return b;
         }))));
       }
-      return [...rows, dim, ...dimRows, row(t("saver_preview"), tryBtn)];
+      // In Home Assistant: with a name, this screen gets a sensor that is on while the screensaver shows.
+      const haName = h("input", { type: "text", class: "hp-input", maxlength: 60, placeholder: t("saver_ha_ph"), value: dev.screenName || "" });
+      haName.addEventListener("change", () => {
+        const name = haName.value.trim();
+        if (name && !dev.screenId) S.setDevice("screenId", newScreenId());
+        S.setDevice("screenName", name || null);
+      });
+      const haRow = row(t("saver_ha"), haName, t("saver_ha_hint"));
+      haRow.classList.add("stack");
+      return [...rows, dim, ...dimRows, haRow, row(t("saver_preview"), tryBtn)];
     };
     // Night view (wall layouts only): at night this tablet turns into a security screen.
     const nightRows = () => {

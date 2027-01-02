@@ -20,7 +20,7 @@ from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers import config_validation as cv, entity_registry as er
+from homeassistant.helpers import config_validation as cv, device_registry as dr, entity_registry as er
 from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
     async_dispatcher_send,
@@ -28,7 +28,7 @@ from homeassistant.helpers.dispatcher import (
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
-from . import timers
+from . import screens, timers
 from .config_flow import ADMIN_ONLY
 from .const import (
     DOMAIN,
@@ -44,6 +44,8 @@ from .const import (
 )
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+# The screensaver of each named screen as a sensor (screens.py).
+PLATFORMS = ["binary_sensor"]
 FRONTEND_DIR = Path(__file__).parent / "frontend"
 # HAUSPANEL_DEV=1 serves the frontend without caching, for working on it.
 DEV = bool(os.environ.get("HAUSPANEL_DEV"))
@@ -153,6 +155,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     websocket_api.async_register_command(hass, ws_version)
     websocket_api.async_register_command(hass, ws_registers)
     timers.register(hass)
+    await screens.async_setup(hass)
     return True
 
 
@@ -169,6 +172,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data[DOMAIN] = PanelSettings(stores, rules)
     # "Off in 30 minutes": runs here in Home Assistant, so it also fires with the tablet off.
     await timers.async_start(hass)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     # Home Assistant serves the panel's files itself, so loading a dashboard never looks at the disk on the event loop.
     # Once per start: the build id stays in the path until the next restart, and reloading the entry adds no second route.
@@ -245,12 +249,25 @@ async def _options_changed(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Remove the panel."""
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        return False
     frontend.async_remove_panel(hass, PANEL_URL)
     frontend.async_remove_panel(hass, PHONE_PANEL_PATH)
     frontend.async_remove_panel(hass, PHONE_PANEL_URL)
     frontend.async_remove_panel(hass, SECURITY_PANEL_URL)
     hass.data.pop(DOMAIN, None)
     timers.stop(hass)
+    return True
+
+
+async def async_remove_config_entry_device(hass: HomeAssistant, entry: ConfigEntry, device: dr.DeviceEntry) -> bool:
+    """Deleting a screen's device forgets the screen, but not while HausPanel is open on it (it would come right back)."""
+    sc = screens.screens(hass)
+    ids = [i for d, i in device.identifiers if d == DOMAIN]
+    if sc is None or any(sc.available(i) for i in ids):
+        return False
+    for i in ids:
+        await sc.async_forget(i)
     return True
 
 
